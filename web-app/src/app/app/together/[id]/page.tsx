@@ -7,6 +7,7 @@ import { Classwork } from "@/components/classwork";
 import { StudyBoard } from "@/components/study-board";
 import { ClassList } from "@/components/class-list";
 import { ArrowLeft, Group as GroupIcon, MoreHorizontal, Plus, Send } from "@/components/icons";
+import { Face } from "@/components/face";
 import { Invite } from "@/components/invite";
 import { Segments } from "@/components/segments";
 import { Button, Choice, Field, IconButton, LinkButton, Problem, SelectField, Sheet, Thinking } from "@/components/ui";
@@ -58,6 +59,7 @@ export default function GroupPage() {
               <p className="truncate text-sm text-ink-2">
                 {subjectById(data.subjectId).name}
                 {data.teacher && " · Teacher " + data.members.find((m) => m.uid === data.teacher)?.name}
+                {data.teacher && (data.school ? " · " + data.school : " · School not checked")}
               </p>
             )}
             {data.parent && <p className="truncate text-[14px] text-ink-2">In {data.parent.name}</p>}
@@ -368,13 +370,20 @@ function People({ group, refresh }: { group: Group; refresh: () => Promise<void>
       )}
 
       <section className="mt-8">
-        <p className="mb-2 text-sm text-ink-2">Teacher and parent labels are self-declared. Only admins can manage membership.</p>
+        {group.teacher && (
+          <p className="mb-4 rounded-2xl bg-wash px-4 py-3 text-[15px]">
+            {group.school
+              ? `The teacher belongs to ${group.school}. EduClass checked the school, and the school approved the teacher.`
+              : "No school has confirmed this teacher on EduClass yet. Join only if you know them."}
+          </p>
+        )}
         <h2 className="text-[20px]">
           {group.members.length} {group.members.length === 1 ? "person" : "people"}
         </h2>
         <ul className="mt-2 divide-y divide-line border-y border-line">
           {group.members.map((m) => (
             <li key={m.uid} className="flex min-h-15 items-center gap-3">
+              <Face code={m.avatar} seed={m.uid} />
               <span className="min-w-0 flex-1 truncate text-[17px] font-medium">
                 {m.name}
                 {m.uid === session?.uid && " (you)"}

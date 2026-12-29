@@ -8,7 +8,7 @@ import { call } from "@/lib/together";
 import { problemText } from "@/lib/tutor";
 import { Button, Field, Problem } from "./ui";
 
-/** One place for every code: a friend, a group or a live quiz. */
+/** One place for every code: a friend, a group, a live quiz, a family or a school. */
 export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quizOnly?: boolean; onDone?: () => void }) {
   const router = useRouter();
   const { name, role } = useProfile();
@@ -33,6 +33,11 @@ export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quiz
         return router.push(`/app/quiz/${read.code}`);
       }
       if (read.kind === "group") return router.push(`/app/together/${await call<string>("joinGroup", { code: read.code, parentRole })}`);
+      if (read.kind === "family") return router.push(`/app/family?code=${read.code}`);
+      if (read.kind === "school") {
+        await call("joinSchool", { code: read.code });
+        return router.push("/app/school");
+      }
       const other = await call<{ name: string; friends: boolean }>("askFriend", { code: read.code });
       setSaid(other.friends ? `You and ${other.name} are friends.` : `We asked ${other.name}. You will be friends when they accept.`);
       setCode("");
@@ -52,7 +57,7 @@ export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quiz
             label={quizOnly ? "Quiz code" : "Got a code?"}
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder={quizOnly ? "Six numbers" : "Class, group or quiz"}
+            placeholder={quizOnly ? "Six numbers" : "Class, group, quiz or family"}
             inputMode={quizOnly ? "numeric" : "text"}
             autoCapitalize="characters"
             autoComplete="off"
@@ -66,8 +71,8 @@ export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quiz
       </div>
       {!quizOnly && readCode(code)?.kind === "group" && (
         <label className="mt-3 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={parentRole} onChange={(e) => setParentRole(e.target.checked)} /> Join as a parent with member
-          access
+          <input type="checkbox" checked={parentRole} onChange={(e) => setParentRole(e.target.checked)} /> I am a parent, not a
+          student in this class
         </label>
       )}
       <div aria-live="polite">{said && <p className="mt-3 text-ink-2">{said}</p>}</div>

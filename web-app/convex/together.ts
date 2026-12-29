@@ -1,59 +1,32 @@
-import { paper, periods, points } from "./challenges";
+import { type Earned, onlyEarned, readLook, writeLook } from "../src/lib/avatar";
+import { type Track, TRACK_IDS } from "../src/lib/tracks";
+import { paper, periods, points, usualScore, weeksInRow } from "./challenges";
 import type { GenericId } from "convex/values";
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
+import {
+  childrenOf,
+  classroom,
+  enter,
+  type GroupId,
+  HOUR,
+  MAX_MEMBERS,
+  linkFrom,
+  membership,
+  membersOf,
+  nameOf,
+  person,
+  schoolOf,
+  stop,
+  takeOut,
+  who,
+} from "./common";
 import { assertServer, mutation, query, type Read, type Write } from "./shared";
 
-/** Shown to the student as it is. */
-const stop = (message: string) => new ConvexError(message);
-const who = { secret: v.string(), uid: v.string() };
-
-const HOUR = 3_600_000;
-const MAX_MEMBERS = 200;
 const MAX_GROUPS = 40;
 const MAX_PLAYERS = 60;
 /** A class nobody ended does not stay "live" for ever. */
 const LONGEST_CLASS = 4 * HOUR;
 export const QUESTION_MS = 20_000;
-
-type GroupId = GenericId<"groups">;
-
-const person = (ctx: Read, uid: string) =>
-  ctx.db
-    .query("people")
-    .withIndex("by_uid", (q) => q.eq("uid", uid))
-    .unique();
-const nameOf = async (ctx: Read, uid: string) => (await person(ctx, uid))?.name ?? "Someone";
-const membership = (ctx: Read, group: GroupId, uid: string) =>
-  ctx.db
-    .query("members")
-    .withIndex("by_group", (q) => q.eq("group", group).eq("uid", uid))
-    .unique();
-const linkFrom = (ctx: Read, from: string, to: string) =>
-  ctx.db
-    .query("links")
-    .withIndex("by_from", (q) => q.eq("from", from).eq("to", to))
-    .unique();
-
-/** The group and this student's place in it, or a refusal that does not say whether the group exists. */
-async function enter(ctx: Read, id: string, uid: string, admin = false) {
-  const group = ctx.db.normalizeId("groups", id);
-  const row = group && (await membership(ctx, group, uid));
-  const data = row && (await ctx.db.get(row.group));
-  if (!row || !data) throw stop("You are not in this group.");
-  if (admin && !row.admin) throw stop("Only an admin of this group can do that.");
-  return { group: data, me: row };
-}
-
-const membersOf = (ctx: Read, group: GroupId) =>
-  ctx.db
-    .query("members")
-    .withIndex("by_group", (q) => q.eq("group", group))
-    .take(MAX_MEMBERS);
-const childrenOf = (ctx: Read, group: GroupId) =>
-  ctx.db
-    .query("groups")
-    .withIndex("by_parent", (q) => q.eq("parent", group))
-    .collect();
 
 async function classesOf(ctx: Read, group: GroupId, admin: boolean) {
   const now = Date.now();
@@ -85,15 +58,41 @@ async function classesOf(ctx: Read, group: GroupId, admin: boolean) {
 
 /** Saves the name others see. Returns nothing the student did not send. */
 export const hello = mutation({
-  args: { ...who, name: v.string(), code: v.string() },
-  handler: async (ctx, { secret, uid, name, code }) => {
+  args: { ...who, name: v.string(), code: v.string(), avatar: v.optional(v.string()) },
+  handler: async (ctx, { secret, uid, name, code, avatar }) => {
     assertServer(secret);
     const row = await person(ctx, uid);
+    const face = avatar && avatar !== row?.avatar ? writeLook(onlyEarned(readLook(avatar, uid), await earned(ctx, uid))) : row?.avatar;
     if (row) {
-      if (row.name !== name) await ctx.db.patch(row._id, { name });
-    } else await ctx.db.insert("people", { uid, name, code });
+      if (row.name !== name || row.avatar !== face) await ctx.db.patch(row._id, { name, avatar: face });
+    } else await ctx.db.insert("people", { uid, name, code, avatar: face });
+    if (face && face !== row?.avatar) {
+      const c = await competitor(ctx, uid);
+      if (c) {
+        await ctx.db.patch(c._id, { avatar: face });
+        const { week, month } = periods(Date.now());
+        for (const period of [week, month]) {
+          const s = await standing(ctx, uid, period);
+          if (s) await ctx.db.patch(s._id, { avatar: face });
+        }
+      }
+    }
+    return face ?? "";
   },
 });
+
+/** Counted from saved work, up to the most any part of an avatar asks for. */
+async function earned(ctx: Read, uid: string): Promise<Earned> {
+  const attempts = await ctx.db
+    .query("records")
+    .withIndex("by_uid_key", (q) => q.eq("uid", uid).gte("key", "attempt:").lt("key", "attempt;"))
+    .take(400);
+  const runs = await ctx.db
+    .query("runs")
+    .withIndex("by_uid", (q) => q.eq("uid", uid))
+    .take(20);
+  return { answers: attempts.filter((a) => !a.deleted).length, challenges: runs.length };
+}
 
 export const matchSubjects = mutation({
   args: { ...who, subjects: v.array(v.string()) },
@@ -122,6 +121,7 @@ export const home = query({
       return {
         uid: other,
         name: p?.name ?? "Someone",
+        avatar: p?.avatar ?? "",
         shared: friend ? (p?.subjects ?? []).filter((s) => me?.subjects?.includes(s)) : [],
       };
     };
@@ -144,6 +144,8 @@ export const home = query({
         name: g.name,
         subjectId: g.subjectId ?? "",
         teacher: g.teacher ? await nameOf(ctx, g.teacher) : "",
+        mine: g.teacher === uid,
+        school: g.teacher ? await schoolOf(ctx, g.teacher) : "",
         parent: g.parent,
         members: (await membersOf(ctx, g._id)).length,
         lastAt: last?._creationTime ?? g._creationTime,
@@ -306,35 +308,6 @@ export const joinGroup = mutation({
   },
 });
 
-async function erase(ctx: Write, id: GroupId) {
-  for (const table of ["messages", "classes", "enrolments", "tasks", "returns", "scripts"] as const) {
-    for (const row of await ctx.db
-      .query(table)
-      .withIndex("by_group", (q) => q.eq("group", id))
-      .take(2000))
-      await ctx.db.delete(row._id);
-  }
-  await ctx.db.delete(id);
-}
-
-/** Takes someone out, and never leaves a group without an admin. */
-async function takeOut(ctx: Write, group: GroupId, uid: string) {
-  const row = await membership(ctx, group, uid);
-  if (!row) return;
-  for (const seat of await ctx.db
-    .query("enrolments")
-    .withIndex("by_group", (q) => q.eq("group", group))
-    .take(MAX_MEMBERS))
-    if (seat.uid === uid) await ctx.db.delete(seat._id);
-  await ctx.db.delete(row._id);
-  const left = await membersOf(ctx, group);
-  if (!left.length) return erase(ctx, group);
-  if (!left.some((m) => m.admin)) {
-    const next = left.reduce((a, b) => (a._creationTime < b._creationTime ? a : b));
-    await ctx.db.patch(next._id, { admin: true });
-  }
-}
-
 /** Leaving, or being removed by an admin. A removed person cannot come back with the old code. */
 export const leave = mutation({
   args: { ...who, group: v.string(), person: v.string(), code: v.string() },
@@ -358,6 +331,7 @@ export const makeAdmin = mutation({
     assertServer(secret);
     const { group } = await enter(ctx, id, uid, true);
     const row = await membership(ctx, group._id, p);
+    if (row?.parentRole && group.teacher) throw stop("A parent cannot run a class.");
     if (row) await ctx.db.patch(row._id, { admin: true });
   },
 });
@@ -391,12 +365,17 @@ export const group = query({
     const parent = g.parent && (await ctx.db.get(g.parent));
     const people = async (gid: GroupId) =>
       Promise.all(
-        (await membersOf(ctx, gid)).map(async (m) => ({
-          uid: m.uid,
-          name: await name(m.uid),
-          admin: m.admin,
-          parentRole: m.parentRole ?? false,
-        })),
+        (await membersOf(ctx, gid)).map(async (m) => {
+          const p = await person(ctx, m.uid);
+          names.set(m.uid, p?.name ?? "Someone");
+          return {
+            uid: m.uid,
+            name: p?.name ?? "Someone",
+            avatar: p?.avatar ?? "",
+            admin: m.admin,
+            parentRole: m.parentRole ?? false,
+          };
+        }),
       );
     const members = await people(g._id);
     return {
@@ -405,6 +384,7 @@ export const group = query({
       code: g.parent || !me.admin ? "" : g.code,
       subjectId: g.subjectId ?? "",
       teacher: g.teacher ?? "",
+      school: g.teacher ? await schoolOf(ctx, g.teacher) : "",
       admin: me.admin,
       parent: parent && { id: parent._id, name: parent.name },
       subs,
@@ -648,14 +628,18 @@ export const board = query({
         .filter((l) => l.state === "blocked")
         .map((l) => l.to),
     );
-    const names = new Map<string, string>();
+    const names = new Map<string, { name: string; avatar: string }>();
     type Row = Awaited<ReturnType<typeof threadRows>>[number];
     const visible = (m: Row) => !blocked.has(m.uid) && !m.reports.includes(uid);
     const show = async (m: Row) => {
-      if (!names.has(m.uid)) names.set(m.uid, await nameOf(ctx, m.uid));
+      if (!names.has(m.uid)) {
+        const p = await person(ctx, m.uid);
+        names.set(m.uid, { name: p?.name ?? "Someone", avatar: p?.avatar ?? "" });
+      }
       return {
         id: m._id,
-        name: names.get(m.uid)!,
+        uid: m.uid,
+        ...names.get(m.uid)!,
         mine: m.uid === uid,
         teacher: g.teacher === m.uid,
         reported: me.admin && m.reports.length > 0,
@@ -682,12 +666,6 @@ export const board = query({
   },
 });
 
-async function classroom(ctx: Read, id: string, uid: string, owner = false) {
-  const { group, me } = await enter(ctx, id, uid);
-  if (!group.teacher || (owner && group.teacher !== uid)) throw stop("Only the classroom teacher can do that.");
-  return { group, me, teacher: group.teacher === uid };
-}
-
 export const enrol = mutation({
   args: { ...who, group: v.string(), label: v.string(), code: v.string(), cancel: v.string() },
   handler: async (ctx, { secret, uid, group, label, code, cancel }) => {
@@ -707,22 +685,77 @@ export const enrol = mutation({
   },
 });
 
+/** An original file already in this class, or nothing. */
+async function attached(ctx: Read, group: GroupId, id = "") {
+  const fid = id ? ctx.db.normalizeId("files", id) : null;
+  const row = fid && (await ctx.db.get(fid));
+  if (id && row?.group !== group) throw stop("That file is no longer in this class.");
+  return row?._id;
+}
+const taskFields = {
+  title: v.string(),
+  body: v.string(),
+  due: v.number(),
+  topic: v.optional(v.string()),
+  file: v.optional(v.string()),
+};
+
 export const setTask = mutation({
   args: {
     ...who,
+    ...taskFields,
     group: v.string(),
     kind: v.union(v.literal("material"), v.literal("homework"), v.literal("quiz")),
-    title: v.string(),
-    body: v.string(),
-    due: v.number(),
     questions: v.array(v.object({ prompt: v.string(), options: v.array(v.string()), answer: v.number() })),
   },
-  handler: async (ctx, { secret, uid, group, ...item }) => {
+  handler: async (ctx, { secret, uid, group, file, topic, ...item }) => {
     assertServer(secret);
     const { group: g } = await classroom(ctx, group, uid, true);
     if (item.due && item.due <= Date.now()) throw stop("Choose a future deadline.");
     if (item.kind === "quiz" && !item.questions.length) throw stop("Add a question.");
-    return ctx.db.insert("tasks", { group: g._id, ...item });
+    if (item.kind !== "quiz" && !item.body && !file) throw stop("Add material or instructions.");
+    return ctx.db.insert("tasks", {
+      group: g._id,
+      ...item,
+      topic: topic || undefined,
+      file: await attached(ctx, g._id, file),
+    });
+  },
+});
+
+async function ownTask(ctx: Read, group: string, uid: string, task: string) {
+  const { group: g } = await classroom(ctx, group, uid, true);
+  const id = ctx.db.normalizeId("tasks", task);
+  const row = id && (await ctx.db.get(id));
+  if (!row || row.group !== g._id) throw stop("That work is no longer there.");
+  return row;
+}
+
+/** The words, topic, file and deadline can change. Quiz questions cannot, because marks depend on them. */
+export const editTask = mutation({
+  args: { ...who, ...taskFields, group: v.string(), task: v.string() },
+  handler: async (ctx, { secret, uid, group, task, file, topic, ...item }) => {
+    assertServer(secret);
+    const row = await ownTask(ctx, group, uid, task);
+    if (item.due && item.due !== row.due && item.due <= Date.now()) throw stop("Choose a future deadline.");
+    if (row.kind !== "quiz" && !item.body && !file) throw stop("Add material or instructions.");
+    await ctx.db.patch(row._id, { ...item, topic: topic || undefined, file: await attached(ctx, row.group, file) });
+  },
+});
+
+export const dropTask = mutation({
+  args: { ...who, group: v.string(), task: v.string() },
+  handler: async (ctx, { secret, uid, group, task }) => {
+    assertServer(secret);
+    const row = await ownTask(ctx, group, uid, task);
+    for (const r of await ctx.db
+      .query("returns")
+      .withIndex("by_task", (q) => q.eq("task", row._id))
+      .collect()) {
+      await ctx.db.delete(r.script);
+      await ctx.db.delete(r._id);
+    }
+    await ctx.db.delete(row._id);
   },
 });
 
@@ -744,12 +777,16 @@ export const coursework = query({
       : [];
     const students = teacher ? (await membersOf(ctx, g._id)).filter((m) => m.uid !== uid && !m.parentRole) : [];
     const roster = await Promise.all(
-      students.map(async (m) => ({
-        uid: m.uid,
-        name: await nameOf(ctx, m.uid),
-        label: seats.find((s) => s.uid === m.uid)?.label ?? "",
-        joined: m._creationTime,
-      })),
+      students.map(async (m) => {
+        const p = await person(ctx, m.uid);
+        return {
+          uid: m.uid,
+          name: p?.name ?? "Someone",
+          avatar: p?.avatar ?? "",
+          label: seats.find((s) => s.uid === m.uid)?.label ?? "",
+          joined: m._creationTime,
+        };
+      }),
     );
     const items = [];
     for (const task of tasks) {
@@ -766,19 +803,28 @@ export const coursework = query({
                 .withIndex("by_task", (q) => q.eq("task", task._id).eq("uid", uid))
                 .take(1);
       const own = !teacher && rows[0] ? await ctx.db.get(rows[0].script) : null;
+      const file = task.file && (await ctx.db.get(task.file));
+      // Students see the answers once nobody can hand in any more.
+      const reveal = teacher || (!me.parentRole && !!task.due && Date.now() > task.due);
       items.push({
         id: task._id,
         title: task.title,
         body: task.body,
         due: task.due,
         kind: task.kind,
-        questions: task.questions.map(({ prompt, options }) => ({ prompt, options })),
+        topic: task.topic ?? "",
+        at: task._creationTime,
+        file: file ? { id: file._id, name: file.name, kind: file.kind, size: file.size } : null,
+        questions: task.questions.map(({ prompt, options, answer }) =>
+          reveal ? { prompt, options, answer } : { prompt, options },
+        ),
         results: rows
           .filter((r) => !teacher || roster.some((s) => s.uid === r.uid))
           .map((r) => ({
             id: r._id,
             uid: r.uid,
             score: r.score ?? null,
+            answers: r.answers ?? [],
             feedback: own?.feedback ?? "",
             response: own?.response ?? "",
             at: r._creationTime,
@@ -828,40 +874,69 @@ export const handIn = mutation({
       group: g._id,
       response: quiz ? answers.map((a, i) => i + 1 + ". " + item.questions[i].options[a]).join("\n") : response,
     });
-    await ctx.db.insert("returns", { group: g._id, uid, task: item._id, script, score });
+    await ctx.db.insert("returns", { group: g._id, uid, task: item._id, script, score, answers: quiz ? answers : undefined });
   },
 });
+
+/** Someone's work, for the class teacher only, and only while they are in the class. */
+async function handedIn(ctx: Read, group: string, uid: string, submission: string) {
+  const { group: g } = await classroom(ctx, group, uid, true);
+  const id = ctx.db.normalizeId("returns", submission);
+  const row = id && (await ctx.db.get(id));
+  if (!row || row.group !== g._id || !(await membership(ctx, g._id, row.uid))) throw stop("No submission found.");
+  return row;
+}
 
 export const review = query({
   args: { ...who, group: v.string(), submission: v.string() },
   handler: async (ctx, { secret, uid, group, submission }) => {
     assertServer(secret);
-    const { group: g } = await classroom(ctx, group, uid, true);
-    const id = ctx.db.normalizeId("returns", submission),
-      row = id && (await ctx.db.get(id));
-    if (!row || row.group !== g._id || !(await membership(ctx, g._id, row.uid))) throw stop("No submission found.");
-    return ctx.db.get(row.script);
+    return ctx.db.get((await handedIn(ctx, group, uid, submission)).script);
   },
 });
 
+/** What the teacher wrote to one student, by piece of work, for a report. */
+export const feedbackFor = query({
+  args: { ...who, group: v.string(), person: v.string() },
+  handler: async (ctx, { secret, uid, group, person: p }) => {
+    assertServer(secret);
+    const { group: g } = await classroom(ctx, group, uid, true);
+    if (!(await membership(ctx, g._id, p))) throw stop("They are no longer in this class.");
+    const out: Record<string, string> = {};
+    for (const r of await ctx.db
+      .query("returns")
+      .withIndex("by_student", (q) => q.eq("group", g._id).eq("uid", p))
+      .order("desc")
+      .take(60)) {
+      const script = await ctx.db.get(r.script);
+      if (script?.feedback) out[r.task] = script.feedback;
+    }
+    return out;
+  },
+});
+
+/** A quiz is marked by the server, so its score stays and only the feedback is the teacher's. */
 export const markWork = mutation({
   args: { ...who, group: v.string(), submission: v.string(), score: v.number(), feedback: v.string() },
   handler: async (ctx, { secret, uid, group, submission, score, feedback }) => {
     assertServer(secret);
-    const { group: g } = await classroom(ctx, group, uid, true);
-    const id = ctx.db.normalizeId("returns", submission),
-      row = id && (await ctx.db.get(id));
-    if (
-      !row ||
-      row.group !== g._id ||
-      (await ctx.db.get(row.task))?.kind !== "homework" ||
-      !Number.isInteger(score) ||
-      score < 0 ||
-      score > 100
-    )
-      throw stop("Choose a mark between 0 and 100.");
-    await ctx.db.patch(row._id, { score });
+    const row = await handedIn(ctx, group, uid, submission);
+    if ((await ctx.db.get(row.task))?.kind === "homework") {
+      if (!Number.isInteger(score) || score < 0 || score > 100) throw stop("Choose a mark between 0 and 100.");
+      await ctx.db.patch(row._id, { score });
+    }
     await ctx.db.patch(row.script, { feedback });
+  },
+});
+
+/** Hands work back so the student can do it again. */
+export const reopen = mutation({
+  args: { ...who, group: v.string(), submission: v.string() },
+  handler: async (ctx, { secret, uid, group, submission }) => {
+    assertServer(secret);
+    const row = await handedIn(ctx, group, uid, submission);
+    await ctx.db.delete(row.script);
+    await ctx.db.delete(row._id);
   },
 });
 
@@ -876,7 +951,7 @@ const standing = (ctx: Read, uid: string, period: string) =>
     .withIndex("by_user", (q) => q.eq("uid", uid).eq("period", period))
     .unique();
 
-async function schoolDelta(ctx: Write, period: string, school: string, xp: number, players: number) {
+export async function schoolDelta(ctx: Write, period: string, school: string, xp: number, players: number) {
   if (!school) return;
   const row = await ctx.db
     .query("schoolScores")
@@ -887,7 +962,7 @@ async function schoolDelta(ctx: Write, period: string, school: string, xp: numbe
   else await ctx.db.patch(row._id, { xp: row.xp + xp, players: row.players + players });
 }
 
-async function updateScores(ctx: Write, uid: string) {
+export async function updateScores(ctx: Write, uid: string) {
   const profile = await competitor(ctx, uid);
   const { week, month } = periods(Date.now());
   for (const period of [week, month]) {
@@ -902,16 +977,18 @@ async function updateScores(ctx: Write, uid: string) {
         ? await ctx.db
             .query("runs")
             .withIndex("by_week", (q) => q.eq("week", week).eq("uid", uid))
-            .take(2)
+            .take(10)
         : await ctx.db
             .query("runs")
             .withIndex("by_month", (q) => q.eq("month", month).eq("uid", uid))
-            .take(12);
+            .take(60);
     if (!rows.length) continue;
-    const { school, region, alias, icon } = profile;
-    const maths = rows.reduce((s, r) => s + (r.subject === "maths" ? r.xp : 0), 0);
+    const { school, region, alias, icon, avatar } = profile;
+    const by = Object.fromEntries(
+      TRACK_IDS.map((t) => [t, rows.reduce((s, r) => s + (r.subject === t ? r.xp : 0), 0)]),
+    ) as Record<Track, number>;
     const xp = rows.reduce((s, r) => s + r.xp, 0);
-    await ctx.db.insert("standings", { uid, period, school, region, alias, icon, xp, maths, science: xp - maths });
+    await ctx.db.insert("standings", { uid, period, school, region, alias, icon, avatar, xp, ...by });
     await schoolDelta(ctx, period, school, xp, 1);
   }
 }
@@ -921,13 +998,27 @@ export const contestSettings = mutation({
   handler: async (ctx, { secret, uid, school, region, visible, alias, icon }) => {
     assertServer(secret);
     const old = await competitor(ctx, uid);
-    if (old) await ctx.db.patch(old._id, { visible, school, region, icon });
-    else await ctx.db.insert("competitors", { uid, school, region, alias, icon, visible });
+    const avatar = (await person(ctx, uid))?.avatar;
+    if (old) await ctx.db.patch(old._id, { visible, school, region, icon, avatar });
+    else await ctx.db.insert("competitors", { uid, school, region, alias, icon, visible, avatar });
     await updateScores(ctx, uid);
   },
 });
 
-const track = v.union(v.literal("maths"), v.literal("science"));
+const track = v.union(
+  v.literal("maths"),
+  v.literal("science"),
+  v.literal("english"),
+  v.literal("social"),
+  v.literal("computing"),
+  v.literal("technical"),
+);
+const runsOf = (ctx: Read, uid: string) =>
+  ctx.db
+    .query("runs")
+    .withIndex("by_uid", (q) => q.eq("uid", uid))
+    .order("desc")
+    .take(120);
 export const compete = mutation({
   args: { ...who, week: v.string(), subject: track, answers: v.array(v.number()), attempt: v.number() },
   handler: async (ctx, { secret, uid, week, subject, answers, attempt }) => {
@@ -953,7 +1044,7 @@ export const compete = mutation({
       first,
       best,
       tries: attempt + 1,
-      xp: points(first, best),
+      xp: points(first, best, usualScore(await runsOf(ctx, uid), subject, week)),
     };
     if (previous) await ctx.db.replace(previous._id, run);
     else await ctx.db.insert("runs", run);
@@ -969,16 +1060,18 @@ export const arena = query({
     const { week, month } = periods(Date.now()),
       period = monthly ? month : week;
     const profile = await competitor(ctx, uid);
-    const runs = await ctx.db
-      .query("runs")
-      .withIndex("by_week", (q) => q.eq("week", week).eq("uid", uid))
-      .take(2);
+    const all = await runsOf(ctx, uid);
+    const runs = all.filter((r) => r.week === week);
     const run = runs.find((r) => r.subject === subject);
-    const questions = paper(week, subject).map(({ prompt, options, answer }) => ({
+    const over = run?.tries === 2;
+    const questions = paper(week, subject).map(({ prompt, options, answer, why }) => ({
       prompt,
       options,
-      answer: run?.tries === 2 ? answer : null,
+      answer: over ? answer : null,
+      why: over ? why : "",
     }));
+    const past = new Map<string, number>();
+    for (const r of all) past.set(r.week, (past.get(r.week) ?? 0) + r.xp);
     const score = await standing(ctx, uid, period);
     let rows;
     if (scope === "class") {
@@ -1014,26 +1107,22 @@ export const arena = query({
       .withIndex("by_xp", (q) => q.eq("period", period))
       .order("desc")
       .take(50);
-    const maths = await ctx.db
-      .query("standings")
-      .withIndex("by_maths", (q) => q.eq("period", period))
-      .order("desc")
-      .take(4);
-    const science = await ctx.db
-      .query("standings")
-      .withIndex("by_science", (q) => q.eq("period", period))
-      .order("desc")
-      .take(4);
-    function leaders(rows: typeof maths, key: "maths" | "science") {
-      if (!rows[0]?.[key]) return "";
-      const tied = rows.filter((row) => row[key] === rows[0][key]);
-      return (
-        tied
-          .slice(0, 3)
-          .map((row) => row.alias)
-          .join(" · ") + (tied.length > 3 ? " and others" : "")
-      );
-    }
+    const top = (t: Track) =>
+      ctx.db
+        .query("standings")
+        .withIndex(`by_${t}`, (q) => q.eq("period", period))
+        .order("desc")
+        .take(4);
+    const champions = await Promise.all(
+      TRACK_IDS.map(async (t) => {
+        const best = await top(t);
+        const most = best[0]?.[t];
+        if (!most) return { subject: t, alias: "", avatar: "", xp: 0 };
+        const tied = best.filter((r) => r[t] === most);
+        const alias = tied.slice(0, 3).map((r) => r.alias).join(" · ") + (tied.length > 3 ? " and others" : "");
+        return { subject: t, alias, avatar: tied[0].avatar ?? "", xp: most };
+      }),
+    );
     return {
       week,
       month,
@@ -1044,9 +1133,14 @@ export const arena = query({
       region: profile?.region ?? "",
       xp: score?.xp ?? 0,
       runs: runs.map(({ subject, first, best, tries, xp }) => ({ subject, first, best, tries, xp })),
-      leaders: rows.map((r) => ({ alias: r.alias, icon: r.icon, xp: r.xp, me: r.uid === uid })),
+      leaders: rows.map((r) => ({ alias: r.alias, avatar: r.avatar ?? "", xp: r.xp, me: r.uid === uid })),
       schools: schools.map(({ school, xp, players }) => ({ school, xp, players })),
-      champions: [leaders(maths, "maths"), leaders(science, "science")],
+      champions,
+      finished: all.length,
+      streak: weeksInRow([...past.keys()], week),
+      record: Math.max(0, ...past.values()),
+      usual: usualScore(all, subject, week),
+      weeks: [...past].sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-8).map(([w, xp]) => ({ week: w, xp })),
     };
   },
 });

@@ -26,7 +26,7 @@ export default defineSchema({
     .index("by_uid_synced", ["uid", "syncedAt"]),
 
   // What other students can see of someone: a first name and a code to share. Never an email.
-  people: defineTable({ subjects: v.optional(v.array(v.string())), uid: v.string(), name: v.string(), code: v.string() })
+  people: defineTable({ avatar: v.optional(v.string()), subjects: v.optional(v.array(v.string())), uid: v.string(), name: v.string(), code: v.string() })
     .index("by_uid", ["uid"])
     .index("by_code", ["code"]),
 
@@ -75,6 +75,8 @@ export default defineSchema({
     due: v.number(),
     kind: v.union(v.literal("quiz"), v.literal("homework"), v.literal("material")),
     questions: v.array(v.object({ prompt: v.string(), options: v.array(v.string()), answer: v.number() })),
+    topic: v.optional(v.string()),
+    file: v.optional(v.id("files")),
   }).index("by_group", ["group"]),
   scripts: defineTable({ group: v.id("groups"), response: v.string(), feedback: v.optional(v.string()) }).index("by_group", [
     "group",
@@ -85,6 +87,8 @@ export default defineSchema({
     uid: v.string(),
     script: v.id("scripts"),
     score: v.optional(v.number()),
+    /** What was chosen in a quiz, so a teacher can see which questions were hard */
+    answers: v.optional(v.array(v.number())),
   })
     .index("by_group", ["group"])
     .index("by_task", ["task", "uid"])
@@ -96,6 +100,7 @@ export default defineSchema({
     region: v.string(),
     visible: v.boolean(),
     icon: v.number(),
+    avatar: v.optional(v.string()),
   }).index("by_uid", ["uid"]),
   standings: defineTable({
     uid: v.string(),
@@ -106,6 +111,11 @@ export default defineSchema({
     icon: v.number(),
     maths: v.number(),
     science: v.number(),
+    english: v.optional(v.number()),
+    social: v.optional(v.number()),
+    computing: v.optional(v.number()),
+    technical: v.optional(v.number()),
+    avatar: v.optional(v.string()),
     xp: v.number(),
   })
     .index("by_user", ["uid", "period"])
@@ -113,7 +123,11 @@ export default defineSchema({
     .index("by_school", ["period", "school", "xp"])
     .index("by_region", ["period", "region", "xp"])
     .index("by_maths", ["period", "maths"])
-    .index("by_science", ["period", "science"]),
+    .index("by_science", ["period", "science"])
+    .index("by_english", ["period", "english"])
+    .index("by_social", ["period", "social"])
+    .index("by_computing", ["period", "computing"])
+    .index("by_technical", ["period", "technical"]),
   schoolScores: defineTable({ school: v.string(), period: v.string(), xp: v.number(), players: v.number() })
     .index("by_school", ["period", "school"])
     .index("by_xp", ["period", "xp"]),
@@ -130,6 +144,53 @@ export default defineSchema({
     .index("by_week", ["week", "uid", "subject"])
     .index("by_month", ["month", "uid"])
     .index("by_uid", ["uid"]),
+  // Originals of what was uploaded. No group means it is in someone's own library.
+  // Several rows can point to the same stored bytes, which go when the last row does.
+  files: defineTable({
+    uid: v.string(),
+    group: v.union(v.id("groups"), v.null()),
+    storage: v.id("_storage"),
+    name: v.string(),
+    kind: v.string(),
+    size: v.number(),
+    folder: v.string(),
+    at: v.number(),
+  })
+    .index("by_group", ["group"])
+    .index("by_uid", ["uid", "group"])
+    .index("by_storage", ["storage"]),
+
+  // A school is only "verified" once a person who runs EduClass has checked it.
+  schools: defineTable({
+    name: v.string(),
+    region: v.string(),
+    code: v.string(),
+    state: v.union(v.literal("waiting"), v.literal("verified"), v.literal("declined")),
+    askedBy: v.string(),
+    post: v.string(),
+    proof: v.string(),
+  })
+    .index("by_name", ["name"])
+    .index("by_code", ["code"])
+    .index("by_state", ["state"]),
+  staff: defineTable({ school: v.id("schools"), uid: v.string(), head: v.boolean(), approved: v.boolean() })
+    .index("by_school", ["school", "uid"])
+    .index("by_uid", ["uid"]),
+
+  // A student makes the code, a parent uses it, and the student says yes before anything is shown.
+  family: defineTable({
+    child: v.string(),
+    parent: v.string(),
+    code: v.string(),
+    state: v.union(v.literal("open"), v.literal("asked"), v.literal("linked")),
+  })
+    .index("by_child", ["child"])
+    .index("by_parent", ["parent"])
+    .index("by_code", ["code"]),
+
+  // When an account was deleted, so a device still signed in cannot put its data back.
+  closed: defineTable({ uid: v.string(), at: v.number() }).index("by_uid", ["uid"]),
+
   classes: defineTable({
     group: v.id("groups"),
     uid: v.string(),

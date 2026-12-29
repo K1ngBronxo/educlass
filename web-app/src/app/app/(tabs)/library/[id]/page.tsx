@@ -1,12 +1,14 @@
 "use client";
 import { StudyCard } from "@/components/tools";
 
-import { ArrowLeft, Trash2 } from "@/components/icons";
+import { ArrowLeft, FileText, Trash2 } from "@/components/icons";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
+import { FilePreview } from "@/components/file-preview";
 import { StudyText } from "@/components/study-text";
 import { Button, IconButton, LinkButton, Meter, Problem, Sheet, Thinking } from "@/components/ui";
+import { call } from "@/lib/together";
 import { subjectById } from "@/lib/subjects";
 import { findTopics, problemText } from "@/lib/tutor";
 import { useAll, useOne, vault } from "@/lib/vault";
@@ -21,6 +23,7 @@ export default function MaterialPage() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [removing, setRemoving] = useState(false);
+  const [original, setOriginal] = useState(false);
 
   if (!material) {
     return (
@@ -53,6 +56,8 @@ export default function MaterialPage() {
       vault.remove("lesson", t);
       vault.remove("topic", t);
     }
+    // The original goes too. It is only this person's own copy.
+    if (material?.file) void call("fileDrop", { id: material.file.id }).catch(() => {});
     vault.remove("material", id);
     router.replace("/app/library");
   }
@@ -71,13 +76,19 @@ export default function MaterialPage() {
           <Trash2 className="size-5" />
         </IconButton>
       </div>
-      <div className="mt-5 grid gap-2 sm:grid-cols-2">
+      <div className={`mt-5 grid gap-2 sm:grid-cols-2 ${material.text ? "" : "hidden"}`}>
         <StudyCard tool="read" seed={material.text} />
         <StudyCard tool="map" seed={[material.title,...(topics.length ? topics.map(t=>t.title) : material.text.split("\n"))].join("\n")} />
       </div>
+      {material.file && (
+        <Button look="soft" className="mt-4" onClick={() => setOriginal(true)}>
+          <FileText className="size-5" /> Open the original
+        </Button>
+      )}
+      <FilePreview file={original ? (material.file ?? null) : null} onClose={() => setOriginal(false)} />
       {material.notice && <Problem text={material.notice} className="mt-5" />}
 
-      <section className="mt-8">
+      {material.text && <section className="mt-8">
         {topics.length > 0 ? (
           <ol className="divide-y divide-line border-y border-line">
             {topics.map((t) => (
@@ -102,12 +113,12 @@ export default function MaterialPage() {
             {problem ? <Problem text={problem} onRetry={() => void split()} /> : <Button onClick={() => void split()}>Find the topics</Button>}
           </div>
         )}
-      </section>
+      </section>}
 
-      <details className="mt-10">
+      {material.text && <details className="mt-10">
         <summary className="min-h-11 cursor-pointer py-2 font-semibold">Read the notes</summary>
         <StudyText text={material.text.replace(/\[Page (\d+)\]/g, "\n### Page $1\n")} className="mt-3 max-w-[65ch] text-[17px]" />
-      </details>
+      </details>}
 
       <Sheet open={removing} onClose={() => setRemoving(false)} title="Remove these notes?">
         <p className="mb-6 text-ink-2">

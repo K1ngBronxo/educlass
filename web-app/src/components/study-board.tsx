@@ -5,11 +5,12 @@ import { call, useLive, type Group } from "@/lib/together";
 import { newId, useAll, vault } from "@/lib/vault";
 import { problemText } from "@/lib/tutor";
 import { Button, Field, Problem, SelectField, Sheet, Thinking } from "./ui";
+import { Face } from "./face";
 import { Bulb, FileText, ArrowRight, Plus } from "./icons";
 
 const kinds = { question: "Question", note: "Note", resource: "Resource" };
 type Kind = keyof typeof kinds;
-type Message = { id: string; name: string; mine: boolean; teacher: boolean; reported: boolean; at: number; text: string };
+type Message = { id: string; uid: string; avatar: string; name: string; mine: boolean; teacher: boolean; reported: boolean; at: number; text: string };
 type Post = Message & { title: string; kind: Kind; replies: Message[] };
 const icons = { question: Bulb, note: FileText, resource: ArrowRight };
 
@@ -23,7 +24,8 @@ export function StudyBoard({ group }: { group: Group }) {
     const remove = m.mine || group.admin;
     return (
       <div className="flex items-center justify-between gap-2 text-sm text-ink-2">
-        <span className="min-w-0 wrap-anywhere">
+        <Face code={m.avatar} seed={m.uid} className="size-9" />
+        <span className="min-w-0 flex-1 wrap-anywhere">
           {m.name}
           {m.teacher ? " · Teacher" : ""} · {new Date(m.at).toLocaleDateString()}
           {m.reported ? " · Reported" : ""}

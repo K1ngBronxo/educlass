@@ -2,6 +2,15 @@ import type { NextConfig } from "next";
 
 const dev = process.env.NODE_ENV === "development";
 
+// Uploads go straight from the browser to file storage, using a one-time address from our server.
+const storage = (() => {
+  try {
+    return ` ${new URL(process.env.NEXT_PUBLIC_CONVEX_URL || process.env.CONVEX_URL || "").origin}`;
+  } catch {
+    return "";
+  }
+})();
+
 const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -18,7 +27,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
       "img-src 'self' data: blob: https://lh3.googleusercontent.com",
-      `connect-src 'self'${dev ? " ws:" : ""}`,
+      `connect-src 'self'${storage}${dev ? " ws:" : ""}`,
       "object-src 'none'",
       "frame-ancestors 'none'",
       "base-uri 'self'",

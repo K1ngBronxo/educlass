@@ -8,9 +8,11 @@ import { DateField } from "@/components/date-picker";
 import { SubjectPicker } from "@/components/subject-picker";
 import { SchoolSearch } from "@/components/onboarding/school-search";
 import { TutorPage } from "@/components/onboarding/people";
-import {ProfileSummary,Themes} from "@/components/learning-profile";
+import { ProfileSummary } from "@/components/learning-profile";
+import { Themes } from "@/components/themes";
 import { Button, Choice, Field, IconButton, LinkButton, Meter, Problem, SelectField, Sheet, TextArea } from "@/components/ui";
 import { carryWorkToAccount, saveProfile, useProfile, useSession } from "@/lib/session";
+import { problemText } from "@/lib/problem";
 import { GRADES, STYLES, TIMES } from "@/lib/about";
 import { CORE, kindOf, KINDS, SCHOOL_KINDS, type SchoolKind, subjectById } from "@/lib/subjects";
 import { useAll } from "@/lib/vault";
@@ -23,6 +25,7 @@ export default function YouPage() {
   const [editing, setEditing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [problem, setProblem] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const guest = session?.provider === "guest";
   const synced = accounts && !guest;
 
@@ -135,6 +138,11 @@ export default function YouPage() {
           <Button look="soft" onClick={() => setLeaving(true)}>
             {guest ? "Delete my work and leave" : "Sign out"}
           </Button>
+          {synced && (
+            <Button look="plain" onClick={() => setDeleting(true)}>
+              Delete my account
+            </Button>
+          )}
         </div>
       </section>
 
@@ -154,10 +162,55 @@ export default function YouPage() {
         </div>
       </Sheet>
 
+      <Sheet open={deleting} onClose={() => setDeleting(false)} title="Delete your account?">
+        <DeleteAccount />
+      </Sheet>
+
       <Sheet open={editing} onClose={() => setEditing(false)} title="Your details">
         <EditDetails onDone={() => setEditing(false)} />
       </Sheet>
     </div>
+  );
+}
+
+function DeleteAccount() {
+  const { session, deleteAccount } = useSession();
+  const router = useRouter();
+  const [password, type] = useState("");
+  const [sure, agree] = useState(false);
+  const [busy, wait] = useState(false);
+  const [problem, warn] = useState("");
+  return (
+    <form
+      className="grid gap-5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        wait(true);
+        warn("");
+        try {
+          await deleteAccount(password);
+          router.replace("/");
+        } catch (err) {
+          warn(problemText(err));
+          wait(false);
+        }
+      }}
+    >
+      <p className="text-ink-2">
+        This removes your notes, files, lessons, progress, marks, messages and friends from EduClass. Classes you teach become study groups run by
+        someone else in them. It cannot be undone.
+      </p>
+      {session?.provider === "email" && (
+        <Field label="Your password" type="password" autoComplete="current-password" required value={password} onChange={(e) => type(e.target.value)} />
+      )}
+      <label className="flex min-h-11 items-center gap-3">
+        <input type="checkbox" className="size-5 accent-ink" checked={sure} onChange={(e) => agree(e.target.checked)} /> I want to delete everything
+      </label>
+      {problem && <Problem text={problem} />}
+      <Button type="submit" size="lg" disabled={busy || !sure || (session?.provider === "email" && !password)}>
+        {busy ? "Deleting" : "Delete my account"}
+      </Button>
+    </form>
   );
 }
 

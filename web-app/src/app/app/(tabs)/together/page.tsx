@@ -7,6 +7,7 @@ import { AccountForm } from "@/components/account-form";
 import { ClassList } from "@/components/class-list";
 import { CodeBox } from "@/components/code-box";
 import { ArrowRight, Check, Group, MoreHorizontal, Plus, X } from "@/components/icons";
+import { Face } from "@/components/face";
 import { Invite } from "@/components/invite";
 import { Button, Field, SelectField, IconButton, Problem, Sheet, Thinking } from "@/components/ui";
 import { useProfile, useSession } from "@/lib/session";
@@ -53,7 +54,8 @@ function SignIn({ possible }: { possible: boolean }) {
 
 function Everyone() {
   const profile = useProfile();
-  const { role } = profile;
+  const { role, avatar } = profile;
+  const { owner } = useSession();
   const name = role === "parent" ? "Parent" : profile.name;
   const [filter, choose] = useState("");
   const [matches, showMatches] = useState(false);
@@ -68,11 +70,11 @@ function Everyone() {
     setStart(new URLSearchParams(location.search).get("code") ?? takeInvite());
   }, []);
   useEffect(() => {
-    call("hello", { name }).then(
+    call("hello", { name, avatar }).then(
       () => setKnown(true),
       (err) => setProblem(problemText(err)),
     );
-  }, [name]);
+  }, [name, avatar]);
 
   async function friend(other: string, answer: "yes" | "remove" | "block") {
     setProblem("");
@@ -107,7 +109,8 @@ function Everyone() {
           <h2 className="text-[22px]">Wants to be your friend</h2>
           <ul className="mt-3 grid gap-2">
             {data.asks.map((p) => (
-              <li key={p.uid} className="flex items-center gap-3 rounded-3xl bg-gold-wash p-3 pl-5">
+              <li key={p.uid} className="flex items-center gap-3 rounded-3xl bg-gold-wash p-3">
+                <Face code={p.avatar} seed={p.uid} />
                 <span className="min-w-0 flex-1 truncate text-[18px] font-semibold">{p.name}</span>
                 <IconButton label={`Say no to ${p.name}`} onClick={() => void friend(p.uid, "remove")}>
                   <X className="size-5" />
@@ -154,7 +157,8 @@ function Everyone() {
                     <span className="block truncate text-[18px] font-semibold underline-offset-4 group-hover:underline">{g.name}</span>
                     <span className="block text-[15px] text-ink-2">
                       {g.subjectId && subjectById(g.subjectId).name + " · "}
-                      {g.teacher && "Teacher " + g.teacher + " · "}
+                      {g.teacher && (g.mine ? "You teach this · " : `Teacher ${g.teacher} · `)}
+                      {g.school && `${g.school} · `}
                       {g.parent && `In ${names.get(g.parent) ?? "a group"}. `}
                       {g.members} {g.members === 1 ? "person" : "people"}
                     </span>
@@ -197,6 +201,7 @@ function Everyone() {
           <ul className="mt-4 divide-y divide-line border-y border-line">
             {data.friends.map((p) => (
               <li key={p.uid} className="flex min-h-15 items-center gap-3 py-1">
+                <Face code={p.avatar} seed={p.uid} />
                 <span className="min-w-0 flex-1 truncate text-[18px] font-medium">
                   {p.name}
                   {!!p.shared?.length && (
@@ -210,6 +215,7 @@ function Everyone() {
             ))}
             {data.waiting.map((p) => (
               <li key={p.uid} className="flex min-h-15 items-center gap-3 py-1 text-ink-2">
+                <Face code={p.avatar} seed={p.uid} />
                 <span className="min-w-0 flex-1 truncate text-[18px]">{p.name}</span>
                 <span className="text-[15px]">Asked</span>
                 <IconButton label={`Take back your request to ${p.name}`} onClick={() => void friend(p.uid, "remove")}>
@@ -219,6 +225,22 @@ function Everyone() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="mt-12 grid gap-2 sm:grid-cols-2">
+        {[
+          { href: "/app/family", title: "Family", line: role === "parent" ? "See your child’s marks" : "Let a parent follow your marks" },
+          ...(role === "teacher" || owner ? [{ href: "/app/school", title: "Your school", line: "Get your classes checked" }] : []),
+          { href: "/app/competitions", title: "Competition centre", line: "Weekly challenges and leaderboards" },
+        ].map((l) => (
+          <Link key={l.href} href={l.href} className="press flex items-center gap-3 rounded-3xl border border-line p-5 hover:bg-wash">
+            <span className="flex-1">
+              <b className="block text-[18px]">{l.title}</b>
+              <span className="text-[15px] text-ink-2">{l.line}</span>
+            </span>
+            <ArrowRight className="size-5 shrink-0" />
+          </Link>
+        ))}
       </section>
 
       <Sheet open={making} onClose={() => setMaking(false)} title={role === "teacher" ? "Create a classroom" : "New study group"}>
@@ -291,8 +313,8 @@ function NewGroup() {
         <input type="checkbox" checked={teacher} onChange={(e) => setTeacher(e.target.checked)} /> I teach this class
       </label>
       <p className="text-sm text-ink-2">
-        Share the code with students or parents you trust. Members see the roster, board, chat and classes. Teacher and parent roles are
-        self-declared.
+        Everyone who joins sees the board, chat, files and who is here. Classes show a school’s name only when the teacher has joined a school
+        that EduClass has checked.
       </p>
       <Field
         label="Group or topic"

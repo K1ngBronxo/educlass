@@ -1,5 +1,6 @@
 "use client";
 
+import { officeText } from "./office";
 import { PhotoFile, readPages, TutorProblem } from "./tutor";
 
 export const MAX_TEXT = 200_000;
@@ -16,7 +17,7 @@ export interface ReadResult {
 }
 type Progress = (label: string) => void;
 
-export const ACCEPT = ".pdf,.txt,.md,application/pdf,text/plain,image/jpeg,image/png,image/webp";
+export const ACCEPT = ".pdf,.docx,.pptx,.txt,.md,application/pdf,text/plain,image/jpeg,image/png,image/webp";
 
 function toPhoto(canvas: HTMLCanvasElement, quality = 0.72): PhotoFile {
   return { data: canvas.toDataURL("image/jpeg", quality).split(",")[1], mimeType: "image/jpeg" };
@@ -141,10 +142,24 @@ export async function readFiles(files: File[], onProgress: Progress): Promise<Re
     const text = await readInBatches(files.length, async (i) => toPhoto(await drawImage(files[i], 1600), 0.7), onProgress);
     result = { text: text.slice(0, MAX_TEXT), from: "photo" };
   } else if (files.length > 1) {
-    throw new TutorProblem("Add PDFs one at a time. Photos can be added together.");
+    throw new TutorProblem("Add documents one at a time. Photos can be added together.");
   } else if (first.type === "application/pdf" || /\.pdf$/i.test(first.name)) {
     onProgress("Opening your PDF");
     result = await readPdf(first, onProgress);
+  } else if (/\.(docx|pptx)$/i.test(first.name)) {
+    const slides = /\.pptx$/i.test(first.name);
+    onProgress(slides ? "Reading your slides" : "Reading your document");
+    let text;
+    try {
+      text = await officeText(await first.arrayBuffer(), slides ? "pptx" : "docx");
+    } catch {
+      throw new TutorProblem("We could not open this file. Save it as a PDF and try that.");
+    }
+    result = {
+      text: text.slice(0, MAX_TEXT),
+      from: slides ? "pdf" : "note",
+      note: text.length > MAX_TEXT ? "This file is long, so we kept the first part." : undefined,
+    };
   } else if (first.type.startsWith("text/") || /\.(txt|md)$/i.test(first.name)) {
     const text = (await first.text()).trim();
     result = {
@@ -153,7 +168,7 @@ export async function readFiles(files: File[], onProgress: Progress): Promise<Re
       note: text.length > MAX_TEXT ? "This note is long, so we kept the first part." : undefined,
     };
   } else {
-    throw new TutorProblem("That file type is not supported. Use a PDF, photos or a text file.");
+    throw new TutorProblem("That file type is not supported. Use a PDF, Word, PowerPoint, photos or a text file.");
   }
   if (result.text.replace(/\[(Page \d+|unclear)\]|\s/g, "").length < 40) {
     throw new TutorProblem("We could not find enough readable text. Try a clearer photo.");

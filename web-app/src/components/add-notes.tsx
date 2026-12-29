@@ -4,7 +4,8 @@ import { FileUp, PenLine, SubjectIcon } from "@/components/icons";
 import { useRef, useState } from "react";
 import { type StarterPack, startersFor } from "@/data/starter";
 import { ACCEPT, MAX_TEXT, readFiles } from "@/lib/files";
-import { useProfile } from "@/lib/session";
+import { useProfile, useSession } from "@/lib/session";
+import { upload } from "@/lib/uploads";
 import { mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
 import { addTopic, findTopics, problemText } from "@/lib/tutor";
 import type { Material } from "@/lib/types";
@@ -71,11 +72,19 @@ export function AddNotes({ subjects, onAdded }: { subjects: string[]; onAdded: (
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const { accounts, session } = useSession();
   const choices = offeredSubjects({ programme: useProfile().programme, subjects });
 
-  async function save(material: Pick<Material, "title" | "text" | "from" | "notice">) {
+  async function save(material: Pick<Material, "title" | "text" | "from" | "notice">, original?: File) {
     const id = newId();
     vault.put("material", id, { ...material, subjectId, topicsReady: false, createdAt: Date.now() });
+    if (original && accounts && session && session.provider !== "guest") {
+      // The original goes up on its own. The notes work without it, so a slow connection never holds anyone back.
+      void upload(original).then(
+        (file) => vault.patch("material", id, { file }),
+        () => {},
+      );
+    }
     setBusy("Finding the topics");
     // The notes are safe already. If this part fails, the notes page offers to try again.
     await findTopics(id).catch(() => {});
@@ -150,8 +159,8 @@ export function AddNotes({ subjects, onAdded }: { subjects: string[]; onAdded: (
           >
             <span className="grid justify-items-center gap-1.5">
               <FileUp className="mb-2 size-7" />
-              <span className="font-display text-[20px] font-semibold">Choose a PDF or photos</span>
-              <span className="text-[15px] text-ink-2">Printed, handwritten or scanned</span>
+              <span className="font-display text-[20px] font-semibold">Choose a file or photos</span>
+              <span className="text-[15px] text-ink-2">PDF, Word, PowerPoint, or pictures of your notes</span>
             </span>
           </button>
           <Button look="plain" onClick={() => setTyping(true)}>
@@ -189,7 +198,7 @@ export function AddNotes({ subjects, onAdded }: { subjects: string[]; onAdded: (
         text: result.text,
         from: result.from,
         notice: result.note,
-      });
+      }, files.length === 1 ? files[0] : undefined);
     });
   }
 }

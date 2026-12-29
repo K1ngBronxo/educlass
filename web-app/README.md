@@ -25,6 +25,7 @@ Every setting is described in `.env.example`.
 | `OPENUI_MODEL` | The tutor chat uses `google/gemini-4-hydrogen-free`, which has a limited quota |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No Google button |
 | `NEXT_PUBLIC_CONVEX_URL`, `BACKEND_SECRET` | No email accounts, and work stays on one device |
+| `OWNER_EMAILS` | Nobody can approve schools |
 
 ## Deploy on Vercel with Convex
 
@@ -71,16 +72,43 @@ Convex holds one authenticated, encrypted key per Google user outside study sync
 
 ## Together study board
 
-A signed-in teacher can open My classrooms on Today, create a subject group and share the G-code from People. Students and parents enter it in Together. Invite links grant ordinary group access to anyone holding them. Only admins see the code and can replace it. Removing someone rotates the main code and removes them from subgroups. Teacher and parent labels are self-declared. They never grant access to another account's private study records.
+A signed-in teacher can open My classrooms on Today, create a subject group and share the G-code from People. Students and parents enter it in Together. Invite links grant ordinary group access to anyone holding them. Only admins see the code and can replace it. Removing someone rotates the main code and removes them from subgroups. Roles never grant access to another account's private study records.
 
 The board shows the latest 30 discussions with up to 30 replies each. Members can review excerpts before publishing and save shared notes to their libraries. Reports hide content for the reporter and flag it for group admins. Friend matching shares only mutually selected subjects with accepted friends.
 
 Deploy the updated Convex schema, including the messages.by_board index, and functions with the web build. Run `npm test` for the in-memory Convex access tests and `npx tsc -p convex` for backend types.
 
-## Classroom dashboard and competition centre
+## Teacher dashboard
 
-Teachers open Together, create a classroom and select Dashboard. Individual registration codes expire after seven days and can be used once. The class code still supports group enrolment. For individual invitations, keep the general code private. Uploaded files are converted to editable text before posting. The reading limit is 30,000 characters. The dashboard summarises the latest 40 posts and flags graded averages below 60% or missing work past its deadline. Parents can read assignments without seeing student submissions.
+A teacher opens Together, creates a classroom and lands on five views: Overview, Work, Grades, Students and Files. The numbers are worked out in the browser by `src/lib/gradebook.ts` from one query (`coursework`), which covers the latest 40 pieces of work. "Needs you" means an average under 60%, work past its deadline, or marks that fell by 15 points or more. Individual registration codes work once and expire after seven days. `src/lib/report.ts` makes the PDF reports and the spreadsheet on the device, so no marks are sent anywhere to be turned into a file.
 
-Practice and You link to the competition centre. The same five questions per subject run from Monday UTC. Each account can play twice. A completed round earns 20 XP plus four per best correct answer, with ten bonus XP for improvement or a perfect first round. A weekly challenge counts in the month it was first played. Only opted-in aliases are ranked. School teams use the school selected in the profile and its directory region. This is a friendly competition with self-reported school affiliation. Practice XP on the profile is separate from competition XP.
+## Files
+
+Originals are kept in Convex File Storage (`convex/files.ts`). The browser asks `api/files` for a one-time upload address, sends the file there, then asks the server to check it. A file is only visible after its first bytes match its type. Downloads go through `api/files/[id]`, which checks access every time. The storage address is never given out.
+
+- 20 MB per file, 300 MB per class, 100 MB per person. Convex plans have their own storage and bandwidth limits.
+- In a teacher's class only admins add files. In a study group any student member can.
+- A daily job removes uploads that were started and never finished.
+
+## Schools and families
+
+- Someone asks to set up a school on the Your school page. **The people who run EduClass check it by hand**, by contacting the school. There is no connection to any government register, and the app never says there is.
+- Set `OWNER_EMAILS` (comma separated) to the Google addresses allowed to approve schools. Only a Google sign-in counts. Without it nobody can approve.
+- A school's administrator gets a staff code and approves each teacher. Classes by approved teachers show the school's name. All others say "School not checked".
+- A student makes a family code for one parent and then agrees to the request. The parent sees marks, feedback and missing work, never the student's answers, chats or lessons. Either side can end it.
+
+## Avatars and themes
+
+`src/lib/avatar.ts` lists the parts and what unlocks them. `src/components/face.tsx` draws them. All of it is original vector art. The server checks that locked parts were earned. A person's own photo is stored with their private study records and is only ever shown to them.
+
+Black, white and gold is the default look. The others in Themes only apply inside the app, never to the landing page or onboarding.
+
+## Competition centre
+
+Six subjects, five questions each, the same for everyone from Monday UTC. Questions live in `convex/challenges.ts` and `convex/bank.ts` and are marked on the server. Each account can play a subject twice a week. A finished round earns 20 XP, plus four per right answer in the best round, ten for improving or a perfect first round, and five for beating the player's own usual score. Rankings are opt-in and show a made-up name. The school on a ranking is the one the player chose, so it is a friendly competition, not proof of enrolment.
+
+## Deleting an account
+
+You, then Delete my account, removes the account and everything in it (`convex/account.ts`).
 
 Deploy Convex alongside Next.js. Run `npm test`, `npx tsc -p convex` and `npm run build` before release.

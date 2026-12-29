@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readVerifiedSession } from "@/lib/auth-server";
-import { dbReady, pullRecords, pushRecords, WireRecord } from "@/lib/server/db";
+import { dbReady, pullRecords, pushRecords, stillOpen, WireRecord } from "@/lib/server/db";
 
 export const runtime = "nodejs";
 
@@ -34,6 +34,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    if (!(await stillOpen(session))) return NextResponse.json({ error: "This account was deleted." }, { status: 410 });
     if (changes.length) await pushRecords(session.uid, changes);
     return NextResponse.json({ enabled: true, records: await pullRecords(session.uid, since) });
   } catch (err) {

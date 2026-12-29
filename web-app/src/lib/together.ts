@@ -6,6 +6,7 @@ import { TutorProblem, problemText } from "./tutor";
 export interface Person {
   uid: string;
   name: string;
+  avatar: string;
 }
 export interface ClassRow {
   id: string;
@@ -24,12 +25,14 @@ export interface Home {
   friends: (Person & { shared: string[] })[];
   asks: Person[];
   waiting: Person[];
-  groups: { subjectId: string; teacher: string; id: string; name: string; parent: string | null; members: number; lastAt: number }[];
+  groups: { subjectId: string; teacher: string; mine: boolean; school: string; id: string; name: string; parent: string | null; members: number; lastAt: number }[];
   classes: ClassRow[];
 }
 export interface Group {
   subjectId: string;
   teacher: string;
+  /** The checked school its teacher belongs to, or nothing */
+  school: string;
   id: string;
   name: string;
   code: string;
@@ -112,7 +115,8 @@ export function useLive<T>(action: string, body: object, every: number, on = tru
     };
   }, [refresh, every, on]);
 
-  return { data:snapshot?.key===action+key?snapshot.value:null, problem, refresh };
+  const loaded = snapshot?.key === action + key;
+  return { data: loaded ? snapshot.value : null, loaded, problem, refresh };
 }
 
 const INVITE = "educlass:invite";
@@ -124,7 +128,7 @@ export function takeInvite(): string {
   return code;
 }
 export const hasInvite = () => localStorage.getItem(INVITE) !== null;
-export const inviteLink = (code: string) => `${location.origin}/app/together?code=${code}`;
+export const inviteLink = (code: string, path = "/app/together") => `${location.origin}${path}?code=${code}`;
 
 export function when(at: number, now = Date.now()): string {
   const d = new Date(at);

@@ -6,10 +6,10 @@ import { Check, Copy } from "./icons";
 import { Button } from "./ui";
 
 /** A code to read out, and a link to send. */
-export function Invite({ code, text }: { code: string; text: string }) {
+export function Invite({ code, text, path }: { code: string; text: string; path?: string }) {
   const [copied, setCopied] = useState(false);
   async function share() {
-    const url = inviteLink(code);
+    const url = inviteLink(code, path);
     try {
       if (navigator.share) return await navigator.share({ text, url });
       await navigator.clipboard.writeText(url);

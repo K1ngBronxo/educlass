@@ -1,6 +1,7 @@
 "use client";
 
 import { excerpt } from "./path";
+import { problemText, TutorProblem } from "./problem";
 import type { FoundTopic } from "./clean";
 import { BLANK_PROFILE } from "./session";
 import { subjectById } from "./subjects";
@@ -14,11 +15,7 @@ export interface PhotoFile {
 
 const OFFLINE = "You seem to be offline. Your work is saved, so try again when you are connected.";
 
-export class TutorProblem extends Error {}
-
-/** A sentence that is safe to show a student, whatever went wrong. */
-export const problemText = (err: unknown) =>
-  err instanceof TutorProblem ? err.message : "Something went wrong. Try again.";
+export { problemText, TutorProblem };
 
 async function post(url: string, body: object, signal?: AbortSignal): Promise<Response> {
   let res: Response;

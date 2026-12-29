@@ -6,7 +6,7 @@ import { Group, Library, MessageCircle, Practice, Route } from "@/components/ico
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Mark, Wordmark } from "@/components/ui";
-import { useProfile } from "@/lib/session";
+import { MyFace } from "@/components/avatar";
 
 const TABS = [
   { href: "/app", label: "Today", icon: Route },
@@ -18,9 +18,7 @@ const TABS = [
 
 export default function TabsLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { name } = useProfile();
   const isOn = (href: string) => (href === "/app" ? pathname === href : pathname.startsWith(href));
-  const initial = (name.trim()[0] ?? "Y").toUpperCase();
   const youOn = pathname.startsWith("/app/you");
 
   const avatar = (
@@ -28,11 +26,9 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
       href="/app/you"
       aria-label="You and your settings"
       aria-current={youOn ? "page" : undefined}
-      className={`press grid size-11 place-items-center rounded-full font-display text-[17px] font-semibold ${
-        youOn ? "bg-ink text-bg" : "bg-wash hover:bg-press"
-      }`}
+      className={`press grid size-11 place-items-center rounded-full ${youOn ? "ring-2 ring-ink" : ""}`}
     >
-      {initial}
+      <MyFace className="size-10" />
     </Link>
   );
 

@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SUBJECTS } from "./subjects";
+import { TutorProblem } from "./problem";
 import type { Profile } from "./types";
 import { newId, useOne, vault } from "./vault";
 
@@ -21,10 +22,14 @@ interface SessionState {
   google: boolean;
   accounts: boolean;
   bridge: boolean;
+  /** Runs EduClass, so can check schools */
+  owner?: boolean;
   ai: boolean;
   refresh: () => Promise<Session | null>;
   /** `erase` also deletes this student's work from the device, once the server has let go. */
   signOut: (erase?: boolean) => Promise<void>;
+  /** Deletes the account and everything in it, here and on the server. */
+  deleteAccount: (password: string) => Promise<void>;
 }
 
 const Ctx = createContext<SessionState | null>(null);
@@ -52,6 +57,8 @@ export const BLANK_PROFILE: Profile = {
   struggles: "",
   notes: [],
   onboarded: false,
+  avatar: "",
+  photo: "",
 };
 
 /** Before leaving to sign in, remember that this guest's work should follow them. */
@@ -110,13 +117,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     accounts: false,
     ai: true,
     bridge: false,
+    owner: false,
   });
 
+  /** False after opening without a connection, when neither the account nor syncing has started yet. */
+  const reached = useRef(false);
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/auth/session", { cache: "no-store" });
       if (!res.ok) throw new Error("session");
-      const data = (await res.json()) as { session: Session | null; google: boolean; accounts: boolean; bridge: boolean; ai: boolean };
+      reached.current = true;
+      const data = (await res.json()) as { session: Session | null; google: boolean; accounts: boolean; bridge: boolean; ai: boolean; owner: boolean };
       if (data.session) {
         localStorage.setItem(LAST, JSON.stringify(data.session));
         openFor(data.session);
@@ -146,7 +157,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refresh();
     const save = () => vault.flush();
-    const wake = () => (document.visibilityState === "hidden" ? vault.flush() : void vault.sync());
+    const wake = () => {
+      if (document.visibilityState === "hidden") vault.flush();
+      else void (reached.current ? vault.sync() : refresh());
+    };
     window.addEventListener("pagehide", save);
     window.addEventListener("online", wake);
     document.addEventListener("visibilitychange", wake);
@@ -167,7 +181,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({ ...s, session: null }));
   }, []);
 
-  const value = useMemo(() => ({ ...state, refresh, signOut }), [state, refresh, signOut]);
+  const deleteAccount = useCallback(async (password: string) => {
+    const res = await fetch("/api/account", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password, sure: true }),
+    });
+    if (!res.ok) throw new TutorProblem(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "That did not work. Try again.");
+    localStorage.removeItem(LAST);
+    vault.erase();
+    setState((s) => ({ ...s, session: null }));
+  }, []);
+
+  const value = useMemo(() => ({ ...state, refresh, signOut, deleteAccount }), [state, refresh, signOut, deleteAccount]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

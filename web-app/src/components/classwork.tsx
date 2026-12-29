@@ -1,45 +1,38 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
+import { FILE_KINDS, sizeText, UPLOAD_ACCEPT } from "@/lib/file-kinds";
+import { readFiles } from "@/lib/files";
+import { type Pupil, questionStats, type Task } from "@/lib/gradebook";
 import { call, useLive, type Group } from "@/lib/together";
 import { problemText } from "@/lib/tutor";
-import { ACCEPT, readFiles } from "@/lib/files";
+import { upload } from "@/lib/uploads";
 import { newId, vault } from "@/lib/vault";
-import { Button, Field, TextArea, Problem, Sheet, Thinking, SelectField } from "./ui";
-import { Invite } from "./invite";
-import { FileText, Plus, Users } from "./icons";
+import { ClassFiles } from "./class-files";
+import { FilePreview } from "./file-preview";
+import { FileText } from "./icons";
+import { Segments } from "./segments";
+import { TeacherDesk } from "./teacher-desk";
+import { Button, Field, TextArea, Problem, Thinking, SelectField } from "./ui";
 
 const types = { homework: "Homework", quiz: "Quiz", material: "Material" };
 type Kind = keyof typeof types;
-type Result = { id: string; uid: string; response: string; at: number; score: number | null; feedback: string };
-type Task = {
-  id: string;
-  kind: Kind;
-  title: string;
-  body: string;
-  due: number;
-  questions: { prompt: string; options: string[] }[];
-  results: Result[];
-};
-type Data = {
+export interface Coursework {
   teacher: boolean;
   parent: boolean;
   items: Task[];
-  roster: { name: string; uid: string; label: string; joined: number }[];
+  roster: Pupil[];
   pending: { id: string; label: string; code: string; expires: number }[];
-};
-type Action = (action: string, body: object, done?: () => void) => Promise<void>;
-const avg = (a: number[]) => (a.length ? Math.round(a.reduce((s, n) => s + n, 0) / a.length) : null);
-const date = (n: number) => new Date(n).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+}
+export type Act = (action: string, body: object, done?: () => void) => Promise<void>;
+export const date = (n: number) => new Date(n).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 const emptyQuestion = () => ({ prompt: "", options: ["", "", "", ""], answer: 0 });
 
 export function Classwork({ group }: { group: Group }) {
-  const { data, problem, refresh } = useLive<Data>("coursework", { group: group.id }, 30000);
-  const [modal, show] = useState<"register" | "task" | null>(null);
-  const [problemTextLocal, warn] = useState("");
+  const { data, problem, refresh } = useLive<Coursework>("coursework", { group: group.id }, 45_000);
+  const [warning, warn] = useState("");
   const [busy, wait] = useState(false);
-  const [label, setLabel] = useState("");
-  const [supportOnly, filter] = useState(false);
-  const act: Action = async (action, body, done) => {
+  const act: Act = async (action, body, done) => {
     if (busy) return;
     wait(true);
     warn("");
@@ -53,238 +46,156 @@ export function Classwork({ group }: { group: Group }) {
       wait(false);
     }
   };
-  if (!data || problem)
+  if (!data)
     return (
       <div className="p-5">
         {problem ? <Problem text={problem} onRetry={() => void refresh()} /> : <Thinking label="Opening classwork" />}
       </div>
     );
-  const { teacher, items, roster, pending, parent } = data;
-  const students = roster.map((s) => {
-    const results = items.flatMap((t) => t.results.filter((r) => r.uid === s.uid));
-    const marks = results.flatMap((r) => (r.score === null ? [] : [r.score]));
-    const missing = items.filter(
-      (t) => t.kind !== "material" && t.due > s.joined && t.due < Date.now() && !t.results.some((r) => r.uid === s.uid),
-    );
-    const score = avg(marks);
-    return { ...s, score, missing, results, help: missing.length > 0 || (score !== null && score < 60) };
-  });
-  const attention = students.filter((s) => s.help).length;
-  const mean = avg(students.flatMap((s) => (s.score === null ? [] : [s.score])));
-  const error = problemTextLocal && <Problem text={problemTextLocal} />;
+  const shared = { group, data, act, busy, warning, clear: () => warn("") };
   return (
-    <section className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-20">
-      {teacher ? (
-        <>
-          <div className="academic-hero">
-            <p className="text-xs font-bold uppercase tracking-widest">Teacher dashboard</p>
-            <h2 className="mt-2 text-2xl">{group.name}</h2>
-            <div className="mt-6 grid grid-cols-3 gap-2">
-              {[
-                [students.length, "Students"],
-                [mean === null ? "—" : mean + "%", "Mean grade"],
-                [attention, "Check in"],
-              ].map(([n, label]) => (
-                <div key={label}>
-                  <strong className="block text-3xl">{n}</strong>
-                  <span className="text-sm">{label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={() => {
-                warn("");
-                show("task");
-              }}
-            >
-              <Plus className="size-4" />
-              Post work
-            </Button>
-            <Button
-              look="soft"
-              onClick={() => {
-                warn("");
-                show("register");
-              }}
-            >
-              <Users className="size-5" />
-              Register students
-            </Button>
-          </div>
-          <details className="study-panel" open={attention > 0}>
-            <summary className="cursor-pointer font-semibold">Student progress · {attention} to check in with</summary>
-            <p className="my-3 text-sm text-ink-2">
-              Check in when a graded average falls below 60% or a deadline passes without a submission. Ungraded work is
-              excluded.
-            </p>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={supportOnly} onChange={(e) => filter(e.target.checked)} />
-              Show only students needing support
-            </label>
-            {!students.length && <p className="mt-4 text-sm">Send a registration or class code to start your roster.</p>}
-            {students
-              .filter((s) => !supportOnly || s.help)
-              .map((s) => (
-                <div key={s.uid} className="mt-4 border-t border-line pt-3">
-                  <div className="flex justify-between gap-3">
-                    <strong className="wrap-anywhere">
-                      {s.name}
-                      {s.label && " · " + s.label}
-                    </strong>
-                    <b>{s.score === null ? "—" : s.score + "%"}</b>
-                  </div>
-                  <div className="my-2 h-2 overflow-hidden rounded-full bg-press">
-                    <div className={s.help ? "h-full bg-gold" : "h-full bg-yes"} style={{ width: (s.score ?? 0) + "%" }} />
-                  </div>
-                  <p className="text-sm text-ink-2">
-                    {s.results.length} submitted {s.help && " · Check in"}
-                  </p>
-                  {s.missing.length > 0 && (
-                    <p className="text-sm text-no">Missing {s.missing.map((t) => t.title).join(", ")}</p>
-                  )}
-                </div>
-              ))}
-          </details>
-          <Sheet
-            title={modal === "register" ? "Register students" : "Post classwork"}
-            open={!!modal}
-            onClose={() => show(null)}
-          >
-            {modal === "register" && (
-              <div className="grid gap-4">
-                <p>
-                  Send each student their own single-use code. They enter it in Together within seven days. Only you see the
-                  roster label.
-                </p>
-                <Field
-                  label="Roster label or student number"
-                  maxLength={48}
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                />
-                <Button disabled={!label.trim() || busy} onClick={() => act("enrol", { label }, () => setLabel(""))}>
-                  Generate code
-                </Button>
-                {pending.toReversed().map((p) => (
-                  <div key={p.id}>
-                    <b>{p.label}</b>
-                    {p.expires > Date.now() ? <Invite code={p.code} text={"Register for " + group.name} /> : <p>Expired</p>}
-                    <Button look="plain" disabled={busy} onClick={() => act("enrol", { cancel: p.id })}>
-                      Revoke
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-            {modal === "task" && <Publish act={act} busy={busy} done={() => show(null)} />}
-            {error}
-          </Sheet>
-        </>
-      ) : (
-        <h2 className="text-2xl">Classwork</h2>
-      )}
-      {!modal && error}
-      {teacher && <h3 className="text-xl">Recent classwork</h3>}
-      {!items.length && (
-        <div className="study-panel">
-          <FileText className="mb-3 size-8" />
-          {teacher
-            ? "Post a reading, homework or a quiz for this class."
-            : "Your teacher’s assignments and readings will appear here."}
-        </div>
-      )}
-      {items.map((item) => (
-        <TaskCard
-          key={item.id}
-          {...{ item, teacher, parent, roster, act, busy }}
-          groupId={group.id}
-          subjectId={group.subjectId}
-        />
-      ))}
-      {items.length === 40 && <p className="text-sm">Showing the latest 40 posts. Progress covers these posts.</p>}
+    <section className="min-h-0 flex-1 overflow-y-auto px-4 pb-20">
+      {problem && <Problem text={problem} className="mb-4" onRetry={() => void refresh()} />}
+      {data.teacher ? <TeacherDesk {...shared} /> : <StudentWork {...shared} />}
     </section>
   );
 }
 
-function Publish({ act, busy, done }: { act: Action; busy: boolean; done: () => void }) {
-  const [kind, choose] = useState<Kind>("homework"),
-    [title, name] = useState(""),
-    [body, write] = useState(""),
-    [due, dateTo] = useState("");
+function StudentWork({ group, data, act, busy, warning }: { group: Group; data: Coursework; act: Act; busy: boolean; warning: string }) {
+  const [view, look] = useState<"work" | "files">("work");
+  const now = Date.now();
+  const todo = data.items.filter((t) => t.kind !== "material" && !t.results.length && (!t.due || t.due > now)).length;
+  return (
+    <div className="grid gap-5">
+      <Segments label="Classwork" value={view} onChange={look} options={[{ id: "work", name: "Work" }, { id: "files", name: "Files" }]} />
+      {view === "files" ? (
+        <ClassFiles group={group.id} subjectId={group.subjectId} />
+      ) : (
+        <>
+          <div>
+            <h2 className="text-2xl">Classwork</h2>
+            <p className="mt-1 text-ink-2">
+              {data.parent ? "You can see what is set. " : todo ? `${todo} to hand in.` : data.items.length ? "You are up to date." : ""}
+              {data.parent && (
+                <Link href="/app/family" className="underline">
+                  Link with your child to see their marks
+                </Link>
+              )}
+            </p>
+          </div>
+          {warning && <Problem text={warning} />}
+          {!data.items.length && (
+            <div className="study-panel">
+              <FileText className="mb-3 size-8" />
+              Your teacher’s assignments and readings will appear here.
+            </div>
+          )}
+          {data.items.map((item) => (
+            <TaskCard key={item.id} item={item} parent={data.parent} roster={[]} act={act} busy={busy} groupId={group.id} subjectId={group.subjectId} />
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Setting new work, or changing what is already set. */
+export function WorkForm({ group, task, topics, act, busy, done }: { group: string; task?: Task; topics: string[]; act: Act; busy: boolean; done: () => void }) {
+  const local = (n: number) => (n ? new Date(n - new Date(n).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : "");
+  const [kind, choose] = useState<Kind>(task?.kind ?? "homework"),
+    [title, name] = useState(task?.title ?? ""),
+    [body, write] = useState(task?.body ?? ""),
+    [topic, about] = useState(task?.topic ?? ""),
+    [due, dateTo] = useState(local(task?.due ?? 0));
+  const [file, attach] = useState<{ id: string; name: string } | null>(task?.file ?? null);
   const [questions, set] = useState([emptyQuestion()]);
-  const [loading, load] = useState(false),
+  const [loading, load] = useState(""),
     [status, tell] = useState("");
+
+  async function add(f: File) {
+    load("Uploading");
+    tell("");
+    try {
+      const kept = await upload(f, { group, folder: "Classwork", onProgress: (p) => load(p < 1 ? `Uploading ${Math.round(p * 100)}%` : "Checking the file") });
+      attach(kept);
+      if (!title) name(f.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 100));
+      tell("Students can open the original.");
+    } catch (err) {
+      tell(problemText(err));
+    }
+    load("");
+  }
+  async function words(f: File) {
+    load("Reading the file");
+    tell("");
+    try {
+      const result = await readFiles([f], load);
+      write(result.text.slice(0, 30000));
+      if (!title) name(f.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 100));
+      tell(result.text.length > 30000 ? "Review the first 30,000 characters before sharing." : (result.note ?? "Review the words before publishing."));
+    } catch (err) {
+      tell(problemText(err));
+    }
+    load("");
+  }
+  const pick = "block w-full rounded-xl bg-wash p-3 text-[15px] file:mr-3 file:rounded-full file:border-0 file:bg-press file:px-4 file:py-2 file:font-semibold file:text-ink";
+
   return (
     <form
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void act(
-          "setTask",
-          { kind, title, body, due: kind === "material" || !due ? 0 : new Date(due).getTime(), questions },
-          done,
-        );
+        const words = { title, body, topic, file: file?.id ?? "", due: kind === "material" || !due ? 0 : task && due === local(task.due) ? task.due : new Date(due).getTime() };
+        void (task ? act("editTask", { task: task.id, ...words }, done) : act("setTask", { kind, questions, ...words }, done));
       }}
     >
-      <SelectField label="Type" value={kind} onChange={(e) => choose(e.target.value as Kind)}>
-        {Object.entries(types).map(([k, v]) => (
-          <option key={k} value={k}>
-            {v}
-          </option>
-        ))}
-      </SelectField>
-      <Field label="Title" required maxLength={100} value={title} onChange={(e) => name(e.target.value)} />
-      {kind !== "material" && (
-        <Field
-          label="Deadline (optional, local time)"
-          type="datetime-local"
-          value={due}
-          onChange={(e) => dateTo(e.target.value)}
-        />
+      {!task && (
+        <SelectField label="Type" value={kind} onChange={(e) => choose(e.target.value as Kind)}>
+          {Object.entries(types).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </SelectField>
       )}
-      <label className="grid gap-2 text-sm">
-        Import text from a PDF, photo, Markdown or text file
-        <input
-          className="w-full rounded-xl bg-wash p-3"
-          type="file"
-          disabled={loading}
-          accept={ACCEPT}
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            load(true);
-            try {
-              const result = await readFiles([f], tell);
-              write(result.text.slice(0, 30000));
-              if (!title) name(f.name.slice(0, 100));
-              tell(
-                result.text.length > 30000
-                  ? "Review the first 30,000 characters before sharing."
-                  : (result.note ?? "Review extracted text before publishing."),
-              );
-            } catch (err) {
-              tell(problemText(err));
-            } finally {
-              load(false);
-            }
-          }}
-        />
-      </label>
-      {status && (
-        <p className="text-sm" role="status">
-          {status}
-        </p>
+      <Field label="Title" required maxLength={100} value={title} onChange={(e) => name(e.target.value)} />
+      <Field label="Topic (optional)" maxLength={60} value={topic} list="topics" placeholder="Cell division" onChange={(e) => about(e.target.value)} />
+      <datalist id="topics">{topics.map((t) => <option key={t} value={t} />)}</datalist>
+      {kind !== "material" && (
+        <Field label="Deadline (optional, your time)" type="datetime-local" value={due} onChange={(e) => dateTo(e.target.value)} />
+      )}
+      {file ? (
+        <div className="flex items-center gap-3 rounded-2xl bg-wash p-3">
+          <FileText className="size-6 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{file.name}</span>
+          <Button look="plain" onClick={() => attach(null)}>
+            Take off
+          </Button>
+        </div>
+      ) : (
+        <label className="grid gap-2 text-sm font-medium">
+          Attach a file for students to open (optional)
+          <input className={pick} type="file" disabled={!!loading} accept={UPLOAD_ACCEPT} onChange={(e) => e.target.files?.[0] && void add(e.target.files[0])} />
+        </label>
       )}
       <TextArea
         label={kind === "material" ? "Reading" : "Instructions"}
-        required={kind !== "quiz"}
+        required={kind !== "quiz" && !file}
         maxLength={30000}
         value={body}
         onChange={(e) => write(e.target.value)}
       />
-      {kind === "quiz" && (
+      <label className="grid gap-2 text-sm font-medium">
+        Or fill that in from a PDF, Word, PowerPoint, photo or text file
+        <input className={pick} type="file" disabled={!!loading} onChange={(e) => e.target.files?.[0] && void words(e.target.files[0])} />
+      </label>
+      {(loading || status) && (
+        <p className="text-sm" role="status">
+          {loading || status}
+        </p>
+      )}
+      {task?.kind === "quiz" && <p className="text-sm text-ink-2">Questions stay as they are, because marks depend on them.</p>}
+      {!task && kind === "quiz" && (
         <>
           {questions.map((q, i) => {
             function patch(p: Partial<typeof q>) {
@@ -331,29 +242,31 @@ function Publish({ act, busy, done }: { act: Action; busy: boolean; done: () => 
           )}
         </>
       )}
-      <Button type="submit" disabled={busy || loading}>
-        Publish to class
+      <Button type="submit" size="lg" disabled={busy || !!loading}>
+        {task ? "Save changes" : "Publish to class"}
       </Button>
     </form>
   );
 }
 
-function TaskCard({
+export function TaskCard({
   item: t,
-  teacher,
+  teacher = false,
   parent,
   roster,
   act,
   busy,
   subjectId,
   groupId,
+  children,
 }: {
+  children?: React.ReactNode;
   groupId: string;
   item: Task;
-  teacher: boolean;
+  teacher?: boolean;
   parent: boolean;
-  roster: Data["roster"];
-  act: Action;
+  roster: Pupil[];
+  act: Act;
   busy: boolean;
   subjectId: string;
 }) {
@@ -367,6 +280,8 @@ function TaskCard({
     60000,
     !!reviewId,
   );
+  const [opened, showFile] = useState(false);
+  const stats = teacher && t.kind === "quiz" ? questionStats(t) : null;
   const mine = t.results[0],
     closed = !!t.due && Date.now() > t.due;
   return (
@@ -375,6 +290,7 @@ function TaskCard({
         <span className="font-semibold">{t.title}</span>
         <span className="mt-1 block text-sm text-ink-2">
           {types[t.kind]}
+          {t.topic && " · " + t.topic}
           {t.due ? " · Due " + date(t.due) : ""}
           {t.kind !== "material" &&
             !parent &&
@@ -389,9 +305,20 @@ function TaskCard({
                   : " · Open")}
         </span>
       </summary>
-      <p className="my-4 whitespace-pre-wrap wrap-anywhere">{t.body}</p>
+      {t.body && <p className="my-4 whitespace-pre-wrap wrap-anywhere">{t.body}</p>}
+      {t.file && (
+        <Button look="soft" className="my-3 max-w-full" onClick={() => showFile(true)}>
+          <FileText className="size-5 shrink-0" />
+          <span className="truncate">{t.file.name}</span>
+          <span className="shrink-0 font-normal text-ink-2">
+            {FILE_KINDS[t.file.kind]?.name} · {sizeText(t.file.size)}
+          </span>
+        </Button>
+      )}
+      <FilePreview file={opened ? t.file : null} onClose={() => showFile(false)} />
+      {children}
       {t.kind === "material" ? (
-        <Button
+        t.body && <Button
           look="soft"
           disabled={saved}
           onClick={() => {
@@ -416,31 +343,38 @@ function TaskCard({
                 {i + 1}. {q.prompt}
               </legend>
               {q.options.map((o, j) => (
-                <label key={j} className="flex items-center gap-2 rounded-xl bg-wash p-3">
+                <label key={j} className={`flex min-h-12 items-center gap-2 rounded-xl p-3 ${q.answer === j ? "bg-yes-wash text-yes" : "bg-wash"}`}>
                   <input
                     type="radio"
                     name={t.id + i}
-                    checked={answers[i] === j}
+                    checked={(mine ? mine.answers[i] : answers[i]) === j}
                     onChange={() => {
                       const next = answers.slice();
                       next[i] = j;
                       set(next);
                     }}
                   />
-                  {o}
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    {o}
+                    {q.answer === j && <span className="sr-only"> (right answer)</span>}
+                  </span>
+                  {stats && <span className="shrink-0 text-[14px]">{stats[i].picks[j]} chose this</span>}
                 </label>
               ))}
+              {stats?.[i].right !== null && stats && <p className="text-[15px] text-ink-2">{stats[i].right}% got this right</p>}
             </fieldset>
           ))}
           {teacher
             ? t.results.map((r) => (
                 <div key={r.id} className="mt-3 space-y-3 border-t border-line pt-3">
-                  <b>
-                    {roster.find((s) => s.uid === r.uid)?.name} · {r.score === null ? "Ungraded" : r.score + "%"}
-                  </b>
-                  <Button look="soft" onClick={() => open(reviewId === r.id ? "" : r.id)}>
-                    {reviewId === r.id ? "Close" : "Review"}
-                  </Button>
+                  <div className="flex items-center justify-between gap-3">
+                    <b className="min-w-0 wrap-anywhere">
+                      {roster.find((s) => s.uid === r.uid)?.name} · {r.score === null ? "To mark" : r.score + "%"}
+                    </b>
+                    <Button look="soft" onClick={() => open(reviewId === r.id ? "" : r.id)}>
+                      {reviewId === r.id ? "Close" : r.score === null ? "Mark" : "Review"}
+                    </Button>
+                  </div>
                   {reviewId === r.id &&
                     (review.problem ? (
                       <Problem text={review.problem} />
@@ -449,9 +383,9 @@ function TaskCard({
                     ) : (
                       <>
                         <p className="whitespace-pre-wrap wrap-anywhere">{review.data.response}</p>
-                        {t.kind === "homework" && (
+                        {
                           <form
-                            className="grid gap-2"
+                            className="grid gap-3"
                             onSubmit={(e) => {
                               e.preventDefault();
                               const f = new FormData(e.currentTarget);
@@ -462,26 +396,29 @@ function TaskCard({
                               );
                             }}
                           >
-                            <Field
-                              label="Grade (%)"
-                              name="score"
-                              type="number"
-                              min={0}
-                              max={100}
-                              required
-                              defaultValue={r.score ?? ""}
-                            />
+                            {t.kind === "homework" && (
+                              <Field label="Grade (%)" name="score" type="number" min={0} max={100} required defaultValue={r.score ?? ""} />
+                            )}
                             <TextArea
-                              label="Private feedback"
+                              label="Private feedback, for this student and parents they linked"
                               name="feedback"
                               maxLength={800}
                               defaultValue={review.data.feedback}
                             />
-                            <Button type="submit" disabled={busy}>
-                              Save grade
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                              <Button type="submit" disabled={busy}>
+                                {t.kind === "homework" ? "Save grade" : "Save feedback"}
+                              </Button>
+                              <Button
+                                look="plain"
+                                disabled={busy}
+                                onClick={() => confirm("Hand this back? Their work and mark are removed so they can do it again.") && void act("reopen", { submission: r.id }, () => open(""))}
+                              >
+                                Let them try again
+                              </Button>
+                            </div>
                           </form>
-                        )}
+                        }
                       </>
                     ))}
                 </div>
@@ -489,8 +426,12 @@ function TaskCard({
             : !parent &&
               (mine ? (
                 <div className="rounded-xl bg-wash p-4">
-                  <p className="whitespace-pre-wrap wrap-anywhere">{mine.response}</p>
-                  {mine.feedback && <p className="mt-3 font-semibold">{mine.feedback}</p>}
+                  {t.kind === "homework" && <p className="whitespace-pre-wrap wrap-anywhere">{mine.response}</p>}
+                  <p className="font-semibold">{mine.score === null ? "Handed in. Your teacher has not marked it yet." : `You got ${mine.score}%.`}</p>
+                  {mine.feedback && <p className="mt-2 whitespace-pre-wrap wrap-anywhere">Your teacher says: {mine.feedback}</p>}
+                  {t.kind === "quiz" && t.questions.some((q) => q.answer === undefined) && !!t.due && (
+                    <p className="mt-2 text-[15px] text-ink-2">The right answers show after the deadline.</p>
+                  )}
                 </div>
               ) : (
                 !closed && (
@@ -511,8 +452,9 @@ function TaskCard({
                       }
                       onClick={() => act("handIn", { task: t.id, answers, response })}
                     >
-                      Submit once
+                      Hand in
                     </Button>
+                    <p className="mt-2 text-[15px] text-ink-2">You can hand this in once, so check it first.</p>
                   </>
                 )
               ))}

@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
   if (!dbReady) return NextResponse.json({ error: "This is not switched on yet." }, { status: 503 });
   try {
     const body = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-    return NextResponse.json({ data: await together(session.uid, session.provider === "guest", body) });
+    return NextResponse.json({ data: await together(session, body) });
   } catch (err) {
     return errorResponse(err);
   }

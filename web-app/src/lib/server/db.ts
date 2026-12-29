@@ -78,7 +78,19 @@ export function changeTrial(uid: string, ciphertext: string): Promise<boolean> {
   return db().mutation(api.changeTrial, { secret, uid, ciphertext });
 }
 
-export function callTogether(kind: "query" | "mutation", name: string, args: Record<string, unknown>): Promise<unknown> {
-  const fn = anyApi.together[name];
+export function callTogether(
+  kind: "query" | "mutation",
+  name: string,
+  args: Record<string, unknown>,
+  on: "together" | "files" | "schools" | "family" | "account" = "together",
+): Promise<unknown> {
+  const fn = anyApi[on][name];
   return kind === "query" ? db().query(fn, { secret, ...args }) : db().mutation(fn, { secret, ...args });
+}
+
+/** False for a sign-in older than the deletion of its account. */
+export async function stillOpen(session: { uid: string; iat: number }): Promise<boolean> {
+  if (!dbReady) return true;
+  const at = (await callTogether("query", "closedAt", { uid: session.uid }, "account")) as number;
+  return (session.iat + 1) * 1000 > at;
 }

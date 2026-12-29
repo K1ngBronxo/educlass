@@ -1,82 +1,22 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useStudyPath } from "@/lib/hooks";
 import { dayKey } from "@/lib/path";
 import { useAll } from "@/lib/vault";
 import { subjectById } from "@/lib/subjects";
 import { useProfile } from "@/lib/session";
-import { ArrowRight, Bulb, Flame, Moon, Puzzle, School, Sun, Trophy } from "./icons";
-import { Button, Sheet } from "./ui";
-import { ThemeSwitch } from "./theme-switch";
+import { AvatarBuilder, MyFace } from "./avatar";
+import { ArrowRight, Trophy } from "./icons";
+import { Sheet } from "./ui";
 
-const THEMES = [
-  { id: "classic", name: "Classic", line: "Black, white and gold", page: "#ffffff", bar: "#000000", soft: "#e9e9e9", dot: "#f6b42c" },
-  { id: "academy", name: "Academy", line: "School blue", page: "#ffffff", bar: "#173D70", soft: "#d4e5fb", dot: "#F5B942" },
-  { id: "grove", name: "Grove", line: "Leaf green", page: "#ffffff", bar: "#12483F", soft: "#c7e8db", dot: "#F3B965" },
-];
-/** Classic is what everyone starts with. The others are only ever someone's own choice. */
-export function Themes() {
-  const [chosen, choose] = useState("classic");
-  useEffect(() => choose(document.documentElement.dataset.palette || "classic"), []);
-  return (
-    <section>
-      <h2 className="text-[26px]">Themes</h2>
-      <p className="mt-1 text-ink-2">Choose how EduClass looks on this device.</p>
-      <div className="my-5 grid grid-cols-3 gap-2" role="group" aria-label="Theme">
-        {THEMES.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-pressed={t.id === chosen}
-            className={`press grid content-start rounded-3xl border p-2 pb-3 text-left ${t.id === chosen ? "border-ink ring-1 ring-ink" : "border-line hover:bg-wash"}`}
-            onClick={() => {
-              document.documentElement.dataset.palette = t.id;
-              localStorage.setItem("educlass:colours", t.id);
-              choose(t.id);
-            }}
-          >
-            <span aria-hidden="true" className="grid gap-1.5 rounded-2xl border border-line p-3" style={{ background: t.page }}>
-              <span className="h-2 w-2/3 rounded-full" style={{ background: t.bar }} />
-              <span className="h-2 rounded-full" style={{ background: t.soft }} />
-              <span className="mt-1 flex items-center justify-between">
-                <span className="h-4 w-1/2 rounded-full" style={{ background: t.bar }} />
-                <span className="size-3 rounded-full" style={{ background: t.dot }} />
-              </span>
-            </span>
-            <span className="mt-2.5 block px-1 font-display text-[18px] font-semibold">{t.name}</span>
-            <span className="block px-1 text-[14px] leading-snug text-ink-2">{t.line}</span>
-          </button>
-        ))}
-      </div>
-      <ThemeSwitch />
-    </section>
-  );
-}
-const emblems = [Sun, Moon, Flame, School, Puzzle, Bulb];
-export function Emblem({ icon, large = false }: { icon: number; large?: boolean }) {
-  const Icon = emblems[icon] ?? Sun;
-  return (
-    <span
-      className={
-        "inline-grid shrink-0 place-items-center rounded-full border-2 border-white text-black shadow-sm " +
-        (large ? "size-20" : "size-11")
-      }
-      style={{ background: ["#fff0c6", "#dcdcff", "#ffd4c6", "#c9f3ee", "#d8edff", "#e8f4b8"][icon] }}
-    >
-      <Icon className={large ? "size-11" : "size-6"} />
-    </span>
-  );
-}
 export function ProfileSummary({ edit }: { edit: () => void }) {
   const p = useProfile(),
     { streak, byDay, now } = useStudyPath();
   const attempts = useAll("attempt");
   const correct = attempts.filter((a) => a.chosen === a.answer).length;
   const xp = attempts.length * 5 + correct * 5;
-  const [icon, set] = useState(0),
-    [open, show] = useState(false);
-  useEffect(() => set(Number(localStorage.getItem("educlass:emblem") || 0)), []);
+  const [open, show] = useState(false);
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now);
     d.setDate(d.getDate() - 6 + i);
@@ -89,9 +29,9 @@ export function ProfileSummary({ edit }: { edit: () => void }) {
     <section>
       <div className="academic-hero">
         <div className="flex flex-wrap items-center gap-4">
-          <button onClick={() => show(true)} aria-label="Choose your badge">
-            <Emblem icon={icon} large />
-            <span className="mt-1 block text-xs">Change badge</span>
+          <button type="button" className="press grid justify-items-center" onClick={() => show(true)}>
+            <MyFace className="size-24" />
+            <span className="mt-1.5 text-[14px] underline underline-offset-4">Change avatar</span>
           </button>
           <div className="min-w-36 flex-1">
             <h1 className="text-3xl wrap-anywhere">{p.name}</h1>
@@ -119,23 +59,8 @@ export function ProfileSummary({ edit }: { edit: () => void }) {
         </div>
         <p className="text-xs">{250 - (xp % 250)} XP to your next level · 5 per answer, 5 more if correct</p>
       </div>
-      <Sheet open={open} onClose={() => show(false)} title="Choose your badge">
-        <div className="grid grid-cols-3 gap-4">
-          {emblems.map((_, i) => (
-            <button
-              key={i}
-              aria-pressed={icon === i}
-              aria-label={["Sun", "Moon", "Flame", "School", "Puzzle", "Idea"][i]}
-              onClick={() => {
-                localStorage.setItem("educlass:emblem", String(i));
-                set(i);
-                show(false);
-              }}
-            >
-              <Emblem large icon={i} />
-            </button>
-          ))}
-        </div>
+      <Sheet open={open} onClose={() => show(false)} title="Your avatar">
+        <AvatarBuilder onDone={() => show(false)} />
       </Sheet>
       <div className="study-panel mt-5">
         <h2 className="text-xl">Your last seven days</h2>

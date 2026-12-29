@@ -3,26 +3,34 @@ import directory from "@/data/schools.json";
 import { randomInt } from "node:crypto";
 import { ConvexError } from "convex/values";
 import { cleanQuestions } from "@/lib/clean";
-import { classLink, readCode } from "@/lib/codes";
+import { classLink, type CodeKind, readCode } from "@/lib/codes";
+import { isTrack } from "@/lib/tracks";
 import { subjectById } from "@/lib/subjects";
-import { allow, callTogether } from "./db";
+import type { VerifiedSession } from "@/lib/auth-server";
+import { fileName } from "@/lib/file-kinds";
+import { allow, callTogether, stillOpen } from "./db";
+import { isOwner } from "./owner";
 import { TutorError } from "./gemini";
 import { str } from "./request";
 
 // No 0, O, 1, I or L: these get read out loud and copied by hand.
 const LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-const code = (kind: "F" | "G") => `${kind}-${Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join("")}`;
+const code = (kind: "F" | "G" | "S" | "P") => `${kind}-${Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join("")}`;
 const pin = () => String(randomInt(100_000, 1_000_000));
 
 type Body = Record<string, unknown>;
 type Args = Record<string, unknown>;
 interface Action {
+  /** The file in convex/ it lives in, when that is not together.ts */
+  on?: "files" | "schools" | "family";
   kind: "query" | "mutation";
   args: (b: Body) => Args;
   /** Uses allowed in ten minutes */
   limit?: number;
   /** Works before signing in */
   guest?: true;
+  /** For the people who run EduClass */
+  owner?: true;
 }
 
 const need = (value: string, problem: string) => {
@@ -31,11 +39,26 @@ const need = (value: string, problem: string) => {
 };
 const id = (v: unknown) => str(v, 60);
 const name = (b: Body) => str(b.name, 40).replace(/\s+/g, " ") || "Student";
-const given = (b: Body, kind: "friend" | "group" | "quiz") => {
+const given = (b: Body, kind: CodeKind) => {
   const read = readCode(str(b.code, 40));
   if (read?.kind !== kind) throw new TutorError("That code does not look right. Check it and try again.", 400);
   return read.code;
 };
+
+const taskWords = (b: Body) => {
+  const due = Number(b.due ?? 0);
+  if (!Number.isSafeInteger(due) || due < 0) throw new TutorError("Check the deadline and type.", 400);
+  return {
+    title: need(str(b.title, 100), "Add a title."),
+    body: str(b.body, 30000),
+    topic: str(b.topic, 60),
+    file: id(b.file),
+    due,
+  };
+};
+
+/** The names used in requests, where they differ from the ones in convex/files.ts. */
+const NAMES: Record<string, string> = { files: "list", fileChange: "change", fileDrop: "drop", fileSave: "save" };
 
 const ACTIONS: Record<string, Action> = {
   review: { kind: "query", args: (b) => ({ group: id(b.group), submission: id(b.submission) }) },
@@ -49,10 +72,8 @@ const ACTIONS: Record<string, Action> = {
     kind: "mutation",
     limit: 40,
     args: (b) => {
-      const kind = b.kind,
-        due = Number(b.due ?? 0);
-      if (!["material", "homework", "quiz"].includes(String(kind)) || !Number.isSafeInteger(due) || due < 0)
-        throw new TutorError("Check the deadline and type.", 400);
+      const kind = String(b.kind);
+      if (!["material", "homework", "quiz"].includes(kind)) throw new TutorError("Choose a type of work.", 400);
       const questions =
         kind === "quiz" ? cleanQuestions(b).map(({ prompt, options, answer }) => ({ prompt, options, answer })) : [];
       if (
@@ -63,11 +84,61 @@ const ACTIONS: Record<string, Action> = {
           questions.length !== b.questions.length)
       )
         throw new TutorError("Each question needs four different answers.", 400);
-      const body = str(b.body, 30000);
-      if (kind !== "quiz") need(body, "Add material or instructions.");
-      return { group: id(b.group), title: need(str(b.title, 100), "Add a title."), kind, due, body, questions };
+      return { group: id(b.group), kind, questions, ...taskWords(b) };
     },
   },
+  editTask: { kind: "mutation", limit: 60, args: (b) => ({ group: id(b.group), task: id(b.task), ...taskWords(b) }) },
+  dropTask: { kind: "mutation", args: (b) => ({ group: id(b.group), task: id(b.task) }) },
+  feedbackFor: { kind: "query", args: (b) => ({ group: id(b.group), person: id(b.person) }) },
+  reopen: { kind: "mutation", args: (b) => ({ group: id(b.group), submission: id(b.submission) }) },
+
+  files: { on: "files", kind: "query", args: (b) => ({ group: id(b.group) }) },
+  fileChange: {
+    on: "files",
+    kind: "mutation",
+    args: (b) => ({ id: id(b.id), name: fileName(b.name), folder: str(b.folder, 40) }),
+  },
+  fileDrop: { on: "files", kind: "mutation", args: (b) => ({ id: id(b.id) }) },
+  fileSave: { on: "files", kind: "mutation", limit: 60, args: (b) => ({ id: id(b.id) }) },
+
+  askSchool: {
+    on: "schools",
+    kind: "mutation",
+    limit: 3,
+    args: (b) => {
+      const school = need(str(b.name, 140), "Choose your school.");
+      const found = directory.schools.find((row) => row[0] === school);
+      return {
+        name: school,
+        region: found ? directory.regions[Number(found[2])] : "",
+        post: need(str(b.post, 80), "Say what you do at the school."),
+        proof: need(str(b.proof, 500), "Tell us how we can check with the school."),
+        code: code("S"),
+      };
+    },
+  },
+  joinSchool: { on: "schools", kind: "mutation", limit: 10, args: (b) => ({ code: given(b, "school") }) },
+  mySchool: { on: "schools", kind: "query", args: () => ({}) },
+  answerStaff: {
+    on: "schools",
+    kind: "mutation",
+    args: (b) => ({
+      school: id(b.school),
+      person: id(b.person),
+      answer: b.answer === "yes" || b.answer === "head" ? b.answer : "remove",
+    }),
+  },
+  newStaffCode: { on: "schools", kind: "mutation", limit: 10, args: (b) => ({ school: id(b.school), code: code("S") }) },
+  leaveSchool: { on: "schools", kind: "mutation", args: () => ({}) },
+  schoolDesk: { on: "schools", kind: "query", args: () => ({}), owner: true },
+  decideSchool: { on: "schools", kind: "mutation", args: (b) => ({ school: id(b.school), yes: b.yes === true }), owner: true },
+
+  family: { on: "family", kind: "query", args: () => ({}) },
+  familyCode: { on: "family", kind: "mutation", limit: 10, args: () => ({ code: code("P") }) },
+  claimChild: { on: "family", kind: "mutation", limit: 10, args: (b) => ({ code: given(b, "family") }) },
+  answerFamily: { on: "family", kind: "mutation", args: (b) => ({ id: id(b.id), yes: b.yes === true }) },
+  childReport: { on: "family", kind: "query", args: (b) => ({ id: id(b.id) }) },
+
   handIn: {
     kind: "mutation",
     limit: 50,
@@ -103,22 +174,22 @@ const ACTIONS: Record<string, Action> = {
     kind: "query",
     args: (b) => ({
       monthly: b.monthly === true,
-      subject: b.subject === "science" ? "science" : "maths",
+      subject: isTrack(b.subject) ? b.subject : "maths",
       scope: id(b.scope),
       group: id(b.group),
     }),
   },
   compete: {
     kind: "mutation",
-    limit: 15,
+    limit: 30,
     args: (b) => ({
       week: id(b.week),
-      subject: b.subject === "science" ? "science" : "maths",
+      subject: isTrack(b.subject) ? b.subject : "maths",
       answers: Array.isArray(b.answers) ? b.answers.slice(0, 5) : [],
       attempt: b.attempt,
     }),
   },
-  hello: { kind: "mutation", args: (b) => ({ name: name(b), code: code("F") }) },
+  hello: { kind: "mutation", args: (b) => ({ name: name(b), code: code("F"), avatar: str(b.avatar, 20) || undefined }) },
   home: { kind: "query", args: () => ({}) },
   askFriend: { kind: "mutation", limit: 15, args: (b) => ({ code: given(b, "friend") }) },
   answerFriend: {
@@ -236,18 +307,22 @@ const ACTIONS: Record<string, Action> = {
   },
 };
 
-export async function together(uid: string, guest: boolean, body: Body): Promise<unknown> {
+export async function together(session: VerifiedSession, body: Body): Promise<unknown> {
+  const { uid } = session;
+  const guest = session.provider === "guest";
   const key = String(body.action);
   const action = Object.hasOwn(ACTIONS, key) ? ACTIONS[key] : null;
   if (!action) throw new TutorError("Unknown request.", 400);
   if (guest && !action.guest) throw new TutorError("Sign in to use groups and friends.", 403);
-  const args = action.args(body);
+  const args = { ...action.args(body), ...(action.owner ? { owner: isOwner(session) } : {}) };
+  // A device that was signed in before the account was deleted must not bring it back.
+  if (key === "hello" && !(await stillOpen(session))) throw new TutorError("This account was deleted. Sign in again to start fresh.", 401);
   if (action.limit && !(await allow(`${key}:${uid}`, action.limit, 600_000))) {
     throw new TutorError("That is a lot in a short time. Wait ten minutes, then try again.", 429);
   }
   try {
-    const result = await callTogether(action.kind, key, { uid, ...args });
-    return key === "makeQuiz" ? { code: args.code } : (result ?? null);
+    const result = await callTogether(action.kind, NAMES[key] ?? key, { uid, ...args }, action.on);
+    return key === "makeQuiz" ? { code: (args as Args).code } : (result ?? null);
   } catch (err) {
     if (err instanceof ConvexError) throw new TutorError(String(err.data), 400);
     throw err;

@@ -1,15 +1,16 @@
 "use client";
-import { useState } from "react";
-import { useProfile, useSession } from "@/lib/session";
-import { call, useLive, type Home } from "@/lib/together";
-import { problemText } from "@/lib/tutor";
-import { Emblem } from "@/components/learning-profile";
+import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { Face } from "@/components/face";
+import { Bulb, Flame, SubjectIcon, Sun, Trophy } from "@/components/icons";
 import { Segments } from "@/components/segments";
-import { Button, LinkButton, SelectField, Problem, Thinking } from "@/components/ui";
-import { Trophy, Flame, Sun, Bulb } from "@/components/icons";
+import { Button, LinkButton, Problem, SelectField, Thinking } from "@/components/ui";
+import { useProfile, useSession } from "@/lib/session";
+import { call, type Home, useLive } from "@/lib/together";
+import { type Track, TRACK_IDS, TRACKS } from "@/lib/tracks";
+import { problemText } from "@/lib/tutor";
 
-type Track = "maths" | "science";
-type Row = { alias: string; icon: number; xp: number; me: boolean };
+type Row = { alias: string; avatar: string; xp: number; me: boolean };
 type Arena = {
   week: string;
   month: string;
@@ -18,23 +19,30 @@ type Arena = {
   school: string;
   region: string;
   xp: number;
-  questions: { prompt: string; options: string[]; answer: number | null }[];
+  questions: { prompt: string; options: string[]; answer: number | null; why: string }[];
   runs: { subject: Track; first: number; best: number; tries: number; xp: number }[];
   leaders: Row[];
   schools: { school: string; xp: number; players: number }[];
-  champions: string[];
+  champions: { subject: Track; alias: string; avatar: string; xp: number }[];
+  streak: number;
+  record: number;
+  usual: number | null;
+  weeks: { week: string; xp: number }[];
 };
-const tracks = { maths: "Mathematics", science: "Science" };
-const scopes = { world: "Worldwide", school: "School", region: "Region", class: "Class", teams: "Inter-school" };
+const ICONS: Record<Track, string> = { maths: "core_maths", science: "int_science", english: "english", social: "social", computing: "ict", technical: "auto_mech" };
+const SCOPES = { world: "Everyone", class: "My class", school: "My school", region: "My region", teams: "School against school" };
+type Scope = keyof typeof SCOPES;
+const dayName = (week: string, add = 0) =>
+  new Date(Date.parse(week) + add * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 
 export default function Competitions() {
   const { accounts, session } = useSession();
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="mb-5 text-3xl sm:text-4xl">Competition centre</h1>
+      <h1 className="mb-5 text-[34px] md:text-[44px]">Competition centre</h1>
       {!accounts || session?.provider === "guest" ? (
         <div className="study-panel">
-          <p>Sign in to take weekly challenges and track your results.</p>
+          <p>Sign in to take weekly challenges and keep your results.</p>
           <LinkButton className="mt-4" href="/app/together">
             Go to sign in
           </LinkButton>
@@ -45,209 +53,182 @@ export default function Competitions() {
     </div>
   );
 }
+
 function Contest() {
-  const [subject, select] = useState<Track>("maths"),
-    [period, time] = useState<"week" | "month">("week");
-  const [scope, choose] = useState("world"),
-    [group, pick] = useState("");
+  const [subject, select] = useState<Track>("maths");
+  const [period, time] = useState<"week" | "month">("week");
+  const [scope, choose] = useState<Scope>("world");
+  const [group, pick] = useState("");
   const { school } = useProfile();
-  const home = useLive<Home>("home", {}, 60000, scope === "class");
+  const home = useLive<Home>("home", {}, 60_000, scope === "class");
   const classes = home.data?.groups.filter((g) => g.teacher) ?? [];
   const classId = group || classes[0]?.id || "";
-  const [busy, wait] = useState(false),
-    [error, warn] = useState(""),
-    [playing, play] = useState(false),
-    [result, setResult] = useState<number | null>(null);
-  const [answers, set] = useState<number[]>([]);
+  const noClass = scope === "class" && !classId;
+  const [busy, wait] = useState(false);
+  const [error, warn] = useState("");
+  const [result, setResult] = useState<number | null>(null);
   const { data, problem, refresh } = useLive<Arena>(
     "arena",
-    { scope: scope === "class" && !classId ? "world" : scope, group: classId, subject, monthly: period === "month" },
-    60000,
+    { scope: noClass || scope === "teams" ? "world" : scope, group: classId, subject, monthly: period === "month" },
+    60_000,
   );
+  // Changing the subject or the leaderboard asks the server again. Keep the last answer up until the new one lands.
+  const [last, keep] = useState<Arena | null>(null);
+  if (data && data !== last) keep(data);
+  const shown = data ?? last;
+
   async function send(action: string, payload: object) {
     wait(true);
     warn("");
     try {
-      const score = await call<number>(action, payload);
-      if (action === "compete") {
-        setResult(score);
-        play(false);
-        set([]);
-      }
+      const reply = await call<number>(action, payload);
+      if (action === "compete") setResult(reply);
       await refresh();
+      return true;
     } catch (e) {
       warn(problemText(e));
+      return false;
     } finally {
       wait(false);
     }
   }
-  if (!data || problem)
-    return problem ? (
-      <Problem text={problem} onRetry={() => void refresh()} />
-    ) : (
-      <Thinking label="Getting this week’s events" />
-    );
-  const run = data.runs.find((r) => r.subject === subject);
-  const weekTotal = data.runs.reduce((n, r) => n + r.xp, 0);
-  const inClass = scope === "class";
-  const noClass = inClass && !classId;
-  const entries =
+  if (!shown) return problem ? <Problem text={problem} onRetry={() => void refresh()} /> : <Thinking label="Getting this week’s challenges" />;
+
+  const weekTotal = shown.runs.reduce((n, r) => n + r.xp, 0);
+  const played = shown.runs.length;
+  const badges = [
+    { icon: Sun, label: "Showed up", how: "Finish any challenge", won: played > 0 },
+    { icon: Flame, label: "Did better", how: "Beat your first round on your second", won: shown.runs.some((r) => r.best > r.first) },
+    { icon: Bulb, label: "All-rounder", how: "Finish three subjects", won: played >= 3 },
+    { icon: Trophy, label: "Perfect five", how: "Get all five right", won: shown.runs.some((r) => r.best === 5) },
+  ];
+  const entries: Row[] =
     scope === "teams"
-      ? data.schools.map((s, i) => ({ alias: s.school, icon: i % 6, xp: s.xp, me: s.school === data.school }))
+      ? shown.schools.map((s) => ({ alias: s.school, avatar: "", xp: s.xp, me: s.school === shown.school }))
       : noClass
         ? []
-        : data.leaders;
-  const badges = [
-    { icon: Sun, label: "Showed up", won: data.runs.length > 0 },
-    { icon: Flame, label: "Personal best", won: data.runs.some((r) => r.best > r.first) },
-    { icon: Bulb, label: "All-rounder", won: data.runs.length === 2 },
-    { icon: Trophy, label: "Perfect five", won: data.runs.some((r) => r.best === 5) },
-  ];
+        : shown.leaders;
+
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-10">
+      {problem && <Problem text={problem} onRetry={() => void refresh()} />}
       <section className="academic-hero">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm">Week of {data.week} · UTC</p>
-            <h2 className="mt-2 text-3xl">{weekTotal} challenge XP</h2>
-          </div>
-          <Trophy className="size-14" />
-        </div>
-        <p className="mt-4 max-w-lg text-sm">
-          Earn 20 XP for finishing, 4 per correct answer on your best round and 10 more for a perfect first round or
-          improving on your second try.
+        <p className="text-[15px]">
+          {dayName(shown.week)} to {dayName(shown.week, 6)}
         </p>
-      </section>
-      <section className="study-panel">
-        <Segments
-          label="Weekly challenge"
-          value={subject}
-          options={[
-            { id: "maths", name: "Maths" },
-            { id: "science", name: "Science" },
-          ]}
-          onChange={(id) => {
-            if (id !== subject && !busy) {
-              select(id);
-              play(false);
-              setResult(null);
-              set([]);
-              warn("");
-            }
-          }}
-        />
-        <div className="mt-5 flex items-center justify-between gap-2">
-          <h2 className="text-2xl">{tracks[subject]}</h2>
-          <strong>{run ? run.best + "/5 best" : "5 questions"}</strong>
-        </div>
-        <p className="my-3 text-sm text-ink-2">
-          {run
-            ? run.xp + " XP · " + run.tries + " of 2 rounds played"
-            : "Compete on the same questions as schools across Ghana and beyond."}
-        </p>
-        {result !== null && (
-          <p className="my-3 rounded-2xl bg-gold-wash p-4 font-semibold" role="status">
-            Last round · {result}/5 {run && run.best > run.first ? " · Improvement bonus +10 XP" : ""}
-          </p>
-        )}
-        {error && <Problem text={error} />}
-        {playing || run?.tries === 2 ? (
-          <form
-            className="grid gap-5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send("compete", { week: data.week, subject, answers, attempt: run?.tries ?? 0 });
-            }}
-          >
-            {data.questions.map((q, i) => (
-              <fieldset key={q.prompt} disabled={busy || run?.tries === 2}>
-                <legend className="mb-2 font-semibold">
-                  {i + 1}. {q.prompt}
-                </legend>
-                <div className="grid grid-cols-2 gap-2">
-                  {q.options.map((o, j) => (
-                    <label
-                      key={j}
-                      className={
-                        "flex min-h-12 cursor-pointer items-center gap-2 rounded-xl p-3 text-sm " +
-                        (q.answer === j ? "bg-yes-wash text-yes" : answers[i] === j ? "bg-ink text-bg" : "bg-wash")
-                      }
-                    >
-                      {q.answer === null ? (
-                        <input
-                          type="radio"
-                          required
-                          name={"q" + i}
-                          checked={answers[i] === j}
-                          onChange={() => {
-                            const next = answers.slice();
-                            next[i] = j;
-                            set(next);
-                          }}
-                        />
-                      ) : q.answer === j ? (
-                        "✓ "
-                      ) : (
-                        ""
-                      )}
-                      {o}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ))}
-            {run?.tries !== 2 && (
-              <Button type="submit" disabled={busy}>
-                Score round
-              </Button>
-            )}
-          </form>
-        ) : (
-          <Button disabled={busy} onClick={() => play(true)}>
-            {run ? "Try to improve" : "Start challenge"}
-          </Button>
-        )}
-      </section>
-      <section>
-        <h2 className="text-xl">This week’s badges</h2>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {badges.map(({ icon: Icon, label, won }) => (
-            <div key={label} className={"rounded-2xl p-4 text-sm " + (won ? "bg-gold-wash" : "bg-wash text-ink-2")}>
-              <Icon className={"mb-2 size-8 " + (won ? "" : "grayscale")} />
-              <b>{label}</b>
-              <p className="text-xs">{won ? "Earned" : "Locked"}</p>
+        <p className="mt-1 font-display text-[40px] leading-tight font-semibold">{weekTotal} XP</p>
+        <dl className="mt-5 grid grid-cols-3 gap-2">
+          {[
+            [shown.streak, shown.streak === 1 ? "week in a row" : "weeks in a row"],
+            [shown.record, "XP in your best week"],
+            [`${played} of ${TRACK_IDS.length}`, "subjects this week"],
+          ].map(([n, label]) => (
+            <div key={label} className="flex flex-col-reverse justify-end">
+              <dt className="text-[14px] leading-snug">{label}</dt>
+              <dd className="font-display text-[24px] font-semibold">{n}</dd>
             </div>
           ))}
-        </div>
+        </dl>
       </section>
-      <section className="grid gap-4">
-        <h2 className="text-2xl">Leaderboards</h2>
-        <div className="study-panel">
-          <p className="mb-3 text-sm">
-            {data.enabled
-              ? "You compete as " +
-                data.alias +
-                ". " +
-                (data.school ? data.school + " · " + data.region : "No matching school in the directory.")
-              : "Play privately or opt in to share a generated alias and challenge XP. Your profile school determines your team and region. Class members can compare scores. Grades stay private."}
+
+      <section>
+        <h2 className="text-[26px]">This week’s challenges</h2>
+        <p className="mt-1 text-ink-2">Five questions each. You get two rounds, and only your best one counts.</p>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {TRACK_IDS.map((t) => {
+            const run = shown.runs.find((r) => r.subject === t);
+            return (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={subject === t}
+                disabled={busy}
+                onClick={() => {
+                  if (t === subject) return;
+                  select(t);
+                  setResult(null);
+                  warn("");
+                }}
+                className="press flex items-center gap-3 rounded-2xl border border-line p-3 text-left aria-pressed:border-ink aria-pressed:ring-1 aria-pressed:ring-ink"
+              >
+                <SubjectIcon id={ICONS[t]} className="size-7" />
+                <span className="min-w-0">
+                  <span className="block leading-tight font-semibold">{TRACKS[t].name}</span>
+                  <span className="text-[14px] text-ink-2">{run ? `${run.best} of 5` : "Not played"}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {error && <Problem text={error} className="mt-4" />}
+        {data ? (
+          <Round
+            key={subject + data.week}
+            subject={subject}
+            arena={data}
+            busy={busy}
+            result={result}
+            onPlay={() => setResult(null)}
+            onScore={(answers, attempt) => send("compete", { week: data.week, subject, answers, attempt })}
+          />
+        ) : (
+          <div className="study-panel mt-4">
+            <Thinking label="Getting the questions" />
+          </div>
+        )}
+        <details className="mt-4 text-[15px]">
+          <summary className="min-h-11 cursor-pointer py-2 font-medium">How XP works</summary>
+          <p className="max-w-[60ch] text-ink-2">
+            Everyone gets 20 XP for finishing, so showing up always counts. Each right answer in your best round adds 4. Doing better on
+            your second round, or getting five out of five first time, adds 10. Beating your own usual score from past weeks adds 5 more.
           </p>
-          <div className="flex flex-wrap gap-2">
+        </details>
+      </section>
+
+      <section>
+        <h2 className="text-[26px]">Badges this week</h2>
+        <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {badges.map(({ icon: Icon, label, how, won }) => (
+            <li key={label} className={`rounded-2xl p-4 ${won ? "bg-gold-wash" : "bg-wash"}`}>
+              <Icon className={`mb-2 size-8 ${won ? "" : "opacity-50 grayscale"}`} />
+              <b className="block">{label}</b>
+              <span className="text-[14px] text-ink-2">{won ? "Earned" : how}</span>
+            </li>
+          ))}
+        </ul>
+        {shown.weeks.length > 1 && <Weeks weeks={shown.weeks} />}
+      </section>
+
+      <section className="grid gap-4">
+        <h2 className="text-[26px]">Leaderboards</h2>
+        <div className="study-panel">
+          {shown.enabled ? (
+            <p>
+              You are ranked as <b>{shown.alias}</b>. {shown.school ? `Your school is ${shown.school}.` : "Your school is not on our list, so you are ranked with everyone."}
+            </p>
+          ) : (
+            <p>
+              You are playing privately. If you join, others see a made-up name, your avatar, your XP, and your school on school boards. Your real name and
+              your marks never show.
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
             <Button
-              look={data.enabled ? "soft" : "solid"}
+              look={shown.enabled ? "soft" : "solid"}
               disabled={busy}
-              onClick={() => send("contestSettings", { visible: !data.enabled, school: data.enabled ? "" : school })}
+              onClick={() => void send("contestSettings", { visible: !shown.enabled, school: shown.enabled ? "" : school })}
             >
-              {data.enabled ? "Leave rankings" : "Join rankings"}
+              {shown.enabled ? "Leave the leaderboards" : "Join the leaderboards"}
             </Button>
-            {data.enabled && school && school !== data.school && (
-              <Button look="soft" disabled={busy} onClick={() => send("contestSettings", { visible: true, school })}>
-                Update school
+            {shown.enabled && shown.school && school && school !== shown.school && (
+              <Button look="soft" disabled={busy} onClick={() => void send("contestSettings", { visible: true, school })}>
+                Use my school from my profile
               </Button>
             )}
           </div>
         </div>
         <Segments
-          label="Ranking period"
+          label="Time"
           value={period}
           onChange={time}
           options={[
@@ -255,25 +236,21 @@ function Contest() {
             { id: "month", name: "This month" },
           ]}
         />
-        {data.enabled && (
-          <p className="text-sm font-semibold">
-            Your ranked XP this {period} · {data.xp}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {Object.entries(scopes).map(([s, label]) => (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Leaderboard">
+          {Object.entries(SCOPES).map(([s, label]) => (
             <button
               key={s}
+              type="button"
               aria-pressed={scope === s}
-              className="rounded-full bg-wash px-4 py-3 text-sm font-semibold aria-pressed:bg-ink aria-pressed:text-bg"
-              onClick={() => choose(s)}
+              className="press min-h-11 rounded-full bg-wash px-4 text-[15px] font-semibold aria-pressed:bg-ink aria-pressed:text-bg"
+              onClick={() => choose(s as Scope)}
             >
               {label}
             </button>
           ))}
         </div>
-        {inClass && classes.length > 0 && (
-          <SelectField label="Your class" value={classId} onChange={(e) => pick(e.target.value)}>
+        {scope === "class" && classes.length > 1 && (
+          <SelectField label="Class" value={classId} onChange={(e) => pick(e.target.value)}>
             {classes.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -281,77 +258,280 @@ function Contest() {
             ))}
           </SelectField>
         )}
-        {scope === "teams" && (
-          <p className="text-sm text-ink-2">Schools compete on combined challenge XP from opted-in players.</p>
-        )}
-        {scope === "school" && data.school && <strong>{data.school}</strong>}
-        {scope === "region" && data.region && <strong>{data.region}</strong>}
+        {scope === "school" && shown.school && <p className="font-semibold">{shown.school}</p>}
+        {scope === "region" && shown.region && <p className="font-semibold">{shown.region}</p>}
+        {scope === "teams" && <p className="text-ink-2">Every player who joined adds their XP to their school.</p>}
         {entries.length ? (
-          <Standings rows={entries} />
+          <Standings key={scope + period + classId} rows={entries} teams={scope === "teams"} />
         ) : (
-          <div className="study-panel">
+          <p className="study-panel">
             {noClass
-              ? home.problem || "Join a teacher’s class to see classmates."
-              : (scope === "school" || scope === "region") && !data.school
-                ? "Choose a listed school in your profile and join rankings."
-                : "No public results for this period yet."}
-          </div>
+              ? home.problem || (home.data ? "Join a teacher’s class to see your classmates here." : "Finding your classes")
+              : (scope === "school" || scope === "region") && !shown.school
+                ? "Pick your school in your profile, then join the leaderboards."
+                : "Nobody is on this board yet. You could be the first."}
+          </p>
         )}
-        <h3 className="text-lg">Worldwide subject champions</h3>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {data.champions.map((alias, i) => (
-            <div key={i} className="rounded-2xl bg-gold-wash p-4">
-              <Trophy className="mb-2 size-6" />
-              <p className="text-sm">{i ? "Science" : "Maths"}</p>
-              <b>{alias || "Open"}</b>
-            </div>
+      </section>
+
+      <section>
+        <h2 className="text-[26px]">Subject champions</h2>
+        <p className="mt-1 text-ink-2">Most XP in each subject this {period}.</p>
+        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+          {shown.champions.map((c) => (
+            <li key={c.subject} className="flex items-center gap-3 rounded-2xl border border-line p-3">
+              {c.alias ? (
+                <Face code={c.avatar} seed={c.alias} className="size-12" />
+              ) : (
+                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-wash">
+                  <SubjectIcon id={ICONS[c.subject]} />
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] text-ink-2">{TRACKS[c.subject].name}</span>
+                <b className="block truncate">{c.alias || "Open to anyone"}</b>
+              </span>
+              {c.xp > 0 && <span className="shrink-0 text-[15px]">{c.xp} XP</span>}
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
     </div>
   );
 }
-function Standings({ rows }: { rows: Row[] }) {
-  const [all, expand] = useState(false);
-  const rank = (r: Row) => rows.findIndex((x) => x.xp === r.xp) + 1;
+
+function Round({
+  subject,
+  arena,
+  busy,
+  result,
+  onPlay,
+  onScore,
+}: {
+  subject: Track;
+  arena: Arena;
+  busy: boolean;
+  result: number | null;
+  onPlay: () => void;
+  onScore: (answers: number[], attempt: number) => Promise<boolean>;
+}) {
+  const [playing, play] = useState(false);
+  const [answers, set] = useState<number[]>([]);
+  const run = arena.runs.find((r) => r.subject === subject);
+  const over = run?.tries === 2;
+  const panel = useRef<HTMLDivElement>(null);
+  // The questions fold away when a round ends, so bring the result back into view.
+  useEffect(() => {
+    if (result !== null) panel.current?.scrollIntoView({ block: "start" });
+  }, [result]);
+  const left = arena.questions.filter((_, i) => answers[i] === undefined).length;
   return (
-    <div className="study-panel">
-      <div className="flex items-end justify-center gap-2">
-        {[1, 0, 2].map((i) => {
-          const r = rows[i];
-          if (!r) return null;
-          return (
-            <div key={i} className="min-w-0 flex-1 text-center">
-              <Emblem icon={r.icon} />
-              <p className="my-1 text-sm font-semibold wrap-anywhere">
-                {r.alias}
-                {r.me ? " (you)" : ""}
-              </p>
-              <p className="mb-2 text-xs">{r.xp} XP</p>
-              <div
-                className="grid place-items-center rounded-t-2xl text-3xl font-bold text-black"
-                style={{ height: [102, 76, 56][i], background: ["#f6b42c", "#e4e4e4", "#e9b38a"][rank(r) - 1] }}
-              >
-                {rank(r)}
+    <div ref={panel} className="study-panel relative mt-4 scroll-mt-20 overflow-hidden">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-[22px]">{TRACKS[subject].name}</h3>
+        <span className="text-[15px] text-ink-2">{run ? `Round ${run.tries} of 2 done · ${run.xp} XP` : "Two rounds left"}</span>
+      </div>
+      <p className="mt-1 text-ink-2">{TRACKS[subject].line}</p>
+      {result !== null && run && <Celebration score={result} run={run} usual={arena.usual} />}
+
+      {playing || over ? (
+        <form
+          className="mt-5 grid gap-7"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await onScore(answers, run?.tries ?? 0)) {
+              play(false);
+              set([]);
+            }
+          }}
+        >
+          {arena.questions.map((q, i) => (
+            <fieldset key={q.prompt} disabled={busy || over}>
+              <legend className="mb-3 font-semibold">
+                {i + 1}. {q.prompt}
+              </legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {q.options.map((o, j) => (
+                  <label
+                    key={j}
+                    className={`flex min-h-12 items-center gap-3 rounded-xl px-4 py-2.5 has-focus-visible:outline-2 has-focus-visible:outline-ink ${
+                      q.answer === j ? "bg-yes-wash text-yes" : answers[i] === j ? "bg-ink text-bg" : "bg-wash"
+                    } ${over ? "" : "cursor-pointer"}`}
+                  >
+                    {!over && (
+                      <input
+                        type="radio"
+                        required
+                        name={`q${i}`}
+                        className="sr-only"
+                        checked={answers[i] === j}
+                        onChange={() => {
+                          const next = answers.slice();
+                          next[i] = j;
+                          set(next);
+                        }}
+                      />
+                    )}
+                    <span className="wrap-anywhere">{o}</span>
+                    {q.answer === j && <span className="ml-auto shrink-0 text-[14px]">Right answer</span>}
+                  </label>
+                ))}
               </div>
-            </div>
+              {q.why && <p className="mt-2 text-[15px] text-ink-2">{q.why}</p>}
+            </fieldset>
+          ))}
+          {!over && (
+            <Button type="submit" size="lg" disabled={busy || left > 0}>
+              {left ? `${left} left to answer` : "Finish round"}
+            </Button>
+          )}
+        </form>
+      ) : (
+        <Button
+          size="lg"
+          className="mt-5"
+          disabled={busy}
+          onClick={() => {
+            onPlay();
+            play(true);
+          }}
+        >
+          {run ? "Play your second round" : "Start"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Loose pages thrown in the air. Everyone who finishes gets them, and a better round throws more. */
+function Celebration({ score, run, usual }: { score: number; run: Arena["runs"][number]; usual: number | null }) {
+  const still = useReducedMotion();
+  const better = run.tries === 2 && run.best > run.first;
+  const self = usual !== null && run.first > usual;
+  const [title, line] = better
+    ? ["You did better", `From ${run.first} to ${run.best}. That is what practice does.`]
+    : score === 5
+      ? ["Five out of five", "Every one of them right."]
+      : self
+        ? ["Better than your usual", `You got ${score} of 5, above your average.`]
+        : score >= 3
+          ? ["Good round", `You got ${score} of 5.`]
+          : ["You finished it", `You got ${score} of 5. ${run.tries < 2 ? "Have another go when you are ready." : "Read the reasons below. They will help next week."}`];
+  const pages = still ? 0 : 10 + score * 4;
+  return (
+    <div className="relative mt-5 rounded-2xl bg-gold-wash p-5" role="status">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        {Array.from({ length: pages }, (_, i) => {
+          const x = ((i * 73) % 100) / 100 - 0.5;
+          return (
+            <motion.span
+              key={i}
+              className="absolute top-1/2 left-1/2 h-5 w-3.5 rounded-[3px] border border-ink"
+              style={{ background: ["var(--gold)", "var(--bg)", "var(--ink)"][i % 3] }}
+              initial={{ x: 0, y: 0, opacity: 0, rotate: 0, scale: 0.4 }}
+              animate={{ x: x * 620, y: [0, -90 - ((i * 37) % 90), 260], opacity: [0, 1, 1, 0], rotate: (i % 2 ? 1 : -1) * (180 + ((i * 53) % 240)), scale: 1 }}
+              transition={{ duration: 1.7 + (i % 5) * 0.16, ease: "easeOut", delay: (i % 6) * 0.03 }}
+            />
           );
         })}
       </div>
-      {rows.slice(3, all ? undefined : 10).map((r, i) => (
-        <div key={i} className="flex items-center gap-2 border-t border-line py-3 text-sm">
-          <b className="w-6">{rank(r)}</b>
-          <Emblem icon={r.icon} />
-          <span className="flex-1">
-            {r.alias}
-            {r.me ? " (you)" : ""}
-          </span>
-          <b>{r.xp} XP</b>
-        </div>
-      ))}
+      <p className="relative font-display text-[26px] font-semibold">{title}</p>
+      <p className="relative mt-1">{line}</p>
+    </div>
+  );
+}
+
+function Weeks({ weeks }: { weeks: Arena["weeks"] }) {
+  const top = Math.max(...weeks.map((w) => w.xp));
+  return (
+    <figure className="mt-6">
+      <figcaption className="font-medium">Your XP, week by week</figcaption>
+      <div className="mt-3 flex items-end gap-2">
+        {weeks.map((w) => (
+          <div key={w.week} className="min-w-0 flex-1 text-center text-[13px]">
+            <span className="tabular-nums">{w.xp}</span>
+            <div className={`mx-auto my-1 max-w-9 rounded-md ${w.xp === top ? "bg-gold" : "bg-edge"}`} style={{ height: 6 + (w.xp / top) * 72 }} />
+            <span className="text-ink-2">{new Date(w.week).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</span>
+          </div>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
+function Badge({ row, teams, className }: { row: Row; teams: boolean; className: string }) {
+  if (!teams) return <Face code={row.avatar} seed={row.alias} className={className} />;
+  return (
+    <span className={`inline-grid shrink-0 place-items-center rounded-full border border-line bg-bg font-display font-semibold ${className}`} aria-hidden="true">
+      {row.alias
+        .split(/\s+/)
+        .filter((w) => /^[A-Z]/.test(w))
+        .slice(0, 2)
+        .map((w) => w[0])
+        .join("")}
+    </span>
+  );
+}
+
+function Standings({ rows, teams }: { rows: Row[]; teams: boolean }) {
+  const [all, expand] = useState(false);
+  const rank = (r: Row) => rows.findIndex((x) => x.xp === r.xp) + 1;
+  const STEP = [
+    { tall: 116, fill: "#f6b42c" },
+    { tall: 84, fill: "#d9d9d9" },
+    { tall: 62, fill: "#c89a74" },
+  ];
+  return (
+    <div className="study-panel">
+      <ol className="flex items-end justify-center gap-1.5">
+        {[1, 0, 2].map((i) => {
+          const r = rows[i];
+          if (!r) return null;
+          const place = rank(r);
+          const step = STEP[place - 1];
+          return (
+            <li key={r.alias} className="min-w-0 max-w-40 flex-1 text-center">
+              <motion.div
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.25 + (2 - i) * 0.12, type: "spring", stiffness: 260, damping: 20 }}
+              >
+                <Badge row={r} teams={teams} className={i === 0 ? "mx-auto size-20 text-[24px]" : "mx-auto size-14 text-[18px]"} />
+                <p className="mt-1 line-clamp-3 text-[14px] leading-tight font-semibold wrap-anywhere">
+                  {r.alias}
+                  {r.me && (teams ? " (yours)" : " (you)")}
+                </p>
+                <p className="mb-2 text-[14px] text-ink-2">{r.xp} XP</p>
+              </motion.div>
+              <motion.div
+                className="origin-bottom overflow-hidden rounded-t-xl text-black"
+                style={{ height: step.tall, background: step.fill }}
+                initial={{ scaleY: 0 }}
+                animate={{ scaleY: 1 }}
+                transition={{ delay: (2 - i) * 0.12, type: "spring", stiffness: 190, damping: 22 }}
+              >
+                <span className="block pt-2 font-display text-[30px] font-semibold">{place}</span>
+              </motion.div>
+            </li>
+          );
+        })}
+      </ol>
+      <ol start={4}>
+        {rows.slice(3, all ? undefined : 10).map((r) => (
+          <li key={r.alias} className={`flex items-center gap-3 border-t border-line py-2.5 ${r.me ? "font-semibold" : ""}`}>
+            <span className="w-7 text-right tabular-nums">{rank(r)}</span>
+            <Badge row={r} teams={teams} className="size-10 text-[14px]" />
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              {r.alias}
+              {r.me && (teams ? " (yours)" : " (you)")}
+            </span>
+            <span className="shrink-0 tabular-nums">{r.xp} XP</span>
+          </li>
+        ))}
+      </ol>
       {rows.length > 10 && (
         <Button look="plain" onClick={() => expand(!all)}>
-          {all ? "Show less" : "Show more"}
+          {all ? "Show less" : "Show everyone"}
         </Button>
       )}
     </div>

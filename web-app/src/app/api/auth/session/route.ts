@@ -8,14 +8,19 @@ import {
   readVerifiedSession,
   shouldRenew,
 } from "@/lib/auth-server";
-import { dbReady } from "@/lib/server/db";
+import { dbReady, stillOpen } from "@/lib/server/db";
+import { isOwner } from "@/lib/server/owner";
 import { aiReady } from "@/lib/server/gemini";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const session = readVerifiedSession(req);
+  let session = readVerifiedSession(req);
+  const renew = Boolean(session && shouldRenew(session));
+  // Once a day, make sure the account behind this sign-in is still there. An unreachable database keeps people in.
+  const gone = renew && session?.provider !== "guest" && !(await stillOpen(session!).catch(() => true));
+  if (gone) session = null;
   const res = NextResponse.json({
     session: session && {
       uid: session.uid,
@@ -26,10 +31,12 @@ export async function GET(req: NextRequest) {
     },
     google: getGoogleOAuthConfig(req).configured,
     accounts: dbReady,
+    owner: isOwner(session),
     ai: aiReady(),
     bridge,
   });
-  if (session && shouldRenew(session)) {
+  if (gone) clearSessionCookie(res);
+  if (session && renew) {
     const { iat: _iat, exp: _exp, ...identity } = session;
     attachSessionCookie(res, createSessionCookieValue(identity));
   }

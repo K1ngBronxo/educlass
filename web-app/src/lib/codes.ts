@@ -1,11 +1,13 @@
-export type CodeKind = "friend" | "group" | "quiz";
+export type CodeKind = "friend" | "group" | "quiz" | "school" | "family";
 
-/** One box takes every code: F- is a person, G- is a group, six digits is a live quiz. */
+const LETTER: Record<string, CodeKind> = { F: "friend", G: "group", S: "school", P: "family" };
+
+/** One box takes every code: F- is a person, G- is a group, S- is a school, P- links a parent, six digits is a live quiz. */
 export function readCode(raw: string): { kind: CodeKind; code: string } | null {
   const text = raw.trim().toUpperCase().replace(/[\s-]+/g, "");
   if (/^\d{6}$/.test(text)) return { kind: "quiz", code: text };
-  const match = /^([FG])([A-HJKMNP-Z2-9]{8})$/.exec(text);
-  return match ? { kind: match[1] === "F" ? "friend" : "group", code: `${match[1]}-${match[2]}` } : null;
+  const match = /^([FGSP])([A-HJKMNP-Z2-9]{8})$/.exec(text);
+  return match ? { kind: LETTER[match[1]], code: `${match[1]}-${match[2]}` } : null;
 }
 
 const ROOMS = ["meet.google.com", "zoom.us", "teams.microsoft.com", "teams.live.com"];

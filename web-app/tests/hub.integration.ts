@@ -3,16 +3,27 @@ import assert from "node:assert/strict";
 import { convexTest } from "convex-test";
 import { anyApi } from "convex/server";
 import schema from "../convex/schema";
+import { TRACK_IDS } from "../src/lib/tracks";
 const secret = "local-test-only-study-hub-fixture";
 process.env.BACKEND_SECRET = secret;
 function hub() {
   const t = convexTest(schema, {
     "./_generated/api.js": async () => ({}),
     "./together.ts": () => import("../convex/together"),
+    "./files.ts": () => import("../convex/files"),
+    "./schools.ts": () => import("../convex/schools"),
+    "./family.ts": () => import("../convex/family"),
+    "./account.ts": () => import("../convex/account"),
+    "./backend.ts": () => import("../convex/backend"),
   });
+  const fn = (key: string) => {
+    const [file, name] = key.includes(".") ? key.split(".") : ["together", key];
+    return anyApi[file][name];
+  };
   return {
-    mutate: (uid: string, key: string, args = {}) => t.mutation(anyApi.together[key], { uid, secret, ...args }),
-    query: (uid: string, key: string, args = {}) => t.query(anyApi.together[key], { uid, secret, ...args }),
+    t,
+    mutate: (uid: string, key: string, args = {}) => t.mutation(fn(key), { uid, secret, ...args }),
+    query: (uid: string, key: string, args = {}) => t.query(fn(key), { uid, secret, ...args }),
   };
 }
 test("teacher controls invites, membership and private discussions", async () => {
@@ -136,7 +147,7 @@ test("weekly contests reward improvement, hide answers and respect opt-out acros
   const board = await view({ monthly: true });
   assert.equal(board.schools.length, 2);
   assert.ok(board.leaders[0].xp > board.leaders[1].xp);
-  assert.equal(board.champions[0], "Owl 1");
+  assert.equal(board.champions.find((c) => c.subject === "maths").alias, "Owl 1");
   assert.equal((await view({ scope: "school" })).leaders.length, 1);
   assert.equal((await view({ scope: "region" })).leaders.length, 2);
   await assert.rejects(view({ scope: "class", group: "unrelated" }));
@@ -149,9 +160,207 @@ test("a perfect first round ties the maximum improvement reward", async () => {
   const { points, paper } = await import("../convex/challenges");
   assert.equal(points(5, 5), points(3, 5));
   assert.ok(points(1, 3) > points(3, 3));
-  for (const subject of ["science", "maths"]) {
+  for (const subject of TRACK_IDS) {
     const qs = paper("2026-12-28", subject);
     assert.equal(qs.length, 5);
     for (const q of qs) assert.equal(new Set(q.options).size, 4);
   }
+});
+
+test("every weekly paper for ten years has one right answer among four different ones", async () => {
+  const { paper } = await import("../convex/challenges");
+  for (let w = 0; w < 520; w++) {
+    const week = new Date(Date.UTC(2026, 11, 28) + w * 604800000).toISOString().slice(0, 10);
+    for (const subject of TRACK_IDS) {
+      const qs = paper(week, subject);
+      assert.equal(new Set(qs.map((q) => q.prompt)).size, 5);
+      for (const q of qs) {
+        assert.equal(new Set(q.options).size, 4, q.prompt);
+        assert.ok(q.answer >= 0 && q.answer < 4 && q.why);
+        assert.ok(!q.options.some((o) => /^(GH₵)?-|^(GH₵)?0( |$)/.test(o)), q.prompt + q.options.join());
+      }
+    }
+  }
+});
+
+test("scoring rewards beating your own usual result, and never punishes a full mark", async () => {
+  const { points, usualScore, weeksInRow } = await import("../convex/challenges");
+  assert.ok(points(3, 3, 2) > points(3, 3, 4));
+  assert.ok(points(5, 5, 5) >= points(4, 5, 1));
+  const runs = [1, 2, 3].map((first, i) => ({ subject: "maths", first, week: `2026-12-0${i + 1}` }));
+  assert.equal(usualScore(runs, "maths", "2026-12-09"), 2);
+  assert.equal(usualScore(runs, "english", "2026-12-09"), null);
+  assert.equal(weeksInRow(["2026-12-14", "2026-12-21"], "2026-12-28"), 2);
+  assert.equal(weeksInRow(["2026-12-14"], "2026-12-28"), 0);
+});
+
+async function klass(h: ReturnType<typeof hub>) {
+  for (const uid of ["teacher", "learner", "other", "parent"]) await h.mutate(uid, "hello", { name: uid, code: uid });
+  const group = await h.mutate("teacher", "makeGroup", { teacher: true, code: "class", name: "Bio", parent: null, people: [] });
+  for (const uid of ["learner", "other"]) await h.mutate(uid, "joinGroup", { code: "class" });
+  await h.mutate("parent", "joinGroup", { code: "class", parentRole: true });
+  return group as string;
+}
+const put = (h: ReturnType<typeof hub>, text: string) =>
+  h.t.run((ctx) => (ctx as unknown as { storage: { store: (b: Blob) => Promise<string> } }).storage.store(new Blob([text])));
+const stored = (h: ReturnType<typeof hub>) =>
+  h.t.run(async (ctx) => (await (ctx as unknown as { db: { system: { query: (t: string) => { collect: () => Promise<unknown[]> } } } }).db.system.query("_storage").collect()).length);
+
+test("files: teachers add, members open, outsiders cannot, and bytes go with the last copy", async () => {
+  const h = hub();
+  const group = await klass(h);
+  const file = { group, name: "Cells.pdf", kind: "pdf", folder: "Week 1", replace: "" };
+  await assert.rejects(h.mutate("learner", "files.slot", { group, size: 10, replace: "" }));
+  await assert.rejects(h.mutate("stranger", "files.slot", { group, size: 10, replace: "" }));
+  await assert.rejects(h.mutate("teacher", "files.slot", { group, size: 21 * 1024 * 1024, replace: "" }));
+  const storage = await put(h, "one");
+  await assert.rejects(h.mutate("learner", "files.keep", { ...file, storage }));
+  const id = await h.mutate("teacher", "files.keep", { ...file, storage });
+  await assert.rejects(h.mutate("teacher", "files.keep", { ...file, storage }), "the same upload cannot be claimed twice");
+  assert.equal(await h.query("teacher", "files.arrived", { storage }), null);
+  assert.equal((await h.query("learner", "files.open", { id })).name, "Cells.pdf");
+  assert.equal((await h.query("parent", "files.open", { id })).name, "Cells.pdf");
+  assert.equal(await h.query("stranger", "files.open", { id }), null);
+  await assert.rejects(h.mutate("learner", "files.drop", { id }));
+  await assert.rejects(h.mutate("learner", "files.change", { id, name: "x", folder: "" }));
+  const own = await h.mutate("learner", "files.save", { id });
+  assert.equal(await h.mutate("learner", "files.save", { id }), own);
+  await assert.rejects(h.mutate("stranger", "files.save", { id }));
+  assert.equal(await h.query("other", "files.open", { id: own }), null);
+  // Replacing keeps the same place, and the student's saved copy stays as it was.
+  const next = await h.mutate("teacher", "files.keep", { ...file, name: "Cells 2.pdf", storage: await put(h, "two"), replace: id });
+  assert.equal(next, id);
+  assert.equal(await stored(h), 2);
+  const task = await h.mutate("teacher", "setTask", { group, kind: "material", title: "Read", body: "", due: 0, questions: [], file: id });
+  assert.equal((await h.query("learner", "coursework", { group })).items[0].file.name, "Cells 2.pdf");
+  await h.mutate("teacher", "files.drop", { id });
+  assert.equal((await h.query("learner", "coursework", { group })).items[0].file, null);
+  assert.equal(await stored(h), 1);
+  assert.equal((await h.query("learner", "files.open", { id: own })).name, "Cells.pdf");
+  await h.mutate("learner", "files.drop", { id: own });
+  assert.equal(await stored(h), 0);
+  await h.mutate("teacher", "dropTask", { group, task });
+  assert.equal((await h.query("teacher", "coursework", { group })).items.length, 0);
+});
+
+test("teachers can edit work, hand it back and see answers; students see answers after the deadline", async () => {
+  const h = hub();
+  const group = await klass(h);
+  const quiz = { group, kind: "quiz", title: "Q", body: "", due: Date.now() + 60_000, topic: "Cells", questions: [{ prompt: "2 + 2", options: ["1", "2", "3", "4"], answer: 3 }] };
+  const task = await h.mutate("teacher", "setTask", quiz);
+  await assert.rejects(h.mutate("learner", "editTask", { group, task, title: "x", body: "", due: 0 }));
+  await assert.rejects(h.mutate("learner", "dropTask", { group, task }));
+  await h.mutate("teacher", "editTask", { group, task, title: "Quiz 1", body: "", due: quiz.due, topic: "Cell division" });
+  await h.mutate("learner", "handIn", { group, task, response: "", answers: [1] });
+  const mine = (await h.query("learner", "coursework", { group })).items[0];
+  assert.equal(mine.title, "Quiz 1");
+  assert.equal(mine.questions[0].answer, undefined);
+  const seen = (await h.query("teacher", "coursework", { group })).items[0];
+  assert.equal(seen.questions[0].answer, 3);
+  assert.deepEqual(seen.results[0].answers, [1]);
+  const submission = seen.results[0].id;
+  await h.mutate("teacher", "markWork", { group, submission, score: 100, feedback: "Count again" });
+  const after = (await h.query("learner", "coursework", { group })).items[0].results[0];
+  assert.equal(after.score, 0, "a teacher cannot change a quiz score");
+  assert.equal(after.feedback, "Count again");
+  await assert.rejects(h.mutate("learner", "reopen", { group, submission }));
+  await h.mutate("teacher", "reopen", { group, submission });
+  await h.mutate("learner", "handIn", { group, task, response: "", answers: [3] });
+  assert.equal((await h.query("learner", "coursework", { group })).items[0].results[0].score, 100);
+  await assert.rejects(h.mutate("teacher", "makeAdmin", { group, person: "parent" }));
+});
+
+test("a school means nothing until EduClass checks it, and its administrator approves each teacher", async () => {
+  const h = hub();
+  const group = await klass(h);
+  await h.mutate("head", "hello", { name: "Head", code: "head" });
+  await h.mutate("head", "schools.askSchool", { name: "Test SHS", region: "Volta", post: "Head", proof: "call", code: "S-1" });
+  await assert.rejects(h.mutate("teacher", "schools.joinSchool", { code: "S-1" }));
+  assert.equal((await h.query("head", "schools.mySchool")).code, "");
+  await assert.rejects(h.query("head", "schools.schoolDesk", { owner: false }));
+  const school = (await h.query("boss", "schools.schoolDesk", { owner: true }))[0].id;
+  await assert.rejects(h.mutate("head", "schools.decideSchool", { owner: false, school, yes: true }));
+  await h.mutate("boss", "schools.decideSchool", { owner: true, school, yes: true });
+  await h.mutate("teacher", "schools.joinSchool", { code: "S-1" });
+  const label = async () => (await h.query("learner", "group", { group })).school;
+  assert.equal(await label(), "", "asking to join is not enough");
+  await assert.rejects(h.mutate("teacher", "schools.answerStaff", { school, person: "teacher", answer: "yes" }));
+  await h.mutate("head", "schools.answerStaff", { school, person: "teacher", answer: "yes" });
+  assert.equal(await label(), "Test SHS");
+  await assert.rejects(h.mutate("head", "schools.leaveSchool"));
+  await h.mutate("head", "schools.answerStaff", { school, person: "teacher", answer: "remove" });
+  assert.equal(await label(), "");
+  await h.mutate("boss", "schools.decideSchool", { owner: true, school, yes: false });
+  await assert.rejects(h.mutate("teacher", "schools.joinSchool", { code: "S-1" }));
+});
+
+test("a parent sees marks only after the student agrees, and never the student's answers", async () => {
+  const h = hub();
+  const group = await klass(h);
+  const task = await h.mutate("teacher", "setTask", { group, kind: "homework", title: "Essay", body: "Write", due: 0, questions: [] });
+  await h.mutate("learner", "handIn", { group, task, response: "my private words", answers: [] });
+  await h.mutate("learner", "family.familyCode", { code: "P-1" });
+  await assert.rejects(h.mutate("learner", "family.claimChild", { code: "P-1" }));
+  await h.mutate("parent", "family.claimChild", { code: "P-1" });
+  await assert.rejects(h.mutate("stranger", "family.claimChild", { code: "P-1" }));
+  const id = (await h.query("parent", "family.family")).children[0].id;
+  await assert.rejects(h.query("parent", "family.childReport", { id }));
+  await assert.rejects(h.mutate("parent", "family.answerFamily", { id, yes: true }));
+  await h.mutate("learner", "family.answerFamily", { id, yes: true });
+  const report = await h.query("parent", "family.childReport", { id });
+  assert.equal(report.classes[0].work[0].title, "Essay");
+  assert.ok(!JSON.stringify(report).includes("private words"));
+  await assert.rejects(h.query("stranger", "family.childReport", { id }));
+  await h.mutate("learner", "family.answerFamily", { id, yes: false });
+  await assert.rejects(h.query("parent", "family.childReport", { id }));
+});
+
+test("an avatar can only wear what has been earned", async () => {
+  const { readLook, writeLook, PART_IDS } = await import("../src/lib/avatar");
+  const h = hub();
+  const look = { ...readLook("", "x"), frame: 2, outfit: 8, hair: 5 };
+  const wear = () => h.mutate("s", "hello", { name: "S", code: "s", avatar: writeLook(look) });
+  let got = readLook(await wear());
+  assert.deepEqual([got.frame, got.outfit, got.hair], [0, 0, 5]);
+  const changes = Array.from({ length: 60 }, (_, i) => ({ key: "attempt:" + i, data: "{}", updatedAt: 1, deleted: false }));
+  await h.mutate("s", "backend.push", { changes });
+  got = readLook(await wear());
+  assert.deepEqual([got.frame, got.outfit], [2, 0]);
+  assert.equal(writeLook(look).length, PART_IDS.length);
+  assert.deepEqual(readLook("not a code", "a"), readLook(undefined, "a"));
+});
+
+test("deleting an account removes everything and leaves everyone else alone", async () => {
+  const h = hub();
+  const group = await klass(h);
+  await h.t.mutation(anyApi.backend.createAccount, { secret, email: "l@example.com", uid: "learner", passwordHash: "x" });
+  await h.mutate("learner", "backend.push", { changes: Array.from({ length: 20 }, (_, i) => ({ key: "card:" + i, data: "{}", updatedAt: 1, deleted: false })) });
+  await h.mutate("other", "backend.push", { changes: [{ key: "card:1", data: "{}", updatedAt: 1, deleted: false }] });
+  for (const uid of ["learner", "other"]) await h.mutate(uid, "say", { group, text: uid });
+  const task = await h.mutate("teacher", "setTask", { group, kind: "homework", title: "A", body: "B", due: 0, questions: [] });
+  for (const uid of ["learner", "other"]) await h.mutate(uid, "handIn", { group, task, response: uid, answers: [] });
+  await h.mutate("learner", "files.keep", { storage: await put(h, "mine"), group: "", name: "a.txt", kind: "txt", folder: "", replace: "" });
+  await h.mutate("learner", "family.familyCode", { code: "P-9" });
+  const { week } = await h.query("learner", "arena", { scope: "world", subject: "maths", monthly: false, group: "" });
+  for (const uid of ["learner", "other"]) {
+    await h.mutate(uid, "contestSettings", { visible: true, school: "Alpha", region: "East", alias: uid, icon: 0 });
+    await h.mutate(uid, "compete", { subject: "maths", week, attempt: 0, answers: [0, 0, 0, 0, 0] });
+  }
+  let turns = 0;
+  while (!(await h.mutate("learner", "account.erase", { email: "l@example.com", code: "G-NEW" }))) assert.ok(++turns < 30);
+  const left = await h.t.run(async (raw) => {
+    const db = (raw as unknown as { db: { query: (t: string) => { collect: () => Promise<Record<string, unknown>[]> } } }).db;
+    const out: string[] = [];
+    for (const table of Object.keys(schema.tables))
+      for (const row of await db.query(table).collect())
+        if (table !== "closed" && Object.values(row).includes("learner")) out.push(table);
+    return out;
+  });
+  assert.deepEqual(left, []);
+  assert.equal(await stored(h), 0);
+  const board = await h.query("other", "arena", { scope: "teams", subject: "maths", monthly: false, group: "" });
+  assert.equal(board.schools[0].players, 1);
+  assert.equal((await h.query("teacher", "coursework", { group })).items[0].results.length, 1);
+  assert.equal((await h.query("other", "group", { group })).messages.length, 1);
+  assert.ok((await h.query("learner", "account.closedAt")) > 0);
 });

@@ -19,7 +19,7 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
     if (!ready || offline) return;
     const invite = new URLSearchParams(location.search).get("code");
     if (!session || !onboarded) {
-      if (invite && location.pathname === "/app/together") keepInvite(invite.slice(0, 40));
+      if (invite && (location.pathname === "/app/together" || location.pathname === "/app/family")) keepInvite(invite.slice(0, 40));
       router.replace("/onboarding");
     } else if (hasInvite() && location.pathname === "/app") router.replace("/app/together");
   }, [ready, offline, session, onboarded, router]);

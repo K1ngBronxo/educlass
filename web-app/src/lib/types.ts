@@ -35,6 +35,10 @@ export interface Profile {
   /** Things the tutor has noticed. The student can remove any of them. */
   notes: { id: string; text: string; at: number }[];
   onboarded: boolean;
+  /** A code from lib/avatar, empty until they make one */
+  avatar: string;
+  /** Their own picture, small, seen only by them */
+  photo: string;
 }
 
 export interface Material {
@@ -45,6 +49,8 @@ export interface Material {
   topicsReady: boolean;
   /** Shown when only part of a file could be read */
   notice?: string;
+  /** The original, kept in this person's own file space */
+  file?: { id: string; name: string; kind: string; size: number };
   createdAt: number;
 }
 
