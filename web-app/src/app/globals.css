@@ -3,6 +3,10 @@
 
 /* Black, white and gold. Gold is for small things: the inside of an icon, progress, the one line to remember.
    It never carries text or meaning alone. Green and red only mark an answer right or wrong. */
+:root {
+  --font-head: "Gabarito Variable";
+  --font-body: "Instrument Sans Variable";
+}
 :root,
 [data-theme="light"] {
   color-scheme: light;
@@ -319,3 +323,4 @@
 :root:not([data-theme="dark"]) .by-night {
   display: none;
 }
+@keyframes swing { from { transform:rotate(-12deg) } to { transform:rotate(12deg) } }

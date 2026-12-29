@@ -2,7 +2,7 @@
   "root": "Answer",
   "components": {
     "Answer": {
-      "signature": "Answer(children: (Text | KeyIdea | Working | Graph | Bars | Compare | Flow | QuickCheck | Next)[])",
+      "signature": "Answer(children: (Text | KeyIdea | Working | Graph | Bars | Compare | Flow | QuickCheck | ToolCard | Next)[])",
       "description": "The whole reply, top to bottom."
     },
     "Text": {
@@ -53,6 +53,10 @@
       "signature": "QuickCheck(question: string, options: string[], answer: number, why: string)",
       "description": "One question the student taps to answer. options: three or four. answer: position of the correct option, counting from 0. why: one or two sentences shown afterwards."
     },
+    "ToolCard": {
+      "signature": "ToolCard(tool: string, seed: string)",
+      "description": "Offer one interactive study tool. tool: calc, graph, lab, units, board, map, read, pdf, timer or sound. seed: plain formula for graph or calc, lines for map, passage for read, otherwise empty string."
+    },
     "Next": {
       "signature": "Next(asks: string[])",
       "description": "Two or three things the student can tap to say next, each under 45 characters. Always last."
@@ -101,6 +105,9 @@
       "QuickCheck": {
         "$ref": "#/$defs/QuickCheck"
       },
+      "ToolCard": {
+        "$ref": "#/$defs/ToolCard"
+      },
       "Next": {
         "$ref": "#/$defs/Next"
       }
@@ -119,6 +126,7 @@
       "Flow",
       "Stage",
       "QuickCheck",
+      "ToolCard",
       "Next"
     ],
     "additionalProperties": false,
@@ -153,6 +161,9 @@
                 },
                 {
                   "$ref": "#/$defs/QuickCheck"
+                },
+                {
+                  "$ref": "#/$defs/ToolCard"
                 },
                 {
                   "$ref": "#/$defs/Next"
@@ -438,6 +449,23 @@
         ],
         "additionalProperties": false,
         "description": "One question the student taps to answer. options: three or four. answer: position of the correct option, counting from 0. why: one or two sentences shown afterwards."
+      },
+      "ToolCard": {
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "seed": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "seed"
+        ],
+        "additionalProperties": false,
+        "description": "Offer one interactive study tool. tool: calc, graph, lab, units, board, map, read, pdf, timer or sound. seed: plain formula for graph or calc, lines for map, passage for read, otherwise empty string."
       },
       "Next": {
         "type": "object",

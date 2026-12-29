@@ -1,4 +1,5 @@
 "use client";
+import { ToolsButton } from "@/components/tools";
 
 import { X } from "@/components/icons";
 import { useRouter } from "next/navigation";
@@ -16,7 +17,7 @@ export function FocusScreen({ title, children }: { title: string; children: Reac
           <IconButton label="Back to practice" onClick={() => router.push("/app/practice")}>
             <X className="size-6" />
           </IconButton>
-          <h1 className="text-[18px]">{title}</h1>
+          <h1 className="text-[18px]">{title}</h1><div className="ml-auto"><ToolsButton /></div>
         </div>
       </header>
       <main className="mx-auto max-w-2xl px-5 pt-5">{children}</main>

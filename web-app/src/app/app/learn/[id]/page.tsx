@@ -1,4 +1,5 @@
 "use client";
+import { ToolsButton } from "@/components/tools";
 
 import { ArrowRight, X } from "@/components/icons";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -50,7 +51,7 @@ function Lesson() {
     return (
       <div className="grid min-h-dvh place-items-center p-6 text-center">
         <div>
-          <h1 className="text-[28px]">This topic is no longer here</h1>
+          <h1 className="text-[28px]">This topic is no longer here</h1><ToolsButton />
           <p className="mt-2 mb-5 text-ink-2">Its notes may have been removed.</p>
           <LinkButton href="/app">Back to today</LinkButton>
         </div>

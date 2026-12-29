@@ -1,4 +1,5 @@
 "use client";
+import { StudyCard } from "@/components/tools";
 
 import { createLibrary, defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
@@ -100,6 +101,13 @@ const QuickCheck = defineComponent({
   component: ({ props }) => <QuickCheckView {...props} />,
 });
 
+const ToolCard = defineComponent({
+  name: "ToolCard",
+  description: "Offer one interactive study tool. tool: calc, graph, lab, units, board, map, read, pdf, timer or sound. seed: plain formula for graph or calc, lines for map, passage for read, otherwise empty string.",
+  props: z.object({ tool: z.string(), seed: z.string() }),
+  component: ({ props }) => <StudyCard {...props} />,
+});
+
 const Next = defineComponent({
   name: "Next",
   description: "Two or three things the student can tap to say next, each under 45 characters. Always last.",
@@ -112,7 +120,7 @@ const Answer = defineComponent({
   description: "The whole reply, top to bottom.",
   props: z.object({
     children: z.array(
-      z.union([Text.ref, KeyIdea.ref, Working.ref, Graph.ref, Bars.ref, Compare.ref, Flow.ref, QuickCheck.ref, Next.ref]),
+      z.union([Text.ref, KeyIdea.ref, Working.ref, Graph.ref, Bars.ref, Compare.ref, Flow.ref, QuickCheck.ref, ToolCard.ref, Next.ref]),
     ),
   }),
   component: ({ props, renderNode }) => <div className="grid min-w-0 gap-5">{renderNode(props.children)}</div>,
@@ -127,5 +135,5 @@ function inner<T>(nodes: unknown): T[] {
 export const library = createLibrary({
   id: "educlass-tutor",
   root: "Answer",
-  components: [Answer, Text, KeyIdea, Working, Step, Graph, Curve, Mark, Bars, Compare, Flow, Stage, QuickCheck, Next],
+  components: [Answer, Text, KeyIdea, Working, Step, Graph, Curve, Mark, Bars, Compare, Flow, Stage, QuickCheck, ToolCard, Next],
 });
