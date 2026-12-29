@@ -2,7 +2,7 @@
 
 import {
   ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, AtomIcon, BackpackIcon, BankIcon, BarbellIcon, BookBookmarkIcon, BookOpenTextIcon,
-  BooksIcon, BriefcaseIcon, CalculatorIcon, CameraIcon, CardsIcon, ChalkboardTeacherIcon, ChartLineUpIcon, ChatCircleDotsIcon,
+  BooksIcon, BriefcaseIcon, CalculatorIcon, CalendarDotsIcon, CaretDownIcon, CameraIcon, CardsIcon, ChalkboardTeacherIcon, ChartLineUpIcon, ChatCircleDotsIcon,
   CheckIcon, ClockCounterClockwiseIcon, CoinsIcon, CompassIcon, CookingPotIcon, CrossIcon, DnaIcon, DotsThreeIcon, FeatherIcon,
   FileTextIcon, FlameIcon, FlaskIcon, FunctionIcon, GlobeHemisphereEastIcon, HouseLineIcon, LaptopIcon, LightbulbIcon,
   MagnifyingGlassIcon, MathOperationsIcon, MonitorIcon, MoonIcon, MosqueIcon, NotePencilIcon, PaletteIcon, PathIcon, PenNibIcon,
@@ -26,6 +26,7 @@ export const ArrowLeft = line(ArrowLeftIcon);
 export const ArrowRight = line(ArrowRightIcon);
 export const ArrowUp = line(ArrowUpIcon);
 export const Camera = line(CameraIcon);
+export const ChevronDown = line(CaretDownIcon);
 export const Check = line(CheckIcon);
 export const History = line(ClockCounterClockwiseIcon);
 export const Monitor = line(MonitorIcon);
@@ -39,6 +40,7 @@ export const VolumeX = line(SpeakerSlashIcon);
 export const X = line(XIcon);
 
 export const Bulb = duo(LightbulbIcon);
+export const Calendar = duo(CalendarDotsIcon);
 export const Cards = duo(CardsIcon);
 export const FileText = duo(FileTextIcon);
 export const FileUp = duo(UploadSimpleIcon);

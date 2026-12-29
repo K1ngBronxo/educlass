@@ -3,6 +3,7 @@
 import { SubjectIcon, X } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DateField } from "@/components/date-picker";
 import { SubjectPicker } from "@/components/subject-picker";
 import { SchoolSearch } from "@/components/onboarding/school-search";
 import { TutorPage } from "@/components/onboarding/people";
@@ -201,7 +202,7 @@ function EditDetails({ onDone }: { onDone: () => void }) {
           ))}
         </SelectField>
       </div>
-      <Field label="Exam date" type="date" value={p.examDate} onChange={(e) => setP({ ...p, examDate: e.target.value })} />
+      <DateField label="Exam date" value={p.examDate} onChange={(examDate) => setP({ ...p, examDate })} />
       <div className="grid grid-cols-2 gap-3">
         <SelectField label="Aiming for" value={p.goal} onChange={(e) => setP({ ...p, goal: e.target.value })}>
           <option value="">Not set</option>

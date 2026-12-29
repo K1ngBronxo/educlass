@@ -5,10 +5,11 @@ import { Check, SubjectIcon } from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { DatePicker, daysAway } from "@/components/date-picker";
 import { Opening } from "@/components/landing/opening";
 import { StudyText } from "@/components/study-text";
 import { ThemeSwitch } from "@/components/theme-switch";
-import { Button, Choice, Field, LinkButton, Wordmark } from "@/components/ui";
+import { Button, Choice, LinkButton, Wordmark } from "@/components/ui";
 import { daysToExam } from "@/lib/path";
 import { useProfile, useSession } from "@/lib/session";
 
@@ -212,22 +213,23 @@ function ExamDate({ startHref }: { startHref: string }) {
   return (
     <section className="border-t border-line">
       <form
-        className="mx-auto max-w-3xl px-5 py-28 text-center md:py-48"
+        className="mx-auto max-w-3xl px-5 py-24 text-center md:py-36"
         onSubmit={(e) => {
           e.preventDefault();
           if (days !== null) sessionStorage.setItem("educlass:exam", date);
           router.push(startHref);
         }}
       >
-        <h2 className="text-[clamp(2.6rem,6.4vw,5.6rem)] leading-none tracking-[-0.03em]">
-          {days === null ? "When is your exam?" : days === 0 ? "It is today. Good luck." : `${days} ${days === 1 ? "day" : "days"}. Use them well.`}
+        {/* Room for two lines on a phone, so choosing a day never moves the calendar. */}
+        <h2 className="grid min-h-[2lh] items-end text-[clamp(2.6rem,6.4vw,5.6rem)] leading-none tracking-[-0.03em] md:min-h-0">
+          {days === null ? "When is your exam?" : days === 0 ? "It is today." : `${daysAway(days)}.`}
         </h2>
-        <div className="mx-auto mt-10 grid max-w-sm gap-3">
-          <Field label="Exam date" hideLabel type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <Button type="submit" size="lg">
-            {days === null ? "Start learning" : "Plan my days"}
-          </Button>
+        <div className="mx-auto mt-12 max-w-md md:mt-16 md:max-w-none">
+          <DatePicker value={date} onChange={setDate} count={false} />
         </div>
+        <Button type="submit" size="lg" className="mt-8 w-full max-w-md md:mt-10 md:w-auto md:min-w-64">
+          {days === null ? "Start learning" : "Plan my days"}
+        </Button>
       </form>
     </section>
   );

@@ -1,12 +1,13 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, FileText, MessageCircle, MoreHorizontal, Moon, ROLE_ICONS, School as SchoolIcon, SubjectIcon, Sun, Users, Volume2, VolumeX } from "@/components/icons";
+import { ArrowLeft, Calendar, FileText, MessageCircle, MoreHorizontal, Moon, ROLE_ICONS, School as SchoolIcon, SubjectIcon, Sun, Users, Volume2, VolumeX } from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccountForm } from "@/components/account-form";
 import { AddNotes } from "@/components/add-notes";
+import { DateSheet, daysAway } from "@/components/date-picker";
 import { AgeDial } from "@/components/onboarding/age-dial";
 import { MinuteDial, SlideToCommit } from "@/components/onboarding/commit";
 import { MoodPage, TutorPage } from "@/components/onboarding/people";
@@ -228,7 +229,7 @@ function Steps() {
           { label: "In 2 weeks", add: 14 },
         ]),
   ].map((q) => ({ ...q, date: dayKey(Date.now() + q.add * DAY) }));
-  const custom = picking || (exam !== "" && !quick.some((q) => q.date === exam));
+  const custom = exam !== "" && !quick.some((q) => q.date === exam);
   const suggested = suggestMinutes(daysToExam(p));
   const profileDays = daysToExam(p);
   const worry = WORRIES.find((w) => w.id === p.worry);
@@ -474,16 +475,17 @@ function Steps() {
                 </span>
               </button>
             ))}
-            <button type="button" aria-pressed={custom} onClick={() => { tap(); setPicking(true); }} className={`${card(custom)} min-h-21 ${p.need === "wassce" ? "" : "col-span-2"}`}>
-              <span className="font-display text-[20px] font-semibold">Pick a date</span>
+            <button type="button" aria-pressed={custom} aria-haspopup="dialog" onClick={() => { tap(); setPicking(true); }} className={`${card(custom)} min-h-21 ${p.need === "wassce" ? "" : "col-span-2"}`}>
+              <span className="min-w-0 flex-1">
+                <span className="block font-display text-[20px] font-semibold">{custom && days !== null ? daysAway(days).replace(" to go", "") : "Pick a date"}</span>
+                <span className="block text-[15px] opacity-70">
+                  {custom ? new Date(`${exam}T12:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "Any day"}
+                </span>
+              </span>
+              <Calendar className="size-7 shrink-0 max-[380px]:hidden" />
             </button>
           </div>
-          {custom && (
-            <div className="mt-4">
-              <Field label="Exam date" hideLabel type="date" min={dayKey()} value={exam} onChange={(e) => setExam(e.target.value)} />
-              {exam && <p className="mt-3 text-[17px]">{days === null ? "That day has passed. Pick one that is still to come." : days === 0 ? "That is today." : `${days} ${days === 1 ? "day" : "days"} from today.`}</p>}
-            </div>
-          )}
+          <DateSheet open={picking} onClose={() => setPicking(false)} value={exam} onChange={setExam} title={say("When is your exam?", `When is ${p.name}'s exam?`)} />
           {cta("Continue", days === null, {
             label: "I do not know yet",
             go: () => {

@@ -35,6 +35,7 @@ One loop: **EduClass learns about you, you bring your notes, it builds a path to
 - Parents answer about their child. Teachers get a shorter set and are spoken to as colleagues.
 - Schools are in `src/data/schools.json`, taken from the 2020 CSSPS school selection register (public and private). Schools opened since then may be missing, so any name can be typed in.
 - No ratings, testimonials or promised results until there are real ones.
+- Dates are chosen with `src/components/date-picker.tsx`, never the browser's own date box: a desk calendar page that tears off, a month to swipe with the study days in gold, and a zoom out to twelve months.
 - Sounds are made in the browser (`src/lib/sound.ts`) and can be switched off.
 
 ## Visual replies

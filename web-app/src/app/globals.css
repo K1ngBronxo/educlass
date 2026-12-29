@@ -272,6 +272,15 @@
     opacity: 0.55;
   }
 }
+@keyframes trail {
+  from {
+    opacity: 0;
+  }
+}
+/* The days up to the exam light up one after another. */
+.trail {
+  animation: trail 260ms var(--ease-out) backwards;
+}
 .nudge {
   animation: nudge 160ms var(--ease-out);
 }

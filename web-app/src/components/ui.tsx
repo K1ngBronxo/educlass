@@ -191,7 +191,8 @@ export function Sheet({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      // A sheet opened from inside this one also reports its closing here.
+      onClose={(e) => e.target === ref.current && onClose()}
       onClick={(e) => e.target === ref.current && onClose()}
       className="mx-auto mt-auto mb-0 max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-line bg-bg p-0 text-ink backdrop:bg-black/55 sm:my-auto sm:rounded-[28px]"
     >
