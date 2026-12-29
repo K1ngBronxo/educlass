@@ -370,7 +370,7 @@ export function LibraryView({ initialSubTab = "pdfs", onOpenInAi }: LibraryViewP
                     </div>
                     {board.length === 0 ? (
                       <p className="text-[12px] text-[#7D776F]">
-                        No scores submitted yet — be the first to set the benchmark.
+                        No scores submitted yet. Be the first to set the benchmark.
                       </p>
                     ) : (
                       <div className="space-y-1">

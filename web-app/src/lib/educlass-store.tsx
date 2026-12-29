@@ -8,6 +8,8 @@ export interface StudentAccount {
   uid: string;
   email: string;
   passwordHash: string;
+  provider?: "google" | "email";
+  picture?: string;
   displayName: string;
   school: string;
   formLevel: string;
@@ -197,13 +199,14 @@ function loadDb(): PersistedDatabase {
 interface EduClassContextValue {
   ready: boolean;
   convexConnected: boolean;
+  googleConfigured: boolean;
+  googleCallbackUri: string;
   currentUser: StudentAccount | null;
   currentPrefs: UserPrefs;
-  // Auth (Student login only — unique UID per account)
-  signUpWithEmail: (email: string, password: string) => { ok: boolean; error?: string };
-  signInWithEmail: (email: string, password: string) => { ok: boolean; error?: string };
-  signInWithGoogle: (email: string, displayName: string) => { ok: boolean; error?: string };
-  signOut: () => void;
+  // Auth (Student login only, unique UID per account)
+  signUpWithEmail: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  signInWithEmail: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  signOut: () => Promise<void>;
   // Profile & preferences
   completeOnboarding: (data: {
     displayName: string;
@@ -272,17 +275,9 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [db, setDb] = useState<PersistedDatabase>(EMPTY_DB);
   const [sessionUid, setSessionUid] = useState<string | null>(null);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
+  const [googleCallbackUri, setGoogleCallbackUri] = useState("");
   const [aiThinking, setAiThinking] = useState(false);
-
-  useEffect(() => {
-    const loaded = loadDb();
-    setDb(loaded);
-    const savedUid = window.localStorage.getItem(SESSION_KEY);
-    if (savedUid && loaded.accounts.some((a) => a.uid === savedUid)) {
-      setSessionUid(savedUid);
-    }
-    setReady(true);
-  }, []);
 
   const persist = useCallback((updater: (prev: PersistedDatabase) => PersistedDatabase) => {
     setDb((prev) => {
@@ -296,6 +291,102 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const loaded = loadDb();
+    setDb(loaded);
+
+    const savedUid = window.localStorage.getItem(SESSION_KEY);
+    if (savedUid && loaded.accounts.some((a) => a.uid === savedUid)) {
+      setSessionUid(savedUid);
+    }
+
+    fetch("/api/auth/session", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            authenticated?: boolean;
+            googleConfigured?: boolean;
+            googleCallbackUri?: string;
+            session?: {
+              uid: string;
+              email: string;
+              name?: string;
+              picture?: string;
+              provider: "google" | "email";
+            } | null;
+          } | null,
+        ) => {
+          if (!active || !data) return;
+          setGoogleConfigured(Boolean(data.googleConfigured));
+          setGoogleCallbackUri(data.googleCallbackUri ?? "");
+
+          if (data.authenticated && data.session) {
+            const s = data.session;
+            const now = Date.now();
+            persist((prev) => {
+              const byUid = prev.accounts.find((a) => a.uid === s.uid);
+              const byEmail = prev.accounts.find((a) => a.email === s.email.toLowerCase());
+              const existing = byUid ?? byEmail;
+
+              if (existing) {
+                const updated: StudentAccount = {
+                  ...existing,
+                  uid: s.uid,
+                  provider: s.provider,
+                  picture: s.picture || existing.picture,
+                  displayName: existing.displayName || s.name || "",
+                  lastSeenAt: now,
+                };
+                return {
+                  ...prev,
+                  accounts: prev.accounts.map((a) => (a.uid === existing.uid ? updated : a)),
+                  prefsByUid: {
+                    ...prev.prefsByUid,
+                    [s.uid]: prev.prefsByUid[s.uid] ?? prev.prefsByUid[existing.uid] ?? { ...DEFAULT_PREFS },
+                  },
+                };
+              }
+
+              const created: StudentAccount = {
+                uid: s.uid,
+                email: s.email.toLowerCase(),
+                passwordHash: s.provider === "google" ? "oauth_google_pkce" : "server_session",
+                provider: s.provider,
+                picture: s.picture,
+                displayName: s.name || "",
+                school: "",
+                formLevel: "SHS 3",
+                programme: "General Science",
+                focusSubjects: ["emaths", "core_maths"],
+                avatarColor: s.provider === "google" ? "#2D5947" : "#B44722",
+                bio: "",
+                onboarded: false,
+                lastSeenAt: now,
+                createdAt: now,
+              };
+              return {
+                ...prev,
+                accounts: [created, ...prev.accounts],
+                prefsByUid: { ...prev.prefsByUid, [s.uid]: { ...DEFAULT_PREFS } },
+              };
+            });
+            setSessionUid(s.uid);
+            window.localStorage.setItem(SESSION_KEY, s.uid);
+          }
+        },
+      )
+      .catch(() => {})
+      .finally(() => {
+        if (active) setReady(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [persist]);
+
   const currentUser = useMemo(
     () => db.accounts.find((a) => a.uid === sessionUid) ?? null,
     [db.accounts, sessionUid],
@@ -307,55 +398,90 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
   }, [db.prefsByUid, sessionUid]);
 
   const signUpWithEmail = useCallback(
-    (email: string, password: string) => {
+    async (email: string, password: string) => {
       const cleanEmail = email.trim().toLowerCase();
-      if (!cleanEmail || !cleanEmail.includes("@")) {
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return { ok: false, error: "Enter a valid student email address." };
       }
-      if (password.length < 6) {
-        return { ok: false, error: "Password must be at least 6 characters." };
+      if (password.length < 8) {
+        return { ok: false, error: "Password must be at least 8 characters for account security." };
       }
       if (db.accounts.some((a) => a.email === cleanEmail)) {
         return { ok: false, error: "An account with this email already exists. Sign in instead." };
       }
 
-      const uid = makeUid("usr");
-      const now = Date.now();
-      const account: StudentAccount = {
-        uid,
-        email: cleanEmail,
-        passwordHash: hashSimple(password),
-        displayName: "",
-        school: "",
-        formLevel: "SHS 3",
-        programme: "General Science",
-        focusSubjects: ["emaths", "core_maths"],
-        avatarColor: "#B44722",
-        bio: "",
-        onboarded: false,
-        lastSeenAt: now,
-        createdAt: now,
-      };
+      try {
+        const res = await fetch("/api/auth/email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ mode: "signup", email: cleanEmail, password }),
+        });
+        const data = (await res.json()) as { ok?: boolean; uid?: string; error?: string };
+        if (!res.ok || !data.uid) {
+          return { ok: false, error: data.error ?? "Unable to create student account." };
+        }
 
-      persist((prev) => ({
-        ...prev,
-        accounts: [account, ...prev.accounts],
-        prefsByUid: { ...prev.prefsByUid, [uid]: { ...DEFAULT_PREFS } },
-      }));
-      setSessionUid(uid);
-      window.localStorage.setItem(SESSION_KEY, uid);
-      return { ok: true };
+        const uid = data.uid;
+        const now = Date.now();
+        const account: StudentAccount = {
+          uid,
+          email: cleanEmail,
+          passwordHash: hashSimple(password),
+          provider: "email",
+          displayName: "",
+          school: "",
+          formLevel: "SHS 3",
+          programme: "General Science",
+          focusSubjects: ["emaths", "core_maths"],
+          avatarColor: "#B44722",
+          bio: "",
+          onboarded: false,
+          lastSeenAt: now,
+          createdAt: now,
+        };
+
+        persist((prev) => ({
+          ...prev,
+          accounts: [account, ...prev.accounts],
+          prefsByUid: { ...prev.prefsByUid, [uid]: { ...DEFAULT_PREFS } },
+        }));
+        setSessionUid(uid);
+        window.localStorage.setItem(SESSION_KEY, uid);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: "Network error reaching authentication service." };
+      }
     },
     [db.accounts, persist],
   );
 
   const signInWithEmail = useCallback(
-    (email: string, password: string) => {
+    async (email: string, password: string) => {
       const cleanEmail = email.trim().toLowerCase();
+      if (password.length < 8) {
+        return { ok: false, error: "Password must be at least 8 characters." };
+      }
       const found = db.accounts.find((a) => a.email === cleanEmail);
       if (!found || found.passwordHash !== hashSimple(password)) {
         return { ok: false, error: "Incorrect email or password. Create a student account if you are new." };
       }
+
+      try {
+        const res = await fetch("/api/auth/email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ mode: "signin", email: cleanEmail, password }),
+        });
+        if (!res.ok) {
+          const data = (await res.json()) as { error?: string };
+          return { ok: false, error: data.error ?? "Authentication failed." };
+        }
+      } catch {
+        return { ok: false, error: "Network error reaching authentication service." };
+      }
+
       persist((prev) => ({
         ...prev,
         accounts: prev.accounts.map((a) =>
@@ -369,48 +495,10 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     [db.accounts, persist],
   );
 
-  const signInWithGoogle = useCallback(
-    (email: string, displayName: string) => {
-      const cleanEmail = email.trim().toLowerCase();
-      if (!cleanEmail || !cleanEmail.includes("@")) {
-        return { ok: false, error: "Enter your Google email to continue." };
-      }
-      const existing = db.accounts.find((a) => a.email === cleanEmail);
-      if (existing) {
-        setSessionUid(existing.uid);
-        window.localStorage.setItem(SESSION_KEY, existing.uid);
-        return { ok: true };
-      }
-      const uid = makeUid("usr");
-      const now = Date.now();
-      const account: StudentAccount = {
-        uid,
-        email: cleanEmail,
-        passwordHash: "oauth_google",
-        displayName: displayName.trim(),
-        school: "",
-        formLevel: "SHS 3",
-        programme: "General Science",
-        focusSubjects: ["emaths", "core_maths"],
-        avatarColor: "#2D5947",
-        bio: "",
-        onboarded: false,
-        lastSeenAt: now,
-        createdAt: now,
-      };
-      persist((prev) => ({
-        ...prev,
-        accounts: [account, ...prev.accounts],
-        prefsByUid: { ...prev.prefsByUid, [uid]: { ...DEFAULT_PREFS } },
-      }));
-      setSessionUid(uid);
-      window.localStorage.setItem(SESSION_KEY, uid);
-      return { ok: true };
-    },
-    [db.accounts, persist],
-  );
-
-  const signOut = useCallback(() => {
+  const signOut = useCallback(async () => {
+    try {
+      await fetch("/api/auth/session", { method: "DELETE", credentials: "same-origin" });
+    } catch {}
     setSessionUid(null);
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(SESSION_KEY);
@@ -713,7 +801,7 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
         senderName: currentUser.displayName || "Student",
         senderSchool: currentUser.school || "SHS Ghana",
         isAdmin: true,
-        text: `Created ${group.name}. Welcome everyone — share past questions, notes, and prep schedules here.`,
+        text: `Created ${group.name}. Welcome everyone. Share past questions, notes, and prep schedules here.`,
         createdAt: Date.now(),
       };
 
@@ -950,11 +1038,12 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
   const value: EduClassContextValue = {
     ready,
     convexConnected: Boolean(convexClient),
+    googleConfigured,
+    googleCallbackUri,
     currentUser,
     currentPrefs,
     signUpWithEmail,
     signInWithEmail,
-    signInWithGoogle,
     signOut,
     completeOnboarding,
     updateGeminiKey,

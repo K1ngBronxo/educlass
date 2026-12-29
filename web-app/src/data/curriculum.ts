@@ -218,7 +218,7 @@ export const LIVE_CLASSES: LiveClassSession[] = [
     youtubeVideoId: "PcZrkV6s6O0",
     durationLabel: "35 min",
     summary:
-      "Full worked solutions to WASSCE Core Maths Paper 2 compulsory problems — algebraic simplification, mensuration, and probability.",
+      "Full worked solutions to WASSCE Core Maths Paper 2 compulsory problems: algebraic simplification, mensuration, and probability.",
     keyTakeaways: [
       "Group like terms systematically before clearing fractional denominators.",
       "Write pi = 22/7 explicitly when solving cylinder and cone mensuration.",
@@ -318,7 +318,7 @@ export const LIVE_CLASSES: LiveClassSession[] = [
     youtubeVideoId: "PCKXaRMTlGM",
     durationLabel: "19 min",
     summary:
-      "Structured breakdown of the WAEC Christian Religious Studies syllabus — Old Testament leadership, Synoptic Gospels, and Epistles.",
+      "Structured breakdown of the WAEC Christian Religious Studies syllabus: Old Testament leadership, Synoptic Gospels, and Epistles.",
     keyTakeaways: [
       "Split WASSCE CRS answers into biblical narrative and modern moral lessons.",
       "Memorise exact character roles in Exodus, Judges, and Matthew 5–7.",
@@ -807,7 +807,7 @@ export const EDU_NEWS_GH: EduNewsArticle[] = [
       "GNAT, NAGRAT, and CCT-GH announce a temporary one-week classroom withdrawal pending negotiations with the Ministry of Education, with classes expected to resume next Monday.",
     bodyParagraphs: [
       "Pre-tertiary teacher unions in Ghana have notified school heads of a temporary one-week industrial action while negotiations over conditions of service and teaching allowances continue with the Ministry of Education.",
-      "The Ghana Education Service (GES) has advised all Senior High School students — especially Form 3 WASSCE candidates — to remain calm on campus and continue supervised prep hours.",
+      "The Ghana Education Service (GES) has advised all Senior High School students, especially Form 3 WASSCE candidates, to remain calm on campus and continue supervised prep hours.",
       "Union representatives indicated that if joint mediation reaches agreement before Friday afternoon, regular classroom lessons resume Monday at 7:30 AM. EDUCLASS keeps live YouTube revision sessions and PDF packs available throughout the week.",
     ],
   },

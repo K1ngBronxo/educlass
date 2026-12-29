@@ -200,7 +200,7 @@ export function CommunityView({ initialSubTab = "groups" }: CommunityViewProps) 
               </div>
               <div className="p-6 flex flex-wrap items-center justify-between gap-4">
                 <p className="text-[13.5px] text-[#57534E]">
-                  No fake demo groups here — create a real group for your school or WASSCE subject.
+                  No fake demo groups here. Create a real group for your school or WASSCE subject.
                 </p>
                 <GlassButton variant="tinted" onClick={() => setCreateGroupOpen(true)}>
                   <Plus className="w-4 h-4" />

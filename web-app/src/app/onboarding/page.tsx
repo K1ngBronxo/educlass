@@ -223,7 +223,7 @@ export default function OnboardingPage() {
                     key={s.id}
                     type="button"
                     onClick={() => toggleSubject(s.id)}
-                    className={`px-3 py-1.5 rounded-[10px] text-[13px] font-medium cursor-pointer transition-all border ${
+                    className={`px-3 py-1.5 rounded-[10px] text-[13px] font-medium cursor-pointer transition-colors border ${
                       active
                         ? "bg-[#1C1B19] text-[#FDFCF9] border-[#1C1B19]"
                         : "bg-[#FDFCF9] text-[#57534E] border-[#1C1B19]/[0.12] hover:border-[#1C1B19]/30"
@@ -244,7 +244,7 @@ export default function OnboardingPage() {
               type="text"
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="e.g. Targeting 8As in WASSCE — looking for E-Maths & Bio prep partners"
+              placeholder="e.g. Targeting 8As in WASSCE, looking for E-Maths & Bio prep partners"
               className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#FDFCF9] border border-[#1C1B19]/[0.14] text-[14px] focus:outline-none focus:border-[#B44722]"
             />
           </div>

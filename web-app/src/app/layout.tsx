@@ -3,7 +3,7 @@ import { EduClassProvider } from "@/lib/educlass-store";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "EDUCLASS — NotebookLM Study SaaS for Ghanaian SHS Students",
+  title: "EDUCLASS · NotebookLM Study SaaS for Ghanaian SHS Students",
   description:
     "AI study notebooks powered by Gemini Helium, verified WASSCE YouTube classes, downloadable PDF packs, live quiz leaderboards, and Discord-style study groups.",
 };
