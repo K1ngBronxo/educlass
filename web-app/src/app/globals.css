@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
 
 :root {
   /* Astryx Stone x Sampled Hero Paper (#F6F2E9) neutral ramp */

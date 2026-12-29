@@ -23,6 +23,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { GlassButton, GlassModal, SubjectPill } from "@/components/glass-ui";
+import { FlashcardDeck, parseFlashcardsFromText } from "@/components/flashcard-deck";
+import { RichStudyText } from "@/components/rich-study-text";
 import { SUBJECTS, subjectById } from "@/data/curriculum";
 import { StudioMode, useEduClass } from "@/lib/educlass-store";
 
@@ -466,9 +468,21 @@ export default function ExamPrepPage() {
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      <div className="rounded-[16px] bg-[#F6F2E9] border border-[#1C1B19]/[0.08] p-4 sm:p-5 text-[14px] leading-relaxed whitespace-pre-wrap text-[#1C1B19]">
-                        {stepOutput}
-                      </div>
+                      {activeStepDef.mode === "flashcards" &&
+                      parseFlashcardsFromText(stepOutput).length > 0 ? (
+                        <FlashcardDeck
+                          cards={parseFlashcardsFromText(stepOutput)}
+                          onComplete={() => {
+                            if (!activePlan.completedSteps.includes(activeStepDef.step)) {
+                              toggleExamPlanStep(activePlan.id, activeStepDef.step);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <div className="rounded-[16px] bg-[#F6F2E9] border border-[#1C1B19]/[0.08] p-4 sm:p-5">
+                          <RichStudyText content={stepOutput} />
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between">
                         <span className="text-[12px] text-[#7D776F]">

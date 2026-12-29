@@ -15,7 +15,9 @@ export type StudioMode =
   | "knowledge_gaps"
   | "oral_mock"
   | "written_mock"
-  | "whiteboard_steps";
+  | "whiteboard_steps"
+  | "quiz_json"
+  | "daily_plan_json";
 
 interface SourceBlock {
   title: string;
@@ -75,17 +77,17 @@ export async function POST(req: NextRequest) {
         const client = new GoogleGenAI({ apiKey });
 
         const modeDirectives: Record<StudioMode, string> = {
-          chat: "Answer clearly, step-by-step, citing the active study sources by title.",
+          chat: "Answer clearly, step-by-step, using clean Markdown and LaTeX ($...$ for inline math, $$...$$ for display equations) when helpful.",
           socratic:
-            "Act as a patient Socratic tutor. Never give away the final answer immediately. Diagnose what the student understands, explain only the next step clearly, and end with one targeted check-in question.",
+            "Act as a patient Socratic tutor. Never give away the final answer immediately. Diagnose what the student understands, explain only the next step clearly using LaTeX math ($...$) where relevant, and end with one targeted check-in question.",
           study_guide:
-            "Produce a concise WASSCE Study Guide with Key Concepts, Core Formulas/Definitions, and Examiner Tips strictly from the provided sources.",
+            "Produce a concise WASSCE Study Guide with Key Concepts, Core Formulas (in LaTeX $...$ or $$...$$), and Examiner Tips strictly from the student's topic and sources.",
           flashcards:
-            "Create 5 sharp Q&A flashcards strictly from the active sources formatted cleanly as Q1/A1 through Q5/A5.",
+            'Return ONLY a valid JSON array (no markdown fences) of 6 sharp active-recall flashcards for the requested topic. Format: [{"front": string, "back": string, "tag": string}]. Use $...$ for math.',
           practice_quiz:
             "Create 4 WASSCE-style multiple choice questions (A-D) from the active sources, followed by an Answer Key with brief explanations.",
           guided_lesson:
-            "Teach this topic as a structured 4-part Guided Lesson: 1) Core Intuition, 2) Key Rule/Formula, 3) Worked Example, 4) Quick Check Question for the student to try.",
+            "Teach this topic as a structured 4-part Guided Lesson: 1) Core Intuition, 2) Key Rule/Formula (in LaTeX), 3) Worked Example, 4) Quick Check Question for the student to try.",
           podcast:
             "Write a lively, clear 2-minute solo audio study podcast script explaining this topic in spoken conversational English so a student can listen while revising. Use short spoken sentences with no markdown symbols.",
           true_false:
@@ -97,7 +99,11 @@ export async function POST(req: NextRequest) {
           written_mock:
             "Generate a structured WASSCE Written Mock Exam with 3 multi-part questions (with mark allocations like [4 marks]) and a clean marking scheme rubric at the end.",
           whiteboard_steps:
-            "Return ONLY a valid JSON array (no markdown fences) of 4 to 5 visual whiteboard steps. Each object must have: {\"title\": string, \"formula\": string, \"explanation\": string, \"highlight\": string}. Keep formulas crisp and board-ready.",
+            'Return ONLY a valid JSON array (no markdown fences) of 4 to 5 visual whiteboard steps. Each object must have: {"title": string, "formula": string, "explanation": string, "highlight": string}. Keep formulas crisp and board-ready.',
+          quiz_json:
+            'Return ONLY a valid JSON array (no markdown fences) of 5 tailored multiple-choice exam questions specifically addressing what the student said they struggle with. Each object must have: {"id": string, "prompt": string, "options": [string, string, string, string], "correctIndex": 0|1|2|3, "explanation": string}. Use $...$ for math formulas.',
+          daily_plan_json:
+            'Return ONLY a valid JSON array (no markdown fences) of 4 focused daily study tasks tailored to what the student said they struggle with today. Each object must have: {"id": string, "title": string, "subjectId": "emaths"|"core_maths"|"biology"|"physics"|"economics"|"government"|"geography"|"crs", "estimatedMinutes": string, "focusCue": string}.',
         };
 
         const contextText = sources
@@ -161,6 +167,136 @@ function synthesizeGroundedAnswer(
   sources: SourceBlock[],
   hasImage: boolean,
 ): string {
+  const cleanTopic = prompt.replace(/^(i can'?t do|help me with|test me on|quiz me on)\s+/i, "").trim() || "your topic";
+
+  if (mode === "quiz_json") {
+    return JSON.stringify([
+      {
+        id: "aiq_1",
+        prompt: `When starting a problem on **${cleanTopic}**, what is the first high-mark step examiners check?`,
+        options: [
+          "Guess the numerical answer before writing steps",
+          "State the governing rule, formula, or definition clearly before substituting values",
+          "Skip units until the final check",
+          "Round all intermediate numbers to 1 significant figure",
+        ],
+        correctIndex: 1,
+        explanation: `For **${cleanTopic}**, examiners award method marks when you explicitly write the governing formula or principle before substituting.`,
+      },
+      {
+        id: "aiq_2",
+        prompt: `Which habit prevents the most common error while solving **${cleanTopic}** problems?`,
+        options: [
+          "Dropping negative signs during transposition",
+          "Checking dimensions, units, and sign conventions at every substitution step",
+          "Doing multi-step algebra mentally without writing lines",
+          "Ignoring boundary or domain conditions",
+        ],
+        correctIndex: 1,
+        explanation: "Keeping signs, brackets, and units explicit eliminates the majority of avoidable exam deductions.",
+      },
+      {
+        id: "aiq_3",
+        prompt: `If you get stuck midway through a **${cleanTopic}** question in an exam, what is the best recovery strategy?`,
+        options: [
+          "Leave the entire page blank",
+          "Re-read the given values, list knowns vs. unknowns, and apply a simpler related identity",
+          "Change the question numbers to easier ones",
+          "Write only the final guess without working",
+        ],
+        correctIndex: 1,
+        explanation: "Listing knowns vs. unknowns reveals which formula links the given data and secures partial method marks.",
+      },
+      {
+        id: "aiq_4",
+        prompt: `After obtaining a final answer in **${cleanTopic}**, how should you verify it before moving on?`,
+        options: [
+          "Substitute your result back into the original condition or check order of magnitude",
+          "Assume the calculator cannot have entry errors",
+          "Skip checking if time remains",
+          "Erase your intermediate steps",
+        ],
+        correctIndex: 0,
+        explanation: "Back-substitution or sanity-checking magnitude immediately catches sign or arithmetic slips.",
+      },
+    ]);
+  }
+
+  if (mode === "daily_plan_json") {
+    const low = cleanTopic.toLowerCase();
+    const subjectId = low.includes("bio") || low.includes("cell") || low.includes("osmosis")
+      ? "biology"
+      : low.includes("phys") || low.includes("motion") || low.includes("force")
+        ? "physics"
+        : low.includes("econ") || low.includes("demand")
+          ? "economics"
+          : low.includes("gov")
+            ? "government"
+            : low.includes("geo")
+              ? "geography"
+              : low.includes("crs") || low.includes("bible")
+                ? "crs"
+                : low.includes("core")
+                  ? "core_maths"
+                  : "emaths";
+
+    return JSON.stringify([
+      {
+        id: `dt_${Date.now()}_1`,
+        title: `Core concept breakdown: ${cleanTopic.slice(0, 48)}`,
+        subjectId,
+        estimatedMinutes: "15 min",
+        focusCue: "Walk through intuition and governing formula in AI Studio.",
+      },
+      {
+        id: `dt_${Date.now()}_2`,
+        title: `Whiteboard worked derivation on ${cleanTopic.slice(0, 40)}`,
+        subjectId,
+        estimatedMinutes: "12 min",
+        focusCue: "Watch each step drawn on the interactive board and sketch along.",
+      },
+      {
+        id: `dt_${Date.now()}_3`,
+        title: `Active-recall flashcards for ${cleanTopic.slice(0, 40)}`,
+        subjectId,
+        estimatedMinutes: "10 min",
+        focusCue: "Flip through key definitions and formulas until 100% mastered.",
+      },
+      {
+        id: `dt_${Date.now()}_4`,
+        title: `Timed AI mastery quiz on ${cleanTopic.slice(0, 40)}`,
+        subjectId,
+        estimatedMinutes: "12 min",
+        focusCue: "Test yourself under exam timing and close any remaining gaps.",
+      },
+    ]);
+  }
+
+  if (mode === "flashcards") {
+    return JSON.stringify([
+      {
+        front: `What is the core principle behind **${cleanTopic}**?`,
+        back: sources[0]?.content.split("\n").filter(Boolean)[0] ?? `Start by identifying the governing law or formula for **${cleanTopic}** and listing all known values.`,
+        tag: "Core Rule",
+      },
+      {
+        front: `What is the #1 mistake students make in **${cleanTopic}**?`,
+        back: "Skipping intermediate setup steps, dropping negative signs, or rounding values before the final line.",
+        tag: "Exam Trap",
+      },
+      {
+        front: `How do you earn full method marks on a **${cleanTopic}** question?`,
+        back: "Write the formula first, bracket every substituted value, show each transformation line, and include final units.",
+        tag: "Marking Scheme",
+      },
+      {
+        front: `Quick verification check for **${cleanTopic}**:`,
+        back: "Substitute your answer back into the original equation or confirm the magnitude and units make physical sense.",
+        tag: "Self-Check",
+      },
+    ]);
+  }
+
   if (mode === "whiteboard_steps") {
     const p = prompt.toLowerCase();
     if (p.includes("pythagor") || p.includes("c equal to 5") || p.includes("triangle")) {
@@ -263,14 +399,6 @@ function synthesizeGroundedAnswer(
       return `### ${s.title} (${s.subject})\n• ${snippet}`;
     });
     return `Here is your Study Guide synthesized from ${sources.length} active source(s):\n\n${blocks.join("\n\n")}`;
-  }
-
-  if (mode === "flashcards") {
-    const cards = sources.slice(0, 3).map((s, idx) => {
-      const lines = s.content.split("\n").filter((l) => l.trim().length > 15);
-      return `**Q${idx + 1} (${s.subject}):** Summarize the core rule from *${s.title}*.\n**A${idx + 1}:** ${lines[0] ?? s.content.slice(0, 180)}`;
-    });
-    return `Generated flashcards from your active notebook sources:\n\n${cards.join("\n\n")}`;
   }
 
   if (mode === "practice_quiz") {

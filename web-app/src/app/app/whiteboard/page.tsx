@@ -33,33 +33,8 @@ export default function WhiteboardPage() {
   const { askEduClassAi, aiThinking, myWhiteboardSessions, saveWhiteboardSession } = useEduClass();
 
   const [prompt, setPrompt] = useState("");
-  const [steps, setSteps] = useState<WhiteboardStep[]>([
-    {
-      title: "1. Identify the right triangle sides",
-      formula: "a = 3,  b = 4,  c = ?",
-      explanation: "The legs meeting at 90 degrees are a and b; the longest side opposite the right angle is c.",
-      highlight: "Hypotenuse c is always opposite 90°",
-    },
-    {
-      title: "2. Apply the Pythagorean Theorem",
-      formula: "a² + b² = c²",
-      explanation: "The sum of the squares of the two legs equals the square of the hypotenuse.",
-      highlight: "a² + b² = c²",
-    },
-    {
-      title: "3. Substitute and simplify",
-      formula: "3² + 4² = c²  →  9 + 16 = 25",
-      explanation: "Square each side before adding them together.",
-      highlight: "c² = 25",
-    },
-    {
-      title: "4. Take the positive square root",
-      formula: "c = √25 = 5",
-      explanation: "Lengths are always positive, so c = 5 units.",
-      highlight: "Final answer: c = 5",
-    },
-  ]);
-  const [visibleCount, setVisibleCount] = useState<number>(4);
+  const [steps, setSteps] = useState<WhiteboardStep[]>([]);
+  const [visibleCount, setVisibleCount] = useState<number>(0);
   const [voiceOn, setVoiceOn] = useState(false);
 
   // Freehand sketch canvas
@@ -248,6 +223,17 @@ export default function WhiteboardPage() {
             {aiThinking ? (
               <div className="py-16 text-center text-[13.5px] text-[#57534E]">
                 Drawing step-by-step explanation on the board...
+              </div>
+            ) : steps.length === 0 ? (
+              <div className="py-14 text-center space-y-2">
+                <PenTool className="w-8 h-8 text-[#B44722] mx-auto" />
+                <p className="font-display text-[19px] font-medium text-[#1C1B19]">
+                  Ask any problem to see it drawn step by step
+                </p>
+                <p className="text-[13px] text-[#57534E] max-w-md mx-auto">
+                  Type a question below or pick a prompt above. Every formula and derivation will
+                  appear on the board one step at a time.
+                </p>
               </div>
             ) : (
               <div className="space-y-3">

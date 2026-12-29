@@ -144,7 +144,7 @@ export default defineSchema({
   }).index("by_subject", ["subjectId"]),
 
   quizSubmissions: defineTable({
-    roomKey: v.string(), // curated quiz id or Convex quizRooms _id
+    roomKey: v.string(),
     userId: v.id("users"),
     studentName: v.string(),
     school: v.string(),
@@ -155,4 +155,39 @@ export default defineSchema({
   })
     .index("by_room", ["roomKey"])
     .index("by_user", ["userId"]),
+
+  examPlans: defineTable({
+    userId: v.id("users"),
+    title: v.string(),
+    subjectId: v.string(),
+    examDate: v.string(),
+    targetGrade: v.string(),
+    completedSteps: v.array(v.number()),
+    materialNotes: v.string(),
+    createdAt: v.number(),
+  }).index("by_user", ["userId"]),
+
+  whiteboardSessions: defineTable({
+    userId: v.id("users"),
+    prompt: v.string(),
+    steps: v.array(
+      v.object({
+        title: v.string(),
+        formula: v.string(),
+        explanation: v.string(),
+        highlight: v.string(),
+      }),
+    ),
+    createdAt: v.number(),
+  }).index("by_user", ["userId"]),
+
+  dailyTasks: defineTable({
+    userId: v.id("users"),
+    title: v.string(),
+    subjectId: v.string(),
+    estimatedMinutes: v.string(),
+    focusCue: v.string(),
+    done: v.boolean(),
+    createdAt: v.number(),
+  }).index("by_user", ["userId"]),
 });

@@ -47,7 +47,20 @@ export type StudioMode =
   | "knowledge_gaps"
   | "oral_mock"
   | "written_mock"
-  | "whiteboard_steps";
+  | "whiteboard_steps"
+  | "quiz_json"
+  | "daily_plan_json";
+
+export interface AiDailyTask {
+  id: string;
+  ownerUid: string;
+  title: string;
+  subjectId: string;
+  estimatedMinutes: string;
+  focusCue: string;
+  done: boolean;
+  createdAt: number;
+}
 
 export interface AiStudioMessage {
   id: string;
@@ -183,6 +196,7 @@ interface PersistedDatabase {
   prefsByUid: Record<string, UserPrefs>;
   sources: StudentSource[];
   aiMessages: AiStudioMessage[];
+  aiDailyTasks: AiDailyTask[];
   examPlans: ExamPlan[];
   whiteboardSessions: WhiteboardSession[];
   groups: StudyGroup[];
@@ -203,8 +217,8 @@ const DEFAULT_PREFS: UserPrefs = {
   bookmarkedNewsIds: [],
   creditsTotal: 100,
   creditsUsed: 0,
-  streakDays: 1,
-  weeklyMinutes: [12, 18, 15, 22, 14, 9, 16],
+  streakDays: 0,
+  weeklyMinutes: [0, 0, 0, 0, 0, 0, 0],
   lastStudyDayKey: "",
 };
 
@@ -213,6 +227,7 @@ const EMPTY_DB: PersistedDatabase = {
   prefsByUid: {},
   sources: [],
   aiMessages: [],
+  aiDailyTasks: [],
   examPlans: [],
   whiteboardSessions: [],
   groups: [],
@@ -281,6 +296,12 @@ interface EduClassContextValue {
     field: "activeCuratedPdfIds" | "completedDailyTopicIds" | "savedPdfIds" | "bookmarkedNewsIds",
     id: string,
   ) => void;
+  // AI-Managed Daily Study Tasks (no static demo tasks)
+  myDailyTasks: AiDailyTask[];
+  replaceDailyTasks: (
+    tasks: Array<{ title: string; subjectId: string; estimatedMinutes: string; focusCue: string }>,
+  ) => void;
+  toggleDailyTask: (taskId: string) => void;
   // Sources & AI Studio
   mySources: StudentSource[];
   addTextNote: (subjectId: string, title: string, extractedText: string) => void;
@@ -1241,13 +1262,60 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     [db.quizSubmissions],
   );
 
+  const myDailyTasks = useMemo(
+    () => (sessionUid ? (db.aiDailyTasks ?? []).filter((t) => t.ownerUid === sessionUid) : []),
+    [db.aiDailyTasks, sessionUid],
+  );
+
+  const replaceDailyTasks = useCallback(
+    (
+      tasks: Array<{ title: string; subjectId: string; estimatedMinutes: string; focusCue: string }>,
+    ) => {
+      if (!sessionUid) return;
+      const now = Date.now();
+      const created: AiDailyTask[] = tasks.map((t, i) => ({
+        id: makeUid(`task${i}`),
+        ownerUid: sessionUid,
+        title: t.title.trim(),
+        subjectId: t.subjectId || "emaths",
+        estimatedMinutes: t.estimatedMinutes || "15 min",
+        focusCue: t.focusCue || "",
+        done: false,
+        createdAt: now + i,
+      }));
+      persist((prev) => ({
+        ...prev,
+        aiDailyTasks: [
+          ...created,
+          ...(prev.aiDailyTasks ?? []).filter((x) => x.ownerUid !== sessionUid),
+        ],
+      }));
+      logStudyMinutes(2);
+    },
+    [sessionUid, persist, logStudyMinutes],
+  );
+
+  const toggleDailyTask = useCallback(
+    (taskId: string) => {
+      if (!sessionUid) return;
+      persist((prev) => ({
+        ...prev,
+        aiDailyTasks: (prev.aiDailyTasks ?? []).map((t) =>
+          t.id === taskId && t.ownerUid === sessionUid ? { ...t, done: !t.done } : t,
+        ),
+      }));
+      logStudyMinutes(5);
+    },
+    [sessionUid, persist, logStudyMinutes],
+  );
+
   const creditsTotal = currentPrefs.creditsTotal ?? 100;
   const creditsRemaining = Math.max(0, creditsTotal - (currentPrefs.creditsUsed ?? 0));
   const creditsPlan =
     currentUser?.provider === "google"
       ? "Google Free Trial · 100 AI credits"
       : "Starter Free Trial · 100 AI credits";
-  const streakDays = currentPrefs.streakDays ?? 1;
+  const streakDays = currentPrefs.streakDays ?? 0;
   const weeklyMinutes =
     currentPrefs.weeklyMinutes?.length === 7
       ? currentPrefs.weeklyMinutes
@@ -1271,6 +1339,9 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     weeklyMinutes,
     logStudyMinutes,
     togglePrefItem,
+    myDailyTasks,
+    replaceDailyTasks,
+    toggleDailyTask,
     mySources,
     addTextNote,
     addUploadedPdf,

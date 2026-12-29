@@ -14,10 +14,13 @@
   "dependencies": {
     "@convex-dev/auth": "^2.1.0",
     "@google/genai": "^3.12.0",
+    "@types/katex": "^0.16.8",
     "convex": "^1.52.0",
     "framer-motion": "^12.43.0",
+    "katex": "^0.19.4",
     "lucide-react": "^0.511.0",
     "next": "^16.1.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

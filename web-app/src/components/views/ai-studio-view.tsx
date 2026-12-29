@@ -22,8 +22,11 @@ import {
   X,
 } from "lucide-react";
 import { APPLE_EASE, GlassButton, GlassModal } from "@/components/glass-ui";
+import { FlashcardDeck, parseFlashcardsFromText } from "@/components/flashcard-deck";
+import { RichStudyText } from "@/components/rich-study-text";
 import { CURATED_PDFS, SUBJECTS, subjectById } from "@/data/curriculum";
 import { useEduClass } from "@/lib/educlass-store";
+import { extractPdfTextFromFile } from "@/lib/pdf-extract";
 
 export function AiStudioView() {
   const {
@@ -101,23 +104,9 @@ export function AiStudioView() {
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploadNotice("");
+    setUploadNotice("Extracting text from PDF...");
     try {
-      let extracted = "";
-      if (file.type.startsWith("text/") || /\.(txt|md)$/i.test(file.name)) {
-        extracted = await file.text();
-      } else {
-        const buf = await file.arrayBuffer();
-        const raw = new TextDecoder("latin1").decode(buf);
-        const matches = raw.match(/[A-Za-z0-9 ,.;:()\-=+/%^]{12,}/g) ?? [];
-        extracted = matches
-          .filter((m) => !/^(obj|endobj|stream|endstream|xref|trailer)/i.test(m.trim()))
-          .slice(0, 180)
-          .join("\n");
-        if (extracted.length < 40) {
-          extracted = `Uploaded PDF file "${file.name}" (${Math.round(file.size / 1024)} KB). Ask EduClass AI to summarize key syllabus points or paste extra notes.`;
-        }
-      }
+      const extracted = await extractPdfTextFromFile(file);
       addUploadedPdf(
         currentUser?.focusSubjects[0] ?? "emaths",
         file.name.replace(/\.[^.]+$/, ""),
@@ -433,9 +422,11 @@ export function AiStudioView() {
                           Listen
                         </button>
                       </div>
-                      <div className="text-[14px] text-[#1C1B19] whitespace-pre-wrap leading-relaxed">
-                        {msg.text}
-                      </div>
+                      {msg.mode === "flashcards" && parseFlashcardsFromText(msg.text).length > 0 ? (
+                        <FlashcardDeck cards={parseFlashcardsFromText(msg.text)} />
+                      ) : (
+                        <RichStudyText content={msg.text} />
+                      )}
                       {msg.citations.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-1">
                           {msg.citations.map((c) => (
