@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+:root {
+  /* Astryx Stone x Sampled Hero Paper (#F6F2E9) neutral ramp */
+  --paper: #f6f2e9;
+  --linen: #fdfcf9;
+  --sand: #eee9df;
+  --parchment: #e5dfd3;
+
+  /* 3-role ink hierarchy (heydamir/unslop) */
+  --ink: #1c1b19;
+  --ink-secondary: #57534e;
+  --ink-muted: #7d776f;
+
+  /* Quiet hairline borders (8% and 15% ink) */
+  --hairline: rgba(28, 27, 25, 0.08);
+  --hairline-strong: rgba(28, 27, 25, 0.15);
+
+  /* Single primary accent (AA >= 4.9:1 contrast) */
+  --terracotta: #b44722;
+  --terracotta-soft: #f4e6df;
+  --terracotta-dark: #8f3517;
+
+  /* Restrained Astryx Stone categorical pigments */
+  --sage: #2d5947;
+  --sage-soft: #e7efea;
+  --indigo: #334b69;
+  --indigo-soft: #e7ecf2;
+  --ochre: #9c6e1d;
+  --ochre-soft: #f4ecdc;
+  --plum: #633d58;
+  --plum-soft: #f0e7ed;
+  --crimson: #b33629;
+  --crimson-soft: #f7e5e2;
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, "Iowan Old Style", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+/* Editorial Display & Tabular Mono helpers */
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.024em;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Apple-grade Liquid Glass optical surfaces (zero neon, real frosted refraction + specular rim) */
+.glass-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(253, 252, 249, 0.66) 100%
+  );
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border: 1px solid rgba(28, 27, 25, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 10px 30px -12px rgba(28, 27, 25, 0.12);
+}
+
+.glass-dock {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(253, 252, 249, 0.74) 100%
+  );
+  backdrop-filter: blur(32px) saturate(195%);
+  -webkit-backdrop-filter: blur(32px) saturate(195%);
+  border: 1px solid rgba(28, 27, 25, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(28, 27, 25, 0.04),
+    0 18px 40px -14px rgba(28, 27, 25, 0.18);
+}
+
+.glass-lens {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(246, 242, 233, 0.88) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 4px 12px -2px rgba(28, 27, 25, 0.12);
+}
+
+.glass-lens-terracotta {
+  background: linear-gradient(180deg, #c3552f 0%, #b44722 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 6px 16px -4px rgba(180, 71, 34, 0.34);
+}
+
+.glass-overlay-dark {
+  background: rgba(28, 27, 25, 0.64);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.paper-card {
+  background-color: var(--linen);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 2px 10px -4px rgba(28, 27, 25, 0.06);
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.paper-card-interactive:hover {
+  border-color: var(--hairline-strong);
+  box-shadow: 0 10px 26px -14px rgba(28, 27, 25, 0.14);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(28, 27, 25, 0.16);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(28, 27, 25, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

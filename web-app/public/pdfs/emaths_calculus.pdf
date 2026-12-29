@@ -1,0 +1,79 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1618 >>
+stream
+0.97 0.95 0.92 rg 0 0 595 842 re f
+0.76 0.33 0.18 rg 48 790 499 4 re f
+BT /F2 10 Tf 0.76 0.33 0.18 rg 48 770 Td (EDUCLASS GH  |  E-MATHS  |  WASSCE STUDY PACK) Tj ET
+BT /F2 18 Tf 0.12 0.11 0.10 rg 48 742 Td (Elective Maths: Differentiation & Turning Points) Tj ET
+BT /F2 13 Tf 0.18 0.36 0.29 rg 48 712 Td (Section 1: First Principles & Power Rule) Tj ET
+BT /F2 11.5 Tf 0.12 0.11 0.10 rg 48 674 Td (Core Derivative Formula) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 656 Td (For y = a * x^n, the derivative dy/dx = a * n * x^\(n - 1\).) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 640 Td (Remember that the derivative of any constant c is 0.) Tj ET
+BT /F2 11.5 Tf 0.12 0.11 0.10 rg 48 606 Td (Chain, Product & Quotient Rules \(WASSCE Paper 2\)) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 588 Td (- Product Rule: d/dx \(u*v\) = u*\(dv/dx\) + v*\(du/dx\).) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 572 Td (- Quotient Rule: d/dx \(u/v\) = [v*\(du/dx\) - u*\(dv/dx\)] / v^2.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 556 Td (- Chain Rule: dy/dx = \(dy/du\) * \(du/dx\).) Tj ET
+BT /F2 11.5 Tf 0.12 0.11 0.10 rg 48 522 Td (Worked WASSCE Example) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 504 Td (Find the gradient of y = 3x^2 - 4x + 7 at x = 2.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 488 Td (Step 1: dy/dx = 6x - 4.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 472 Td (Step 2: Substitute x = 2 -> dy/dx = 6\(2\) - 4 = 8.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 456 Td (Tangent equation at \(2, 11\): y - 11 = 8\(x - 2\) => y = 8x - 5.) Tj ET
+BT /F1 9 Tf 0.45 0.42 0.38 rg 48 40 Td (EDUCLASS SHS Beta  -  Page 1 of 2) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 1486 >>
+stream
+0.97 0.95 0.92 rg 0 0 595 842 re f
+0.76 0.33 0.18 rg 48 790 499 4 re f
+BT /F2 10 Tf 0.76 0.33 0.18 rg 48 770 Td (EDUCLASS GH  |  E-MATHS  |  WASSCE STUDY PACK) Tj ET
+BT /F2 18 Tf 0.12 0.11 0.10 rg 48 742 Td (Elective Maths: Differentiation & Turning Points) Tj ET
+BT /F2 13 Tf 0.18 0.36 0.29 rg 48 712 Td (Section 2: Stationary Points & Curve Sketching) Tj ET
+BT /F2 11.5 Tf 0.12 0.11 0.10 rg 48 674 Td (Finding Turning Points) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 656 Td (At any stationary point, the gradient dy/dx = 0.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 640 Td (Use the second derivative test d^2y/dx^2 to classify:) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 624 Td (- If d^2y/dx^2 > 0, the point is a LOCAL MINIMUM.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 608 Td (- If d^2y/dx^2 < 0, the point is a LOCAL MAXIMUM.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 592 Td (- If d^2y/dx^2 = 0, test sign change of dy/dx around x \(point of inflexion\).) Tj ET
+BT /F2 11.5 Tf 0.12 0.11 0.10 rg 48 558 Td (Quick Practice Drill) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 540 Td (1. Locate and classify stationary points of y = x^3 - 3x^2 - 9x + 5.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 524 Td (   dy/dx = 3x^2 - 6x - 9 = 3\(x - 3\)\(x + 1\) = 0 -> x = 3 or x = -1.) Tj ET
+BT /F1 10.5 Tf 0.22 0.20 0.18 rg 48 508 Td (   d^2y/dx^2 = 6x - 6. At x = 3: +12 \(min\). At x = -1: -12 \(max\).) Tj ET
+BT /F1 9 Tf 0.45 0.42 0.38 rg 48 40 Td (EDUCLASS SHS Beta  -  Page 2 of 2) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000266 00000 n 
+0000000402 00000 n 
+0000002072 00000 n 
+0000002208 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+3746
+%%EOF

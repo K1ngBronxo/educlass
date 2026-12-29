@@ -1,0 +1,1000 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { ConvexProvider, ConvexReactClient } from "convex/react";
+import { CURATED_PDFS, CURATED_QUIZ_BANKS, QuizQuestion, subjectById } from "@/data/curriculum";
+
+export interface StudentAccount {
+  uid: string;
+  email: string;
+  passwordHash: string;
+  displayName: string;
+  school: string;
+  formLevel: string;
+  programme: string;
+  focusSubjects: string[];
+  avatarColor: string;
+  bio: string;
+  onboarded: boolean;
+  lastSeenAt: number;
+  createdAt: number;
+}
+
+export interface StudentSource {
+  id: string;
+  ownerUid: string;
+  subjectId: string;
+  title: string;
+  kind: "pdf_upload" | "text_note";
+  fileName?: string;
+  fileSizeBytes?: number;
+  extractedText: string;
+  isActive: boolean;
+  createdAt: number;
+}
+
+export interface AiStudioMessage {
+  id: string;
+  ownerUid: string;
+  role: "user" | "assistant";
+  mode: "chat" | "study_guide" | "flashcards" | "practice_quiz";
+  text: string;
+  citations: string[];
+  modelLabel?: string;
+  createdAt: number;
+}
+
+export interface GroupChannel {
+  id: string;
+  name: string;
+  description: string;
+  isGeneral: boolean;
+  adminOnlyPost: boolean;
+}
+
+export interface GroupChatMessage {
+  id: string;
+  groupId: string;
+  channelId: string;
+  senderUid: string;
+  senderName: string;
+  senderSchool: string;
+  isAdmin: boolean;
+  text: string;
+  createdAt: number;
+}
+
+export interface StudyGroup {
+  id: string;
+  name: string;
+  subjectId: string;
+  motto: string;
+  adminUid: string;
+  adminName: string;
+  memberUids: string[];
+  channels: GroupChannel[];
+  createdAt: number;
+}
+
+export interface AssignedClass {
+  id: string;
+  groupId: string;
+  groupName: string;
+  subjectId: string;
+  title: string;
+  hostUid: string;
+  hostName: string;
+  scheduledAt: number;
+  youtubeVideoId: string;
+  prepNote: string;
+  createdAt: number;
+}
+
+export interface FriendshipRecord {
+  id: string;
+  requesterUid: string;
+  addresseeUid: string;
+  status: "pending" | "accepted";
+  createdAt: number;
+}
+
+export interface CustomQuizRoom {
+  id: string;
+  title: string;
+  subjectId: string;
+  topicArea: string;
+  hostUid: string;
+  hostName: string;
+  secondsPerQuestion: number;
+  questions: QuizQuestion[];
+  createdAt: number;
+}
+
+export interface QuizSubmission {
+  id: string;
+  roomKey: string;
+  uid: string;
+  studentName: string;
+  school: string;
+  score: number;
+  total: number;
+  percentage: number;
+  submittedAt: number;
+}
+
+interface UserPrefs {
+  activeCuratedPdfIds: string[];
+  completedDailyTopicIds: string[];
+  savedPdfIds: string[];
+  bookmarkedNewsIds: string[];
+  personalGeminiKey: string;
+}
+
+interface PersistedDatabase {
+  accounts: StudentAccount[];
+  prefsByUid: Record<string, UserPrefs>;
+  sources: StudentSource[];
+  aiMessages: AiStudioMessage[];
+  groups: StudyGroup[];
+  groupMessages: GroupChatMessage[];
+  assignedClasses: AssignedClass[];
+  friendships: FriendshipRecord[];
+  customQuizRooms: CustomQuizRoom[];
+  quizSubmissions: QuizSubmission[];
+}
+
+const DB_KEY = "educlass_saas_db_v1";
+const SESSION_KEY = "educlass_saas_session_uid_v1";
+
+const DEFAULT_PREFS: UserPrefs = {
+  activeCuratedPdfIds: ["pdf_emaths", "pdf_core_maths"],
+  completedDailyTopicIds: [],
+  savedPdfIds: [],
+  bookmarkedNewsIds: [],
+  personalGeminiKey: "",
+};
+
+const EMPTY_DB: PersistedDatabase = {
+  accounts: [],
+  prefsByUid: {},
+  sources: [],
+  aiMessages: [],
+  groups: [],
+  groupMessages: [],
+  assignedClasses: [],
+  friendships: [],
+  customQuizRooms: [],
+  quizSubmissions: [],
+};
+
+function makeUid(prefix = "usr"): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 14)}`;
+  }
+  return `${prefix}_${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36).slice(-4)}`;
+}
+
+function hashSimple(input: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `h_${(h >>> 0).toString(16)}`;
+}
+
+function loadDb(): PersistedDatabase {
+  if (typeof window === "undefined") return EMPTY_DB;
+  try {
+    const raw = window.localStorage.getItem(DB_KEY);
+    if (!raw) return EMPTY_DB;
+    return { ...EMPTY_DB, ...(JSON.parse(raw) as Partial<PersistedDatabase>) };
+  } catch {
+    return EMPTY_DB;
+  }
+}
+
+interface EduClassContextValue {
+  ready: boolean;
+  convexConnected: boolean;
+  currentUser: StudentAccount | null;
+  currentPrefs: UserPrefs;
+  // Auth (Student login only — unique UID per account)
+  signUpWithEmail: (email: string, password: string) => { ok: boolean; error?: string };
+  signInWithEmail: (email: string, password: string) => { ok: boolean; error?: string };
+  signInWithGoogle: (email: string, displayName: string) => { ok: boolean; error?: string };
+  signOut: () => void;
+  // Profile & preferences
+  completeOnboarding: (data: {
+    displayName: string;
+    school: string;
+    formLevel: string;
+    programme: string;
+    focusSubjects: string[];
+    avatarColor: string;
+    bio?: string;
+  }) => void;
+  updateGeminiKey: (key: string) => void;
+  togglePrefItem: (
+    field: "activeCuratedPdfIds" | "completedDailyTopicIds" | "savedPdfIds" | "bookmarkedNewsIds",
+    id: string,
+  ) => void;
+  // Sources & AI Studio (Gemini Helium)
+  mySources: StudentSource[];
+  addTextNote: (subjectId: string, title: string, extractedText: string) => void;
+  addUploadedPdf: (subjectId: string, title: string, fileName: string, fileSizeBytes: number, extractedText: string) => void;
+  toggleSourceActive: (sourceId: string) => void;
+  deleteSource: (sourceId: string) => void;
+  myAiMessages: AiStudioMessage[];
+  aiThinking: boolean;
+  askEduClassAi: (prompt: string, mode?: "chat" | "study_guide" | "flashcards" | "practice_quiz") => Promise<void>;
+  clearAiChat: () => void;
+  // Groups & Assigned Classes
+  groups: StudyGroup[];
+  createGroup: (name: string, subjectId: string, motto: string, subChannels: string[]) => StudyGroup | null;
+  joinGroup: (groupId: string) => void;
+  addSubChannel: (groupId: string, name: string, description: string, adminOnlyPost: boolean) => void;
+  getChannelMessages: (channelId: string) => GroupChatMessage[];
+  sendGroupMessage: (groupId: string, channelId: string, text: string) => void;
+  assignedClasses: AssignedClass[];
+  scheduleAssignedClass: (input: {
+    groupId: string;
+    subjectId: string;
+    title: string;
+    scheduledAt: number;
+    youtubeVideoId: string;
+    prepNote: string;
+  }) => void;
+  // Real Friends across registered accounts
+  registeredStudents: StudentAccount[];
+  friendships: FriendshipRecord[];
+  sendFriendRequest: (targetUid: string) => void;
+  respondFriendRequest: (friendshipId: string, accept: boolean) => void;
+  // Live Quizzes & Real-Time Leaderboard
+  customQuizRooms: CustomQuizRoom[];
+  createQuizRoom: (input: {
+    title: string;
+    subjectId: string;
+    topicArea: string;
+    secondsPerQuestion: number;
+    questions: QuizQuestion[];
+  }) => CustomQuizRoom | null;
+  submitQuizScore: (roomKey: string, score: number, total: number) => void;
+  getLeaderboard: (roomKey: string) => QuizSubmission[];
+}
+
+const EduClassContext = createContext<EduClassContextValue | null>(null);
+
+const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+const convexClient = convexUrl ? new ConvexReactClient(convexUrl) : null;
+
+export function EduClassProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [db, setDb] = useState<PersistedDatabase>(EMPTY_DB);
+  const [sessionUid, setSessionUid] = useState<string | null>(null);
+  const [aiThinking, setAiThinking] = useState(false);
+
+  useEffect(() => {
+    const loaded = loadDb();
+    setDb(loaded);
+    const savedUid = window.localStorage.getItem(SESSION_KEY);
+    if (savedUid && loaded.accounts.some((a) => a.uid === savedUid)) {
+      setSessionUid(savedUid);
+    }
+    setReady(true);
+  }, []);
+
+  const persist = useCallback((updater: (prev: PersistedDatabase) => PersistedDatabase) => {
+    setDb((prev) => {
+      const next = updater(prev);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(DB_KEY, JSON.stringify(next));
+        } catch {}
+      }
+      return next;
+    });
+  }, []);
+
+  const currentUser = useMemo(
+    () => db.accounts.find((a) => a.uid === sessionUid) ?? null,
+    [db.accounts, sessionUid],
+  );
+
+  const currentPrefs = useMemo<UserPrefs>(() => {
+    if (!sessionUid) return DEFAULT_PREFS;
+    return { ...DEFAULT_PREFS, ...(db.prefsByUid[sessionUid] ?? {}) };
+  }, [db.prefsByUid, sessionUid]);
+
+  const signUpWithEmail = useCallback(
+    (email: string, password: string) => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes("@")) {
+        return { ok: false, error: "Enter a valid student email address." };
+      }
+      if (password.length < 6) {
+        return { ok: false, error: "Password must be at least 6 characters." };
+      }
+      if (db.accounts.some((a) => a.email === cleanEmail)) {
+        return { ok: false, error: "An account with this email already exists. Sign in instead." };
+      }
+
+      const uid = makeUid("usr");
+      const now = Date.now();
+      const account: StudentAccount = {
+        uid,
+        email: cleanEmail,
+        passwordHash: hashSimple(password),
+        displayName: "",
+        school: "",
+        formLevel: "SHS 3",
+        programme: "General Science",
+        focusSubjects: ["emaths", "core_maths"],
+        avatarColor: "#B44722",
+        bio: "",
+        onboarded: false,
+        lastSeenAt: now,
+        createdAt: now,
+      };
+
+      persist((prev) => ({
+        ...prev,
+        accounts: [account, ...prev.accounts],
+        prefsByUid: { ...prev.prefsByUid, [uid]: { ...DEFAULT_PREFS } },
+      }));
+      setSessionUid(uid);
+      window.localStorage.setItem(SESSION_KEY, uid);
+      return { ok: true };
+    },
+    [db.accounts, persist],
+  );
+
+  const signInWithEmail = useCallback(
+    (email: string, password: string) => {
+      const cleanEmail = email.trim().toLowerCase();
+      const found = db.accounts.find((a) => a.email === cleanEmail);
+      if (!found || found.passwordHash !== hashSimple(password)) {
+        return { ok: false, error: "Incorrect email or password. Create a student account if you are new." };
+      }
+      persist((prev) => ({
+        ...prev,
+        accounts: prev.accounts.map((a) =>
+          a.uid === found.uid ? { ...a, lastSeenAt: Date.now() } : a,
+        ),
+      }));
+      setSessionUid(found.uid);
+      window.localStorage.setItem(SESSION_KEY, found.uid);
+      return { ok: true };
+    },
+    [db.accounts, persist],
+  );
+
+  const signInWithGoogle = useCallback(
+    (email: string, displayName: string) => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes("@")) {
+        return { ok: false, error: "Enter your Google email to continue." };
+      }
+      const existing = db.accounts.find((a) => a.email === cleanEmail);
+      if (existing) {
+        setSessionUid(existing.uid);
+        window.localStorage.setItem(SESSION_KEY, existing.uid);
+        return { ok: true };
+      }
+      const uid = makeUid("usr");
+      const now = Date.now();
+      const account: StudentAccount = {
+        uid,
+        email: cleanEmail,
+        passwordHash: "oauth_google",
+        displayName: displayName.trim(),
+        school: "",
+        formLevel: "SHS 3",
+        programme: "General Science",
+        focusSubjects: ["emaths", "core_maths"],
+        avatarColor: "#2D5947",
+        bio: "",
+        onboarded: false,
+        lastSeenAt: now,
+        createdAt: now,
+      };
+      persist((prev) => ({
+        ...prev,
+        accounts: [account, ...prev.accounts],
+        prefsByUid: { ...prev.prefsByUid, [uid]: { ...DEFAULT_PREFS } },
+      }));
+      setSessionUid(uid);
+      window.localStorage.setItem(SESSION_KEY, uid);
+      return { ok: true };
+    },
+    [db.accounts, persist],
+  );
+
+  const signOut = useCallback(() => {
+    setSessionUid(null);
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(SESSION_KEY);
+    }
+  }, []);
+
+  const completeOnboarding = useCallback(
+    (data: {
+      displayName: string;
+      school: string;
+      formLevel: string;
+      programme: string;
+      focusSubjects: string[];
+      avatarColor: string;
+      bio?: string;
+    }) => {
+      if (!sessionUid) return;
+      persist((prev) => ({
+        ...prev,
+        accounts: prev.accounts.map((a) =>
+          a.uid === sessionUid
+            ? {
+                ...a,
+                displayName: data.displayName.trim(),
+                school: data.school.trim() || "SHS Ghana",
+                formLevel: data.formLevel,
+                programme: data.programme,
+                focusSubjects: data.focusSubjects.length ? data.focusSubjects : ["core_maths"],
+                avatarColor: data.avatarColor,
+                bio: data.bio?.trim() ?? a.bio,
+                onboarded: true,
+                lastSeenAt: Date.now(),
+              }
+            : a,
+        ),
+      }));
+    },
+    [sessionUid, persist],
+  );
+
+  const updateGeminiKey = useCallback(
+    (key: string) => {
+      if (!sessionUid) return;
+      persist((prev) => {
+        const cur = { ...DEFAULT_PREFS, ...(prev.prefsByUid[sessionUid] ?? {}) };
+        return {
+          ...prev,
+          prefsByUid: {
+            ...prev.prefsByUid,
+            [sessionUid]: { ...cur, personalGeminiKey: key.trim() },
+          },
+        };
+      });
+    },
+    [sessionUid, persist],
+  );
+
+  const togglePrefItem = useCallback(
+    (
+      field: "activeCuratedPdfIds" | "completedDailyTopicIds" | "savedPdfIds" | "bookmarkedNewsIds",
+      id: string,
+    ) => {
+      if (!sessionUid) return;
+      persist((prev) => {
+        const cur = { ...DEFAULT_PREFS, ...(prev.prefsByUid[sessionUid] ?? {}) };
+        const arr = cur[field];
+        const next = arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id];
+        return {
+          ...prev,
+          prefsByUid: {
+            ...prev.prefsByUid,
+            [sessionUid]: { ...cur, [field]: next },
+          },
+        };
+      });
+    },
+    [sessionUid, persist],
+  );
+
+  const mySources = useMemo(
+    () => (sessionUid ? db.sources.filter((s) => s.ownerUid === sessionUid) : []),
+    [db.sources, sessionUid],
+  );
+
+  const addTextNote = useCallback(
+    (subjectId: string, title: string, extractedText: string) => {
+      if (!sessionUid) return;
+      const src: StudentSource = {
+        id: makeUid("src"),
+        ownerUid: sessionUid,
+        subjectId,
+        title: title.trim(),
+        kind: "text_note",
+        extractedText: extractedText.trim().slice(0, 60000),
+        isActive: true,
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({ ...prev, sources: [src, ...prev.sources] }));
+    },
+    [sessionUid, persist],
+  );
+
+  const addUploadedPdf = useCallback(
+    (subjectId: string, title: string, fileName: string, fileSizeBytes: number, extractedText: string) => {
+      if (!sessionUid) return;
+      const src: StudentSource = {
+        id: makeUid("src"),
+        ownerUid: sessionUid,
+        subjectId,
+        title: title.trim() || fileName.replace(/\.pdf$/i, ""),
+        kind: "pdf_upload",
+        fileName,
+        fileSizeBytes,
+        extractedText: extractedText.trim().slice(0, 60000),
+        isActive: true,
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({ ...prev, sources: [src, ...prev.sources] }));
+    },
+    [sessionUid, persist],
+  );
+
+  const toggleSourceActive = useCallback(
+    (sourceId: string) => {
+      if (!sessionUid) return;
+      persist((prev) => ({
+        ...prev,
+        sources: prev.sources.map((s) =>
+          s.id === sourceId && s.ownerUid === sessionUid ? { ...s, isActive: !s.isActive } : s,
+        ),
+      }));
+    },
+    [sessionUid, persist],
+  );
+
+  const deleteSource = useCallback(
+    (sourceId: string) => {
+      if (!sessionUid) return;
+      persist((prev) => ({
+        ...prev,
+        sources: prev.sources.filter((s) => !(s.id === sourceId && s.ownerUid === sessionUid)),
+      }));
+    },
+    [sessionUid, persist],
+  );
+
+  const myAiMessages = useMemo(
+    () => (sessionUid ? db.aiMessages.filter((m) => m.ownerUid === sessionUid) : []),
+    [db.aiMessages, sessionUid],
+  );
+
+  const askEduClassAi = useCallback(
+    async (
+      prompt: string,
+      mode: "chat" | "study_guide" | "flashcards" | "practice_quiz" = "chat",
+    ) => {
+      if (!sessionUid || !currentUser) return;
+      const clean = prompt.trim();
+      if (!clean) return;
+
+      const userMsg: AiStudioMessage = {
+        id: makeUid("msg"),
+        ownerUid: sessionUid,
+        role: "user",
+        mode,
+        text: clean,
+        citations: [],
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({ ...prev, aiMessages: [...prev.aiMessages, userMsg] }));
+      setAiThinking(true);
+
+      const curatedBlocks = CURATED_PDFS.filter((p) =>
+        currentPrefs.activeCuratedPdfIds.includes(p.id),
+      ).map((p) => ({
+        title: p.title,
+        subject: subjectById(p.subjectId).label,
+        content: p.sections
+          .map((s) => `${s.heading}\n${s.paragraphs.join("\n")}\nExample: ${s.workedExample}`)
+          .join("\n\n"),
+      }));
+
+      const customBlocks = mySources
+        .filter((s) => s.isActive)
+        .map((s) => ({
+          title: s.title,
+          subject: subjectById(s.subjectId).label,
+          content: s.extractedText,
+        }));
+
+      try {
+        const res = await fetch("/api/ai", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: clean,
+            mode,
+            sources: [...customBlocks, ...curatedBlocks],
+            student: {
+              name: currentUser.displayName,
+              school: currentUser.school,
+              formLevel: currentUser.formLevel,
+              programme: currentUser.programme,
+            },
+            userApiKey: currentPrefs.personalGeminiKey || undefined,
+          }),
+        });
+        const data = (await res.json()) as {
+          text?: string;
+          citations?: string[];
+          model?: string;
+        };
+
+        const aiMsg: AiStudioMessage = {
+          id: makeUid("msg"),
+          ownerUid: sessionUid,
+          role: "assistant",
+          mode,
+          text: data.text ?? "Could not generate a response right now.",
+          citations: data.citations ?? [],
+          modelLabel: data.model ?? "gemini-helium",
+          createdAt: Date.now(),
+        };
+        persist((prev) => ({ ...prev, aiMessages: [...prev.aiMessages, aiMsg] }));
+      } catch {
+        const errMsg: AiStudioMessage = {
+          id: makeUid("msg"),
+          ownerUid: sessionUid,
+          role: "assistant",
+          mode,
+          text: "Network error reaching EduClass AI. Check your connection and try again.",
+          citations: [],
+          createdAt: Date.now(),
+        };
+        persist((prev) => ({ ...prev, aiMessages: [...prev.aiMessages, errMsg] }));
+      } finally {
+        setAiThinking(false);
+      }
+    },
+    [sessionUid, currentUser, currentPrefs, mySources, persist],
+  );
+
+  const clearAiChat = useCallback(() => {
+    if (!sessionUid) return;
+    persist((prev) => ({
+      ...prev,
+      aiMessages: prev.aiMessages.filter((m) => m.ownerUid !== sessionUid),
+    }));
+  }, [sessionUid, persist]);
+
+  const createGroup = useCallback(
+    (name: string, subjectId: string, motto: string, subChannels: string[]) => {
+      if (!sessionUid || !currentUser) return null;
+      const groupId = makeUid("grp");
+      const generalId = makeUid("ch");
+      const channels: GroupChannel[] = [
+        {
+          id: generalId,
+          name: "general",
+          description: "Open chat for everyone in the group",
+          isGeneral: true,
+          adminOnlyPost: false,
+        },
+      ];
+      for (const raw of subChannels) {
+        const slug = raw
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9\- ]/g, "")
+          .replace(/\s+/g, "-");
+        if (!slug || slug === "general") continue;
+        const adminOnly = slug.includes("announce") || slug.includes("news");
+        channels.push({
+          id: makeUid("ch"),
+          name: slug,
+          description: adminOnly
+            ? "Admin-only class dates and Edu News notices"
+            : `Focused sub-group for #${slug}`,
+          isGeneral: false,
+          adminOnlyPost: adminOnly,
+        });
+      }
+
+      const group: StudyGroup = {
+        id: groupId,
+        name: name.trim(),
+        subjectId,
+        motto: motto.trim() || "SHS WASSCE study group",
+        adminUid: sessionUid,
+        adminName: currentUser.displayName || "Student",
+        memberUids: [sessionUid],
+        channels,
+        createdAt: Date.now(),
+      };
+      const welcomeMsg: GroupChatMessage = {
+        id: makeUid("gmsg"),
+        groupId,
+        channelId: generalId,
+        senderUid: sessionUid,
+        senderName: currentUser.displayName || "Student",
+        senderSchool: currentUser.school || "SHS Ghana",
+        isAdmin: true,
+        text: `Created ${group.name}. Welcome everyone — share past questions, notes, and prep schedules here.`,
+        createdAt: Date.now(),
+      };
+
+      persist((prev) => ({
+        ...prev,
+        groups: [group, ...prev.groups],
+        groupMessages: [...prev.groupMessages, welcomeMsg],
+      }));
+      return group;
+    },
+    [sessionUid, currentUser, persist],
+  );
+
+  const joinGroup = useCallback(
+    (groupId: string) => {
+      if (!sessionUid) return;
+      persist((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) =>
+          g.id === groupId && !g.memberUids.includes(sessionUid)
+            ? { ...g, memberUids: [...g.memberUids, sessionUid] }
+            : g,
+        ),
+      }));
+    },
+    [sessionUid, persist],
+  );
+
+  const addSubChannel = useCallback(
+    (groupId: string, name: string, description: string, adminOnlyPost: boolean) => {
+      if (!sessionUid) return;
+      const slug = name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9\- ]/g, "")
+        .replace(/\s+/g, "-");
+      if (!slug) return;
+      persist((prev) => ({
+        ...prev,
+        groups: prev.groups.map((g) => {
+          if (g.id !== groupId || g.adminUid !== sessionUid) return g;
+          return {
+            ...g,
+            channels: [
+              ...g.channels,
+              {
+                id: makeUid("ch"),
+                name: slug,
+                description: description.trim() || `Sub-group #${slug}`,
+                isGeneral: false,
+                adminOnlyPost,
+              },
+            ],
+          };
+        }),
+      }));
+    },
+    [sessionUid, persist],
+  );
+
+  const getChannelMessages = useCallback(
+    (channelId: string) => db.groupMessages.filter((m) => m.channelId === channelId),
+    [db.groupMessages],
+  );
+
+  const sendGroupMessage = useCallback(
+    (groupId: string, channelId: string, text: string) => {
+      if (!sessionUid || !currentUser) return;
+      const clean = text.trim();
+      if (!clean) return;
+      const group = db.groups.find((g) => g.id === groupId);
+      const channel = group?.channels.find((c) => c.id === channelId);
+      if (!group || !channel) return;
+      if (channel.adminOnlyPost && group.adminUid !== sessionUid) return;
+
+      const msg: GroupChatMessage = {
+        id: makeUid("gmsg"),
+        groupId,
+        channelId,
+        senderUid: sessionUid,
+        senderName: currentUser.displayName || "Student",
+        senderSchool: currentUser.school || "SHS Ghana",
+        isAdmin: group.adminUid === sessionUid,
+        text: clean,
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({
+        ...prev,
+        groupMessages: [...prev.groupMessages, msg],
+      }));
+    },
+    [sessionUid, currentUser, db.groups, persist],
+  );
+
+  const scheduleAssignedClass = useCallback(
+    (input: {
+      groupId: string;
+      subjectId: string;
+      title: string;
+      scheduledAt: number;
+      youtubeVideoId: string;
+      prepNote: string;
+    }) => {
+      if (!sessionUid || !currentUser) return;
+      const group = db.groups.find((g) => g.id === input.groupId);
+      if (!group) return;
+      const item: AssignedClass = {
+        id: makeUid("asg"),
+        groupId: group.id,
+        groupName: group.name,
+        subjectId: input.subjectId,
+        title: input.title.trim(),
+        hostUid: sessionUid,
+        hostName: currentUser.displayName || "Group Admin",
+        scheduledAt: input.scheduledAt,
+        youtubeVideoId: input.youtubeVideoId.trim() || "ueTCFj8L5fk",
+        prepNote: input.prepNote.trim(),
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({
+        ...prev,
+        assignedClasses: [...prev.assignedClasses, item].sort((a, b) => a.scheduledAt - b.scheduledAt),
+      }));
+    },
+    [sessionUid, currentUser, db.groups, persist],
+  );
+
+  const sendFriendRequest = useCallback(
+    (targetUid: string) => {
+      if (!sessionUid || targetUid === sessionUid) return;
+      const exists = db.friendships.some(
+        (f) =>
+          (f.requesterUid === sessionUid && f.addresseeUid === targetUid) ||
+          (f.requesterUid === targetUid && f.addresseeUid === sessionUid),
+      );
+      if (exists) return;
+      const rec: FriendshipRecord = {
+        id: makeUid("fr"),
+        requesterUid: sessionUid,
+        addresseeUid: targetUid,
+        status: "pending",
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({ ...prev, friendships: [rec, ...prev.friendships] }));
+    },
+    [sessionUid, db.friendships, persist],
+  );
+
+  const respondFriendRequest = useCallback(
+    (friendshipId: string, accept: boolean) => {
+      if (!sessionUid) return;
+      persist((prev) => ({
+        ...prev,
+        friendships: accept
+          ? prev.friendships.map((f) =>
+              f.id === friendshipId && f.addresseeUid === sessionUid
+                ? { ...f, status: "accepted" }
+                : f,
+            )
+          : prev.friendships.filter((f) => f.id !== friendshipId),
+      }));
+    },
+    [sessionUid, persist],
+  );
+
+  const createQuizRoom = useCallback(
+    (input: {
+      title: string;
+      subjectId: string;
+      topicArea: string;
+      secondsPerQuestion: number;
+      questions: QuizQuestion[];
+    }) => {
+      if (!sessionUid || !currentUser) return null;
+      const room: CustomQuizRoom = {
+        id: makeUid("qroom"),
+        title: input.title.trim(),
+        subjectId: input.subjectId,
+        topicArea: input.topicArea.trim(),
+        hostUid: sessionUid,
+        hostName: currentUser.displayName || "Student",
+        secondsPerQuestion: input.secondsPerQuestion,
+        questions: input.questions.length ? input.questions : CURATED_QUIZ_BANKS[0].questions,
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({
+        ...prev,
+        customQuizRooms: [room, ...prev.customQuizRooms],
+      }));
+      return room;
+    },
+    [sessionUid, currentUser, persist],
+  );
+
+  const submitQuizScore = useCallback(
+    (roomKey: string, score: number, total: number) => {
+      if (!sessionUid || !currentUser) return;
+      const sub: QuizSubmission = {
+        id: makeUid("qsub"),
+        roomKey,
+        uid: sessionUid,
+        studentName: currentUser.displayName || "Student",
+        school: currentUser.school || "SHS Ghana",
+        score,
+        total,
+        percentage: total > 0 ? Math.round((score / total) * 100) : 0,
+        submittedAt: Date.now(),
+      };
+      persist((prev) => ({
+        ...prev,
+        quizSubmissions: [...prev.quizSubmissions, sub],
+      }));
+    },
+    [sessionUid, currentUser, persist],
+  );
+
+  const getLeaderboard = useCallback(
+    (roomKey: string) => {
+      const rows = db.quizSubmissions.filter((s) => s.roomKey === roomKey);
+      const best = new Map<string, QuizSubmission>();
+      for (const r of rows) {
+        const prev = best.get(r.uid);
+        if (!prev || r.percentage > prev.percentage) {
+          best.set(r.uid, r);
+        }
+      }
+      return Array.from(best.values()).sort(
+        (a, b) => b.percentage - a.percentage || a.submittedAt - b.submittedAt,
+      );
+    },
+    [db.quizSubmissions],
+  );
+
+  const value: EduClassContextValue = {
+    ready,
+    convexConnected: Boolean(convexClient),
+    currentUser,
+    currentPrefs,
+    signUpWithEmail,
+    signInWithEmail,
+    signInWithGoogle,
+    signOut,
+    completeOnboarding,
+    updateGeminiKey,
+    togglePrefItem,
+    mySources,
+    addTextNote,
+    addUploadedPdf,
+    toggleSourceActive,
+    deleteSource,
+    myAiMessages,
+    aiThinking,
+    askEduClassAi,
+    clearAiChat,
+    groups: db.groups,
+    createGroup,
+    joinGroup,
+    addSubChannel,
+    getChannelMessages,
+    sendGroupMessage,
+    assignedClasses: db.assignedClasses,
+    scheduleAssignedClass,
+    registeredStudents: db.accounts.filter((a) => a.onboarded),
+    friendships: db.friendships,
+    sendFriendRequest,
+    respondFriendRequest,
+    customQuizRooms: db.customQuizRooms,
+    createQuizRoom,
+    submitQuizScore,
+    getLeaderboard,
+  };
+
+  const inner = <EduClassContext.Provider value={value}>{children}</EduClassContext.Provider>;
+  if (convexClient) {
+    return <ConvexProvider client={convexClient}>{inner}</ConvexProvider>;
+  }
+  return inner;
+}
+
+export function useEduClass() {
+  const ctx = useContext(EduClassContext);
+  if (!ctx) throw new Error("useEduClass must be used inside EduClassProvider");
+  return ctx;
+}
