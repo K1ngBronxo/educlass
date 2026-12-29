@@ -99,8 +99,8 @@ export default function OnboardingPage() {
             </div>
           </div>
 
-          <span className="font-mono-num text-[11px] px-2.5 py-1 rounded-[8px] bg-[#EEE9DF] text-[#57534E] border border-[#1C1B19]/[0.08]">
-            UID: {currentUser.uid}
+          <span className="text-[11.5px] font-medium px-2.5 py-1 rounded-[8px] bg-[#E7EFEA] text-[#2D5947]">
+            100 Free Trial Credits
           </span>
         </div>
 

@@ -443,8 +443,8 @@ export function CommunityView({ initialSubTab = "groups" }: CommunityViewProps) 
                 No other registered students yet
               </h3>
               <p className="text-[13.5px] text-[#57534E] max-w-md mt-1">
-                All mock demo accounts have been removed. As soon as your classmates create their
-                own student UID on EDUCLASS, they appear here automatically for real friend requests.
+                As soon as your classmates sign up on EDUCLASS, they will appear here so you can
+                send friend requests and study together.
               </p>
             </div>
           ) : (

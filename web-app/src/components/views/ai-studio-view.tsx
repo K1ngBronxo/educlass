@@ -116,7 +116,7 @@ export function AiStudioView() {
             <div>
               <h2 className="font-display text-[19px] font-medium">Notebook sources</h2>
               <p className="font-mono-num text-[11px] text-[#7D776F]">
-                {activeCount} active for Gemini Helium
+                {activeCount} active in notebook
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -260,7 +260,7 @@ export function AiStudioView() {
           <div className="relative z-10 p-5 flex-1">
             <div className="flex items-center gap-2 text-[11.5px] font-medium text-[#2D5947]">
               <span className="w-2 h-2 rounded-full bg-[#2D5947]" />
-              NotebookLM Studio · gemini-helium
+              Personal AI Study Studio
             </div>
             <h1 className="font-display text-[25px] font-medium mt-1">EduClass AI</h1>
             <p className="text-[13px] text-[#57534E] mt-0.5">
@@ -270,7 +270,7 @@ export function AiStudioView() {
           </div>
         </div>
 
-        {/* One-Click NotebookLM Studio Generators */}
+        {/* One-Click Studio Generators */}
         <div className="flex flex-wrap items-center gap-2">
           <GlassButton
             variant="clear"
@@ -347,7 +347,7 @@ export function AiStudioView() {
                           EduClass Tutor
                         </span>
                         <span className="font-mono-num text-[10.5px] text-[#7D776F]">
-                          {msg.modelLabel ?? "gemini-helium"}
+                          {msg.modelLabel ?? "EduClass AI"}
                         </span>
                       </div>
                       <div className="text-[14px] text-[#1C1B19] whitespace-pre-wrap leading-relaxed">
@@ -375,7 +375,7 @@ export function AiStudioView() {
             {aiThinking && (
               <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[12px] bg-[#EEE9DF] text-[12.5px] text-[#57534E]">
                 <span className="w-2 h-2 rounded-full bg-[#B44722] animate-pulse" />
-                Gemini Helium is reading your active notebook sources...
+                EduClass AI is reading your active notebook sources...
               </div>
             )}
           </div>
@@ -400,7 +400,7 @@ export function AiStudioView() {
         open={noteModalOpen}
         onClose={() => setNoteModalOpen(false)}
         title="Add personal study note"
-        subtitle="Saved directly to your student UID and immediately available to EduClass AI."
+        subtitle="Saved privately to your account and immediately available to EduClass AI."
       >
         <form onSubmit={handleAddNote} className="space-y-3.5">
           <div>

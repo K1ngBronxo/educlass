@@ -1,238 +1,239 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import React from "react";
+import Link from "next/link";
 import {
+  ArrowUpRight,
   BookOpen,
+  CalendarClock,
+  Check,
+  FileText,
   GraduationCap,
-  Home,
-  Library,
-  MessageSquare,
-  SlidersHorizontal,
+  Newspaper,
+  Sparkles,
+  Trophy,
+  Users,
 } from "lucide-react";
-import { APPLE_SPRING } from "@/components/glass-ui";
-import { AiStudioView } from "@/components/views/ai-studio-view";
-import { ClassesView } from "@/components/views/classes-view";
-import { CommunityView } from "@/components/views/community-view";
-import { HomeView } from "@/components/views/home-view";
-import { LibraryView } from "@/components/views/library-view";
-import { SettingsModal } from "@/components/views/settings-modal";
+import { SubjectPill } from "@/components/glass-ui";
+import { DAILY_TOPICS, EDU_NEWS_GH, LIVE_CLASSES } from "@/data/curriculum";
 import { useEduClass } from "@/lib/educlass-store";
 
-type TabId = "home" | "classes" | "ai" | "library" | "community";
+export default function WorkspaceOverviewPage() {
+  const {
+    currentUser,
+    currentPrefs,
+    creditsRemaining,
+    creditsTotal,
+    togglePrefItem,
+    mySources,
+    groups,
+    assignedClasses,
+  } = useEduClass();
 
-const NAV_ITEMS: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: "home", label: "Home", icon: Home },
-  { id: "classes", label: "Classes", icon: GraduationCap },
-  { id: "ai", label: "AI Studio", icon: BookOpen },
-  { id: "library", label: "Library", icon: Library },
-  { id: "community", label: "Community", icon: MessageSquare },
-];
+  if (!currentUser) return null;
 
-export default function AuthenticatedWorkspacePage() {
-  const router = useRouter();
-  const { currentUser, ready, currentPrefs, togglePrefItem, askEduClassAi } = useEduClass();
-
-  const [tab, setTab] = useState<TabId>("home");
-  const [subTabHint, setSubTabHint] = useState<string | undefined>(undefined);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-
-  useEffect(() => {
-    if (!ready) return;
-    if (!currentUser) {
-      router.replace("/auth");
-      return;
-    }
-    if (!currentUser.onboarded) {
-      router.replace("/onboarding");
-    }
-  }, [ready, currentUser, router]);
-
-  if (!ready || !currentUser || !currentUser.onboarded) {
-    return (
-      <div className="min-h-screen bg-[#F6F2E9] flex items-center justify-center text-[13.5px] text-[#57534E]">
-        Loading your EDUCLASS workspace...
-      </div>
-    );
-  }
-
-  function handleNavigate(nextTab: string, sub?: string) {
-    setTab(nextTab as TabId);
-    setSubTabHint(sub);
-  }
-
-  function handleOpenInAi(pdfId: string, prompt: string) {
-    if (!currentPrefs.activeCuratedPdfIds.includes(pdfId)) {
-      togglePrefItem("activeCuratedPdfIds", pdfId);
-    }
-    setTab("ai");
-    void askEduClassAi(prompt, "chat");
-  }
-
-  const initials = currentUser.displayName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("") || "ST";
+  const completedCount = currentPrefs.completedDailyTopicIds.length;
+  const activeSourcesCount =
+    currentPrefs.activeCuratedPdfIds.length + mySources.filter((s) => s.isActive).length;
+  const nextClass = LIVE_CLASSES[0];
+  const latestNews = EDU_NEWS_GH[0];
 
   return (
-    <div className="min-h-screen bg-[#F6F2E9] text-[#1C1B19] flex">
-      {/* Quiet Desktop Sidebar (heydamir/unslop proportions: 256px) */}
-      <aside className="hidden lg:flex w-[256px] shrink-0 flex-col justify-between border-r border-[#1C1B19]/[0.08] bg-[#FDFCF9]/75 backdrop-blur-xl p-4 sticky top-0 h-screen">
+    <div className="space-y-6">
+      {/* Compact Welcome Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5 px-2.5 py-2 mb-6">
-            <img
-              src="/images/app_icon.png"
-              alt="EDUCLASS"
-              className="w-8 h-8 rounded-[10px] object-cover"
-            />
+          <p className="text-[12.5px] text-[#7D776F]">
+            {currentUser.school} · {currentUser.formLevel} · {currentUser.programme}
+          </p>
+          <h1 className="font-display text-[28px] sm:text-[32px] font-medium leading-tight mt-0.5">
+            Welcome, {currentUser.displayName}
+          </h1>
+        </div>
+        <Link
+          href="/app/studio"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] glass-lens-terracotta text-[#FDFCF9] text-[13px] font-medium"
+        >
+          <Sparkles className="w-4 h-4" />
+          Open AI Studio
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+
+      {/* Compact 4-Metric Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Link
+          href="/app/studio"
+          className="paper-card paper-card-interactive rounded-[16px] p-4 flex flex-col justify-between"
+        >
+          <span className="text-[11.5px] text-[#7D776F]">Active notebook sources</span>
+          <span className="font-mono-num text-[22px] font-medium mt-1">{activeSourcesCount}</span>
+        </Link>
+        <Link
+          href="/app/settings"
+          className="paper-card paper-card-interactive rounded-[16px] p-4 flex flex-col justify-between"
+        >
+          <span className="text-[11.5px] text-[#7D776F]">AI trial credits</span>
+          <span className="font-mono-num text-[22px] font-medium text-[#2D5947] mt-1">
+            {creditsRemaining}
+            <span className="text-[13px] text-[#7D776F]">/{creditsTotal}</span>
+          </span>
+        </Link>
+        <Link
+          href="/app/schedule"
+          className="paper-card paper-card-interactive rounded-[16px] p-4 flex flex-col justify-between"
+        >
+          <span className="text-[11.5px] text-[#7D776F]">Assigned sessions</span>
+          <span className="font-mono-num text-[22px] font-medium mt-1">{assignedClasses.length}</span>
+        </Link>
+        <Link
+          href="/app/groups"
+          className="paper-card paper-card-interactive rounded-[16px] p-4 flex flex-col justify-between"
+        >
+          <span className="text-[11.5px] text-[#7D776F]">Study groups</span>
+          <span className="font-mono-num text-[22px] font-medium mt-1">{groups.length}</span>
+        </Link>
+      </div>
+
+      {/* 2-Column Compact Workspace Grid */}
+      <div className="grid lg:grid-cols-12 gap-5">
+        {/* Left: Today's Study Checklist */}
+        <section className="lg:col-span-7 paper-card rounded-[18px] p-5">
+          <div className="flex items-center justify-between gap-2 mb-3.5">
             <div>
-              <span className="block text-[13.5px] font-semibold tracking-[0.14em]">EDUCLASS</span>
-              <span className="block font-mono-num text-[10px] text-[#7D776F]">
-                SHS Beta · Gemini Helium
-              </span>
+              <h2 className="text-[15px] font-semibold text-[#1C1B19]">Topics to learn today</h2>
+              <p className="text-[12px] text-[#7D776F]">
+                {completedCount} of {DAILY_TOPICS.length} completed
+              </p>
             </div>
+            <Link
+              href="/app/pdfs"
+              className="text-[12px] font-medium text-[#B44722] hover:underline"
+            >
+              Browse PDFs
+            </Link>
           </div>
 
-          <nav className="space-y-1">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              const isAi = item.id === "ai";
+          <div className="divide-y divide-[#1C1B19]/[0.07]">
+            {DAILY_TOPICS.map((topic) => {
+              const done = currentPrefs.completedDailyTopicIds.includes(topic.id);
               return (
                 <button
-                  key={item.id}
-                  onClick={() => {
-                    setTab(item.id);
-                    setSubTabHint(undefined);
-                  }}
-                  className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-[12px] text-[13.5px] font-medium cursor-pointer transition-colors ${
-                    active
-                      ? isAi
-                        ? "text-[#FDFCF9]"
-                        : "text-[#1C1B19]"
-                      : isAi
-                        ? "text-[#B44722] hover:bg-[#F4E6DF]/60"
-                        : "text-[#57534E] hover:text-[#1C1B19] hover:bg-[#1C1B19]/[0.04]"
-                  }`}
+                  key={topic.id}
+                  type="button"
+                  onClick={() => togglePrefItem("completedDailyTopicIds", topic.id)}
+                  className="w-full py-3 flex items-center justify-between gap-3 text-left cursor-pointer group"
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="desktop-nav-lens"
-                      transition={APPLE_SPRING}
-                      className={`absolute inset-0 rounded-[12px] ${
-                        isAi ? "glass-lens-terracotta" : "bg-[#EEE9DF] border border-[#1C1B19]/[0.08]"
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-colors ${
+                        done
+                          ? "bg-[#2D5947] border-[#2D5947] text-white"
+                          : "bg-[#FDFCF9] border-[#1C1B19]/[0.2] group-hover:border-[#1C1B19]/40"
                       }`}
-                    />
-                  )}
-                  <Icon className="w-[18px] h-[18px] relative z-10" />
-                  <span className="relative z-10">{item.label}</span>
+                    >
+                      {done && <Check className="w-3.5 h-3.5" />}
+                    </span>
+                    <div className="min-w-0">
+                      <p
+                        className={`text-[13.5px] font-medium truncate ${
+                          done ? "line-through text-[#7D776F]" : "text-[#1C1B19]"
+                        }`}
+                      >
+                        {topic.title}
+                      </p>
+                      <p className="text-[11.5px] text-[#7D776F]">{topic.estimatedMinutes}</p>
+                    </div>
+                  </div>
+                  <SubjectPill subjectId={topic.subjectId} />
                 </button>
               );
             })}
-          </nav>
-        </div>
+          </div>
+        </section>
 
-        {/* Logged-in Student Profile Footer */}
-        <button
-          onClick={() => setSettingsOpen(true)}
-          className="w-full p-2.5 rounded-[14px] bg-[#F6F2E9] border border-[#1C1B19]/[0.08] hover:border-[#1C1B19]/20 flex items-center gap-2.5 text-left cursor-pointer transition-colors"
-        >
-          <div
-            className="w-9 h-9 rounded-[10px] flex items-center justify-center text-[#FDFCF9] text-[12.5px] font-medium shrink-0"
-            style={{ backgroundColor: currentUser.avatarColor }}
+        {/* Right: Compact Quick Shortcuts */}
+        <div className="lg:col-span-5 space-y-4">
+          <Link
+            href="/app/classes"
+            className="block paper-card paper-card-interactive rounded-[18px] p-4"
           >
-            {initials}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-medium truncate">{currentUser.displayName}</p>
-            <p className="font-mono-num text-[10.5px] text-[#7D776F] truncate">
-              {currentUser.uid}
-            </p>
-          </div>
-          <SlidersHorizontal className="w-4 h-4 text-[#7D776F] shrink-0" />
-        </button>
-      </aside>
-
-      {/* Main Fluid Content Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Mobile Top Identity Bar */}
-        <header className="lg:hidden sticky top-0 z-30 bg-[#F6F2E9]/85 backdrop-blur-xl border-b border-[#1C1B19]/[0.06] px-4 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-[13px] font-semibold tracking-[0.14em]">EDUCLASS</span>
-            <span className="px-2 py-0.5 rounded-[7px] bg-[#FDFCF9] border border-[#1C1B19]/[0.08] text-[11px] text-[#57534E] truncate max-w-[175px]">
-              {currentUser.school} · {currentUser.formLevel}
-            </span>
-          </div>
-          <button
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Open profile and settings"
-            className="p-2 rounded-[10px] glass-panel cursor-pointer"
-          >
-            <SlidersHorizontal className="w-4 h-4 text-[#1C1B19]" />
-          </button>
-        </header>
-
-        <main className="flex-1 w-full max-w-[1220px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 lg:pb-10">
-          <AnimatePresence mode="wait">
-            <div key={`${tab}-${subTabHint ?? ""}`}>
-              {tab === "home" && <HomeView onNavigate={handleNavigate} />}
-              {tab === "classes" && (
-                <ClassesView initialSubTab={subTabHint ?? "live"} onOpenInAi={handleOpenInAi} />
-              )}
-              {tab === "ai" && <AiStudioView />}
-              {tab === "library" && (
-                <LibraryView initialSubTab={subTabHint ?? "pdfs"} onOpenInAi={handleOpenInAi} />
-              )}
-              {tab === "community" && <CommunityView initialSubTab={subTabHint ?? "groups"} />}
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#334B69]">
+                <GraduationCap className="w-3.5 h-3.5" />
+                Up next in Live Classes
+              </span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-[#7D776F]" />
             </div>
-          </AnimatePresence>
-        </main>
+            <p className="text-[14px] font-medium text-[#1C1B19]">{nextClass.title}</p>
+            <p className="text-[12px] text-[#57534E] mt-0.5">
+              {nextClass.teacherName} · {nextClass.durationLabel}
+            </p>
+          </Link>
+
+          <Link
+            href="/app/quizzes"
+            className="block paper-card paper-card-interactive rounded-[18px] p-4"
+          >
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#B44722]">
+                <Trophy className="w-3.5 h-3.5" />
+                Live WASSCE Quizzes
+              </span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-[#7D776F]" />
+            </div>
+            <p className="text-[14px] font-medium text-[#1C1B19]">
+              Join a timed drill or host a room
+            </p>
+            <p className="text-[12px] text-[#57534E] mt-0.5">
+              Practice WAEC objectives and rank on live school leaderboards.
+            </p>
+          </Link>
+
+          <Link
+            href="/app/news"
+            className="block paper-card paper-card-interactive rounded-[18px] p-4"
+          >
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#633D58]">
+                <Newspaper className="w-3.5 h-3.5" />
+                Edu News Bulletin
+              </span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-[#7D776F]" />
+            </div>
+            <p className="text-[13.5px] font-medium text-[#1C1B19] line-clamp-2">
+              {latestNews.headline}
+            </p>
+          </Link>
+        </div>
       </div>
 
-      {/* Floating Apple Liquid Glass Mobile Dock */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 pointer-events-none px-3.5 pb-3 pt-4 bg-gradient-to-t from-[#F6F2E9] via-[#F6F2E9]/90 to-transparent">
-        <nav className="pointer-events-auto max-w-md mx-auto glass-dock rounded-[24px] p-1.5 grid grid-cols-5 gap-0.5">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            const isAi = item.id === "ai";
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setTab(item.id);
-                  setSubTabHint(undefined);
-                }}
-                className={`relative flex flex-col items-center justify-center py-2 rounded-[18px] cursor-pointer select-none transition-colors ${
-                  active
-                    ? isAi
-                      ? "text-[#FDFCF9]"
-                      : "text-[#1C1B19]"
-                    : isAi
-                      ? "text-[#B44722]"
-                      : "text-[#7D776F]"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="mobile-glass-lens"
-                    transition={APPLE_SPRING}
-                    className={`absolute inset-0 rounded-[18px] ${
-                      isAi ? "glass-lens-terracotta" : "glass-lens"
-                    }`}
-                  />
-                )}
-                <Icon className="w-[19px] h-[19px] relative z-10" />
-                <span className="text-[10px] font-medium mt-0.5 relative z-10">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+      {/* Compact Directory Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { href: "/app/studio", label: "AI Studio", icon: BookOpen, hint: "Notes & flashcards" },
+          { href: "/app/schedule", label: "Assigned", icon: CalendarClock, hint: "Group class dates" },
+          { href: "/app/pdfs", label: "PDF Packs", icon: FileText, hint: "Downloadable guides" },
+          { href: "/app/groups", label: "Study Groups", icon: Users, hint: "Channels & chat" },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="paper-card paper-card-interactive rounded-[14px] p-3.5 flex items-center gap-3"
+            >
+              <div className="w-8 h-8 rounded-[9px] bg-[#EEE9DF] text-[#1C1B19] flex items-center justify-center shrink-0">
+                <Icon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[13px] font-medium truncate">{item.label}</p>
+                <p className="text-[11px] text-[#7D776F] truncate">{item.hint}</p>
+              </div>
+            </Link>
+          );
+        })}
       </div>
-
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }

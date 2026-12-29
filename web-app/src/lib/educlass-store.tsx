@@ -129,7 +129,8 @@ interface UserPrefs {
   completedDailyTopicIds: string[];
   savedPdfIds: string[];
   bookmarkedNewsIds: string[];
-  personalGeminiKey: string;
+  creditsTotal: number;
+  creditsUsed: number;
 }
 
 interface PersistedDatabase {
@@ -153,7 +154,8 @@ const DEFAULT_PREFS: UserPrefs = {
   completedDailyTopicIds: [],
   savedPdfIds: [],
   bookmarkedNewsIds: [],
-  personalGeminiKey: "",
+  creditsTotal: 100,
+  creditsUsed: 0,
 };
 
 const EMPTY_DB: PersistedDatabase = {
@@ -217,12 +219,14 @@ interface EduClassContextValue {
     avatarColor: string;
     bio?: string;
   }) => void;
-  updateGeminiKey: (key: string) => void;
+  creditsRemaining: number;
+  creditsTotal: number;
+  creditsPlan: string;
   togglePrefItem: (
     field: "activeCuratedPdfIds" | "completedDailyTopicIds" | "savedPdfIds" | "bookmarkedNewsIds",
     id: string,
   ) => void;
-  // Sources & AI Studio (Gemini Helium)
+  // Sources & AI Studio
   mySources: StudentSource[];
   addTextNote: (subjectId: string, title: string, extractedText: string) => void;
   addUploadedPdf: (subjectId: string, title: string, fileName: string, fileSizeBytes: number, extractedText: string) => void;
@@ -299,6 +303,8 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     const savedUid = window.localStorage.getItem(SESSION_KEY);
     if (savedUid && loaded.accounts.some((a) => a.uid === savedUid)) {
       setSessionUid(savedUid);
+      // Instant paint for returning students while server session syncs in the background
+      setReady(true);
     }
 
     fetch("/api/auth/session", { credentials: "same-origin" })
@@ -539,23 +545,6 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     [sessionUid, persist],
   );
 
-  const updateGeminiKey = useCallback(
-    (key: string) => {
-      if (!sessionUid) return;
-      persist((prev) => {
-        const cur = { ...DEFAULT_PREFS, ...(prev.prefsByUid[sessionUid] ?? {}) };
-        return {
-          ...prev,
-          prefsByUid: {
-            ...prev.prefsByUid,
-            [sessionUid]: { ...cur, personalGeminiKey: key.trim() },
-          },
-        };
-      });
-    },
-    [sessionUid, persist],
-  );
-
   const togglePrefItem = useCallback(
     (
       field: "activeCuratedPdfIds" | "completedDailyTopicIds" | "savedPdfIds" | "bookmarkedNewsIds",
@@ -703,7 +692,6 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
               formLevel: currentUser.formLevel,
               programme: currentUser.programme,
             },
-            userApiKey: currentPrefs.personalGeminiKey || undefined,
           }),
         });
         const data = (await res.json()) as {
@@ -719,10 +707,23 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
           mode,
           text: data.text ?? "Could not generate a response right now.",
           citations: data.citations ?? [],
-          modelLabel: data.model ?? "gemini-helium",
+          modelLabel: data.model ?? "EduClass AI",
           createdAt: Date.now(),
         };
-        persist((prev) => ({ ...prev, aiMessages: [...prev.aiMessages, aiMsg] }));
+        persist((prev) => {
+          const cur = { ...DEFAULT_PREFS, ...(prev.prefsByUid[sessionUid] ?? {}) };
+          return {
+            ...prev,
+            aiMessages: [...prev.aiMessages, aiMsg],
+            prefsByUid: {
+              ...prev.prefsByUid,
+              [sessionUid]: {
+                ...cur,
+                creditsUsed: Math.min(cur.creditsTotal, (cur.creditsUsed ?? 0) + 1),
+              },
+            },
+          };
+        });
       } catch {
         const errMsg: AiStudioMessage = {
           id: makeUid("msg"),
@@ -1035,6 +1036,13 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     [db.quizSubmissions],
   );
 
+  const creditsTotal = currentPrefs.creditsTotal ?? 100;
+  const creditsRemaining = Math.max(0, creditsTotal - (currentPrefs.creditsUsed ?? 0));
+  const creditsPlan =
+    currentUser?.provider === "google"
+      ? "Google Free Trial · 100 AI credits"
+      : "Starter Free Trial · 100 AI credits";
+
   const value: EduClassContextValue = {
     ready,
     convexConnected: Boolean(convexClient),
@@ -1046,7 +1054,9 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     signInWithEmail,
     signOut,
     completeOnboarding,
-    updateGeminiKey,
+    creditsRemaining,
+    creditsTotal,
+    creditsPlan,
     togglePrefItem,
     mySources,
     addTextNote,

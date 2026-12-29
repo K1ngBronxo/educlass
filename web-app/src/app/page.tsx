@@ -11,7 +11,6 @@ import {
   FileText,
   GraduationCap,
   Play,
-  ShieldCheck,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -68,11 +67,10 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#F6F2E9] text-[#1C1B19]">
-      {/* Scene Hero: opens cleanly with zero floating top bar */}
+      {/* Scene Hero: clean editorial opening, zero top nav bar, zero tag pills, zero tech jargon */}
       <section ref={heroRef} className="relative overflow-hidden">
-        <div className="max-w-6xl mx-auto px-5 sm:px-6 pt-10 pb-16 lg:pt-14 lg:pb-24">
-          {/* Quiet inline brand mark (no sticky bar) */}
-          <div className="flex items-center justify-between gap-4 mb-10 lg:mb-12">
+        <div className="max-w-6xl mx-auto px-5 sm:px-6 pt-9 pb-16 lg:pt-14 lg:pb-24">
+          <div className="flex items-center justify-between gap-4 mb-12 lg:mb-16">
             <Link href="/" className="inline-flex items-center gap-2.5">
               <img
                 src="/images/app_icon.png"
@@ -103,30 +101,24 @@ export default function LandingPage() {
             )}
           </div>
 
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-14 items-center">
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.52, ease: APPLE_EASE }}
               className="lg:col-span-6 relative z-10"
             >
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-[10px] bg-[#FDFCF9] border border-[#1C1B19]/[0.09] text-[12px] text-[#57534E] mb-5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2D5947]" />
-                Ghanaian SHS · WASSCE NotebookLM Workspace
-              </div>
-
-              <h1 className="font-display text-[40px] sm:text-[54px] font-medium leading-[1.05] text-[#1C1B19]">
+              <h1 className="font-display text-[42px] sm:text-[56px] font-medium leading-[1.04] text-[#1C1B19]">
                 Your WASSCE desk, grounded in your own notes
               </h1>
 
-              <p className="mt-5 text-[16px] leading-[1.62] text-[#57534E] max-w-[56ch]">
-                Upload SHS PDFs and class notes into a personal NotebookLM workspace powered by{" "}
-                <span className="text-[#1C1B19] font-medium">Gemini Helium</span>, watch curated
-                YouTube teaching sessions, compete on live WASSCE leaderboards, and revise inside
-                Discord-style study groups on your own unique student account.
+              <p className="mt-5 text-[16px] leading-[1.64] text-[#57534E] max-w-[52ch]">
+                Upload your PDFs and class notes into a personal study notebook, join live video
+                lessons, compete on timed quiz leaderboards, and revise with classmates in focused
+                study groups.
               </p>
 
-              <div className="mt-7 flex flex-wrap items-center gap-3">
+              <div className="mt-8 flex flex-wrap items-center gap-3">
                 {currentUser ? (
                   <GlassButton
                     variant="tinted"
@@ -153,7 +145,7 @@ export default function LandingPage() {
                       size="lg"
                       onClick={() => router.push("/auth?mode=signup")}
                     >
-                      Student email sign up
+                      Create student account
                       <ArrowRight className="w-4 h-4" />
                     </GlassButton>
                   </>
@@ -162,12 +154,8 @@ export default function LandingPage() {
 
               <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-[#7D776F]">
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#2D5947]" />
-                  Google OAuth 2.0 PKCE + unique student UID
-                </span>
-                <span className="inline-flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#B44722]" />
-                  Gemini Helium 1M-context AI
+                  100 free trial AI credits with Google
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <GraduationCap className="w-4 h-4 text-[#334B69]" />
@@ -176,7 +164,7 @@ export default function LandingPage() {
               </div>
             </motion.div>
 
-            {/* Layered Spatial Hero Composition (ScrollCraft Depth Planes) */}
+            {/* Layered Spatial Hero Composition */}
             <motion.div
               initial={{ opacity: 0, scale: 0.985 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -187,23 +175,22 @@ export default function LandingPage() {
                 <motion.div style={{ y: deskY }} className="will-change-transform">
                   <img
                     src="/images/hero_desk.jpg"
-                    alt="SHS study desk with exercise notebook, scientific calculator, compass, and textbooks"
+                    alt="Study desk with exercise notebook, scientific calculator, compass, and textbooks"
                     className="w-full h-[330px] sm:h-[395px] object-cover object-right scale-[1.04]"
                   />
                 </motion.div>
 
-                {/* Foreground Frosted Liquid Glass Product Preview Card */}
                 <motion.div
                   style={{ y: cardY }}
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ ...APPLE_SPRING, delay: 0.24 }}
-                  className="absolute left-4 bottom-4 right-4 sm:right-auto sm:w-[308px] glass-dock rounded-[18px] p-4 will-change-transform"
+                  className="absolute left-4 bottom-4 right-4 sm:right-auto sm:w-[304px] glass-dock rounded-[18px] p-4 will-change-transform"
                 >
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#2D5947]">
                       <img src="/icons/notebook.png" alt="" className="w-4 h-4" />
-                      EduClass AI · Gemini Helium
+                      EduClass AI Tutor
                     </span>
                     <span className="font-mono-num text-[10.5px] text-[#7D776F]">
                       2 PDFs active
@@ -231,7 +218,7 @@ export default function LandingPage() {
       <section className="border-y border-[#1C1B19]/[0.08] bg-[#FDFCF9]/70 py-4">
         <div className="max-w-6xl mx-auto px-5 sm:px-6 flex items-center gap-2.5 overflow-x-auto">
           <span className="text-[12px] font-medium text-[#7D776F] shrink-0 mr-2">
-            WASSCE subjects
+            Subjects
           </span>
           {SUBJECTS.map((s) => (
             <SubjectPill key={s.id} subjectId={s.id} />
@@ -239,31 +226,30 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Feature Bento: Asymmetric Editorial Rhythm */}
-      <section id="notebook-ai" className="max-w-6xl mx-auto px-5 sm:px-6 py-16 lg:py-20">
+      {/* Feature Bento */}
+      <section id="features" className="max-w-6xl mx-auto px-5 sm:px-6 py-16 lg:py-22">
         <div className="max-w-xl mb-10">
           <p className="text-[12px] font-medium text-[#B44722] mb-2">Built for real study sessions</p>
           <h2 className="font-display text-[30px] sm:text-[36px] font-medium leading-[1.12]">
-            Everything an SHS student needs in one calm workspace
+            Everything you need for exam prep in one calm space
           </h2>
         </div>
 
         <div className="grid md:grid-cols-12 gap-5">
-          {/* Wide Feature 1: NotebookLM Studio */}
           <div className="md:col-span-7 paper-card rounded-[20px] p-6 flex flex-col justify-between overflow-hidden relative">
             <div className="flex items-start justify-between gap-4">
-              <div className="max-w-[52ch]">
+              <div className="max-w-[50ch]">
                 <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#2D5947] mb-2">
                   <BookOpen className="w-4 h-4" />
-                  Personal NotebookLM Studio
+                  Personal AI Study Studio
                 </div>
                 <h3 className="font-display text-[23px] font-medium">
                   Upload PDFs & class notes, generate Study Guides and Flashcards
                 </h3>
                 <p className="text-[14px] text-[#57534E] mt-2 leading-relaxed">
-                  Every student account stores its own uploaded PDFs and pasted notes. Toggle active
-                  sources and ask Gemini Helium for cited explanations, 5-card flashcard decks, or
-                  WASSCE practice drills.
+                  Keep all your study PDFs and class notes in one private library. Toggle active
+                  sources and ask EduClass AI for step-by-step explanations, flashcards, or WASSCE
+                  practice questions.
                 </p>
               </div>
               <img
@@ -281,7 +267,6 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Narrow Feature 2: Live Quizzes */}
           <div className="md:col-span-5 paper-card rounded-[20px] p-6 flex flex-col justify-between">
             <div>
               <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#B44722] mb-2">
@@ -289,11 +274,11 @@ export default function LandingPage() {
                 Live WASSCE Quiz Rooms
               </div>
               <h3 className="font-display text-[23px] font-medium">
-                Timed drills with real multi-student leaderboards
+                Timed drills with real student leaderboards
               </h3>
               <p className="text-[14px] text-[#57534E] mt-2 leading-relaxed">
-                Compete on curated WAEC objective banks or host custom rooms for your study group.
-                Every submission ranks real signed-in students by school and score.
+                Practice with curated WAEC objective banks or host custom rooms for your study
+                group. Every submission ranks students live by school and score.
               </p>
             </div>
             <div className="mt-6 flex items-center justify-center bg-[#F6F2E9] rounded-[14px] p-4 border border-[#1C1B19]/[0.06]">
@@ -305,48 +290,46 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* Feature 3: Classes & YouTube Tutorials */}
-          <div id="classes" className="md:col-span-5 paper-card rounded-[20px] p-6 flex flex-col justify-between">
+          <div className="md:col-span-5 paper-card rounded-[20px] p-6 flex flex-col justify-between">
             <div>
               <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#334B69] mb-2">
                 <Play className="w-4 h-4" />
                 Classes & Short Tutorials
               </div>
               <h3 className="font-display text-[22px] font-medium">
-                {LIVE_CLASSES.length} verified YouTube lessons & group-assigned schedules
+                {LIVE_CLASSES.length} curated lessons & group-assigned schedules
               </h3>
               <p className="text-[14px] text-[#57534E] mt-2 leading-relaxed">
-                Stream Khan Academy, Organic Chemistry Tutor, CrashCourse, and WASSCE Past Paper
-                workshops alongside group-scheduled sessions with countdown gates.
+                Watch focused revision classes and short topic tutorials alongside group-scheduled
+                sessions with live countdowns.
               </p>
             </div>
             <div className="mt-5 rounded-[14px] overflow-hidden border border-[#1C1B19]/[0.08]">
               <img
                 src="/images/classes_cover.jpg"
-                alt="Sunlit Ghanaian classroom chalkboard"
+                alt="Sunlit classroom chalkboard"
                 className="w-full h-40 object-cover"
               />
             </div>
           </div>
 
-          {/* Feature 4: Discord-style Groups, Real Friends & Edu News GH */}
-          <div id="community" className="md:col-span-7 paper-card rounded-[20px] p-6 flex flex-col justify-between">
+          <div className="md:col-span-7 paper-card rounded-[20px] p-6 flex flex-col justify-between">
             <div className="flex items-start justify-between gap-4">
-              <div className="max-w-[52ch]">
+              <div className="max-w-[50ch]">
                 <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#633D58] mb-2">
                   <Users className="w-4 h-4" />
-                  Discord-style Study Groups & Edu News GH
+                  Study Groups & Edu News
                 </div>
                 <h3 className="font-display text-[22px] font-medium">
-                  #general rooms, admin sub-channels, real friends & GES/WAEC bulletins
+                  Focused #general rooms, sub-channels, friends & school bulletins
                 </h3>
                 <p className="text-[14px] text-[#57534E] mt-2 leading-relaxed">
-                  Create a study group with an open{" "}
+                  Create study groups with an open{" "}
                   <code className="font-mono-num text-[12.5px] bg-[#EEE9DF] px-1.5 py-0.5 rounded">
                     #general
                   </code>{" "}
-                  room and focused sub-groups, search real classmates by school or subject, and read
-                  verified Ghanaian education bulletins.
+                  channel and topic sub-groups, connect with classmates, and stay updated on exam
+                  and school notices.
                 </p>
               </div>
               <img src="/icons/groups.png" alt="" className="w-12 h-12 shrink-0 hidden sm:block" />
@@ -380,11 +363,11 @@ export default function LandingPage() {
               {CURATED_PDFS.length} WASSCE study PDFs included
             </div>
             <h2 className="font-display text-[26px] sm:text-[30px] font-medium">
-              Claim your student UID and start revising
+              Start studying smarter today
             </h2>
-            <p className="text-[14px] text-[#57534E] mt-1 max-w-[54ch]">
-              Sign in with Google or student email, pick your SHS school and subjects, and open your
-              personal workspace in under 30 seconds.
+            <p className="text-[14px] text-[#57534E] mt-1 max-w-[50ch]">
+              Sign in with your Google account to unlock 100 free trial AI credits, pick your
+              subjects, and open your study workspace in seconds.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -424,8 +407,8 @@ export default function LandingPage() {
 
       <footer className="border-t border-[#1C1B19]/[0.08] py-6 px-5 sm:px-6 text-[12.5px] text-[#7D776F]">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>EDUCLASS · Ghanaian SHS Study SaaS (Next.js · Convex · Gemini Helium)</span>
-          <span>Student accounts only · Signed HttpOnly sessions</span>
+          <span>© 2026 EDUCLASS</span>
+          <span>Student Study Workspace · Classes · Quizzes · Notes</span>
         </div>
       </footer>
     </div>

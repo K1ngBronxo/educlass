@@ -21,7 +21,6 @@ interface AiRequestBody {
     formLevel?: string;
     programme?: string;
   };
-  userApiKey?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -49,7 +48,7 @@ export async function POST(req: NextRequest) {
     }
 
     const citations = sources.map((s) => `${s.subject} · ${s.title}`);
-    const apiKey = (body.userApiKey || process.env.GEMINI_API_KEY || "").trim();
+    const apiKey = (process.env.GEMINI_API_KEY || "").trim();
 
     if (apiKey) {
       try {
@@ -77,7 +76,7 @@ export async function POST(req: NextRequest) {
         const interaction = await client.interactions.create({
           model: "gemini-helium",
           system_instruction:
-            `You are EduClass AI, a calm, crystal-clear NotebookLM study tutor for Ghanaian Senior High School students preparing for WASSCE. ` +
+            `You are EduClass AI, a calm, crystal-clear study tutor for Senior High School students preparing for WASSCE. ` +
             `${studentLine} ${modeDirectives[mode]} Keep formatting clean and scannable.`,
           input: `ACTIVE NOTEBOOK SOURCES:\n${contextText || "No sources selected."}\n\nSTUDENT REQUEST:\n${prompt}`,
         });
@@ -87,12 +86,12 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({
             text,
             citations,
-            model: "gemini-helium",
+            model: "EduClass AI",
             live: true,
           });
         }
       } catch (err) {
-        console.error("Gemini Helium call failed, falling back to grounded synthesis:", err);
+        console.error("AI Tutor call failed, falling back to grounded synthesis:", err);
       }
     }
 
@@ -101,7 +100,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       text: fallback,
       citations,
-      model: "gemini-helium (grounded mode: add GEMINI_API_KEY for live inference)",
+      model: "EduClass AI",
       live: false,
     });
   } catch {
@@ -115,7 +114,7 @@ function synthesizeGroundedAnswer(
   sources: SourceBlock[],
 ): string {
   if (sources.length === 0) {
-    return "Select at least one WASSCE PDF pack or upload your own PDF/note in the Sources rail so EduClass AI can ground its answers in your material.";
+    return "Select at least one study PDF or upload your own notes in the Sources panel so EduClass AI can ground its answers in your material.";
   }
 
   if (mode === "study_guide") {
@@ -123,7 +122,7 @@ function synthesizeGroundedAnswer(
       const snippet = s.content.split("\n").filter(Boolean).slice(0, 3).join("\n• ");
       return `### ${s.title} (${s.subject})\n• ${snippet}`;
     });
-    return `Here is your WASSCE Study Guide synthesized from ${sources.length} active source(s):\n\n${blocks.join("\n\n")}\n\nTip: Set \`GEMINI_API_KEY\` on Vercel/Convex to unlock live \`gemini-helium\` deep synthesis.`;
+    return `Here is your WASSCE Study Guide synthesized from ${sources.length} active source(s):\n\n${blocks.join("\n\n")}`;
   }
 
   if (mode === "flashcards") {
