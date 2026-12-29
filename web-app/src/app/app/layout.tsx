@@ -1,4 +1,5 @@
 "use client";
+import { Toolkit } from "@/components/tools";
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -41,7 +42,7 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
           This device is out of space, so new work is not being saved. Remove some notes from your library.
         </p>
       )}
-      {children}
+      <Toolkit>{children}</Toolkit>
     </>
   );
 }

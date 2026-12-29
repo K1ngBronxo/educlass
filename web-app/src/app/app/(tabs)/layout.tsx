@@ -1,4 +1,5 @@
 "use client";
+import { ToolsButton } from "@/components/tools";
 
 import { motion } from "framer-motion";
 import { Library, MessageCircle, Practice, Route } from "@/components/icons";
@@ -66,7 +67,7 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
               </Link>
             ))}
           </nav>
-          {avatar}
+          <div className="flex items-center gap-2"><ToolsButton />{avatar}</div>
         </div>
       </header>
 

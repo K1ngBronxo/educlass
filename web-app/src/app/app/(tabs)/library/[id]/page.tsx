@@ -1,4 +1,5 @@
 "use client";
+import { StudyCard } from "@/components/tools";
 
 import { ArrowLeft, Trash2 } from "@/components/icons";
 import Link from "next/link";
@@ -69,6 +70,10 @@ export default function MaterialPage() {
         <IconButton label="Remove these notes" onClick={() => setRemoving(true)}>
           <Trash2 className="size-5" />
         </IconButton>
+      </div>
+      <div className="mt-5 grid gap-2 sm:grid-cols-2">
+        <StudyCard tool="read" seed={material.text} />
+        <StudyCard tool="map" seed={[material.title,...(topics.length ? topics.map(t=>t.title) : material.text.split("\n"))].join("\n")} />
       </div>
       {material.notice && <Problem text={material.notice} className="mt-5" />}
 

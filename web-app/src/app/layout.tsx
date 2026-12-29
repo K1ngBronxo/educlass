@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Gabarito, Instrument_Sans } from "next/font/google";
+import "@fontsource-variable/gabarito";
+import "@fontsource-variable/instrument-sans";
 import { MotionProvider } from "@/components/motion";
 import { SessionProvider } from "@/lib/session";
 import "./globals.css";
 
-const head = Gabarito({ subsets: ["latin"], variable: "--font-head", display: "swap" });
-const body = Instrument_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "EduClass, a study tutor for SHS students", template: "%s | EduClass" },
@@ -29,7 +28,7 @@ const WORKER = `if("serviceWorker"in navigator)addEventListener("load",function(
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${head.variable} ${body.variable}`} suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME }} />
       </head>

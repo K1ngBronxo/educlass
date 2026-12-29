@@ -13,10 +13,11 @@ export const promptOptions: PromptOptions = {
     "End a reply that explains something with Next: two or three short things the student might really say next, in their own voice.",
   ],
   examples: [
-    `root = Answer([intro, graph, key, next])
+    `root = Answer([intro, graph, key, explore, next])
 intro = Text("A quadratic crosses the x-axis where $y = 0$. Factorising gives $x^2 - 4x + 3 = (x-1)(x-3)$, so the roots are $1$ and $3$.")
 graph = Graph("Where the curve crosses", "x", "y", -1, 5, [Curve("y = x² - 4x + 3", "x^2 - 4x + 3")], [Mark("root", 1, 0), Mark("root", 3, 0)])
 key = KeyIdea("Roots are the x values that make the whole expression zero.")
+explore = ToolCard("graph", "x^2 - 4x + 3")
 next = Next(["Show me how to factorise it", "What if it never crosses?"])`,
     `root = Answer([intro, work])
 intro = Text("Here is one worked in full, with example numbers.")
