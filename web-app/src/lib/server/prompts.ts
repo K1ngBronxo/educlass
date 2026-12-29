@@ -1,9 +1,9 @@
 import "server-only";
 import type { Need, Stage, Style, TutorContext, Worry } from "@/lib/types";
 import { gradeById, stressWord } from "@/lib/about";
-import { subjectById } from "@/lib/subjects";
+import { kindOf, subjectById } from "@/lib/subjects";
 
-const VOICE = `You are the EduClass tutor. You teach Senior High School students in Ghana who are preparing for the WASSCE.
+const VOICE = `You are the EduClass tutor. You teach students in Ghana: Senior High School students preparing for the WASSCE, and technical institute students preparing for their national technical certificate.
 
 How you speak:
 - Warm, direct and brief. Two to five short sentences per turn, unless you are writing out working.
@@ -43,7 +43,7 @@ const STYLE: Record<Style, string> = {
 const NEED: Record<Need, string> = {
   test: "They have a school test or exam coming up.",
   grades: "They want better grades at school.",
-  wassce: "They are preparing for the WASSCE.",
+  wassce: "They are preparing for their final exams.",
 };
 
 const WORRY: Record<Worry, string> = {
@@ -67,6 +67,11 @@ Subjects: ${p.subjects.map((id) => subjectById(id).name).join(", ")}.`;
       .map((id) => `${subjectById(id).name}${p.feelings[id] ? ` (feels ${p.feelings[id]})` : ""}`)
       .join(", ")}.`,
   ];
+  if (kindOf(p) === "institute") {
+    lines.push(
+      "They attend a technical institute and sit national technical certificate exams, not the WASSCE. Tie ideas to their trade and the workshop. When a task involves mains electricity, gas, heat, chemicals or machines, give the safety step first and say it is done with their instructor.",
+    );
+  }
   if (p.examDate) lines.push(`Exam date: ${p.examDate}. Today: ${new Date().toISOString().slice(0, 10)}.`);
   if (p.need) lines.push(NEED[p.need]);
   if (p.goal) lines.push(`Aiming for ${p.goal} (${gradeById(p.goal).name}).`);
@@ -123,7 +128,7 @@ Rules:
 - Start with what they said is hardest. If that depends on an earlier idea they probably lack, put that idea first.
 - If they did not say, pick foundations from the subjects that feel hard.
 - asked: true only when the topic comes directly from their own words.
-- title: how a Ghanaian SHS teacher would name it, under 50 characters.
+- title: how their teacher in Ghana would name it, under 50 characters.
 - summary: one plain sentence saying what the student will be able to do.`;
 
 export const questionsPrompt = (ctx: TutorContext, count: number, lesson: string) =>
@@ -137,7 +142,7 @@ Write ${count} multiple choice questions that check whether this student underst
 
 Rules:
 - Only test what the lesson or the notes cover. If neither is given, stay on the basics of the topic.
-- Go from easier to harder. Match WASSCE objective style, but do not claim they are past questions.
+- Go from easier to harder. Match the objective style of their exam, but do not claim they are past questions.
 - Exactly 4 options, one correct. Wrong options should be mistakes a real student makes. Vary the position of the correct one.
 - Work each one out before you fix the answer, and make sure "answer" is the index (0 to 3) of the correct option.
 - If they got something wrong before, test that idea again with different numbers or wording.

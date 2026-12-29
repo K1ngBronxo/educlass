@@ -6,12 +6,12 @@ import { subjectById, SUBJECTS } from "@/lib/subjects";
 import type { Topic } from "@/lib/types";
 import { videoSearch } from "@/lib/videos";
 import { Out, SubjectIcon, Youtube } from "./icons";
-import { Field } from "./ui";
+import { Button, Field } from "./ui";
 
 export function WatchLink({ topic, subjectId, className = "" }: { topic: string; subjectId: string; className?: string }) {
   return (
     <a
-      href={videoSearch(topic, subjectById(subjectId).name)}
+      href={videoSearch(topic, subjectById(subjectId).name, subjectById(subjectId).trade)}
       target="_blank"
       rel="noreferrer"
       className={`press inline-flex min-h-14 items-center gap-2 rounded-full bg-wash px-6 text-[17px] font-semibold hover:bg-press ${className}`}
@@ -31,7 +31,7 @@ export function Videos({ topics }: { topics: Topic[] }) {
       <Field label="Find a topic" hideLabel placeholder="Find a topic" type="search" value={find} onChange={(e) => setFind(e.target.value)} maxLength={80} />
       <ul className="mt-5 divide-y divide-line border-y border-line">
         {shown.map((t) => (
-          <Row key={`${t.subjectId}${t.title}`} href={videoSearch(t.title, subjectById(t.subjectId).name)} icon={t.subjectId} title={t.title} note={subjectById(t.subjectId).name} />
+          <Row key={`${t.subjectId}${t.title}`} href={videoSearch(t.title, subjectById(t.subjectId).name, subjectById(t.subjectId).trade)} icon={t.subjectId} title={t.title} note={subjectById(t.subjectId).name} />
         ))}
         {own.length > 2 && !shown.some((t) => t.title.toLowerCase() === own.toLowerCase()) && <Row href={videoSearch(own, "")} icon="other" title={own} note="Look for this on YouTube" />}
       </ul>
@@ -41,8 +41,12 @@ export function Videos({ topics }: { topics: Topic[] }) {
 
 export function Books({ mine }: { mine: string[] }) {
   const [find, setFind] = useState("");
+  const [all, setAll] = useState(false);
   const text = find.trim().toLowerCase();
-  const subjects = SUBJECTS.filter((s) => BOOKS.some((b) => b.subjects.includes(s.id)))
+  const stocked = SUBJECTS.filter((s) => BOOKS.some((b) => b.subjects.includes(s.id)));
+  // Searching looks everywhere. Otherwise only their course shows, until they ask for more.
+  const subjects = stocked
+    .filter((s) => all || text || mine.includes(s.id))
     .sort((a, b) => Number(mine.includes(b.id)) - Number(mine.includes(a.id)))
     .map((s) => ({ ...s, books: BOOKS.filter((b) => b.subjects.includes(s.id) && `${b.title} ${s.name}`.toLowerCase().includes(text)) }))
     .filter((s) => s.books.length);
@@ -72,7 +76,12 @@ export function Books({ mine }: { mine: string[] }) {
           </ul>
         </section>
       ))}
-      {!subjects.length && <p className="mt-6 text-ink-2">No free book for that yet. Add your own PDF under My notes.</p>}
+      {!subjects.length && <p className="mt-6 text-ink-2">{text ? "No free book for that yet." : "No free book for your course yet."} Add your own PDF under My notes.</p>}
+      {!all && !text && stocked.some((s) => !mine.includes(s.id)) && (
+        <Button look="soft" className="mt-8" onClick={() => setAll(true)}>
+          Show books for other subjects
+        </Button>
+      )}
     </div>
   );
 }

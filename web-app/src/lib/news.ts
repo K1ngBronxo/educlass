@@ -38,7 +38,7 @@ export function readFeed(xml: string, source: string, host: string): Story[] {
     }
     const own = url.hostname === host || url.hostname.endsWith(`.${host}`);
     if (!title || !Number.isFinite(at) || !own || url.protocol !== "https:") return [];
-    return [{ title, link: url.href, source, at, shs: /\b(WASSCE|WAEC|SHS|SHTS|GES|CSSPS|NaCCA)\b|senior high|free shs|secondary school|no.fees.stress/i.test(title) }];
+    return [{ title, link: url.href, source, at, shs: /\b(WASSCE|WAEC|SHS|SHTS|GES|CSSPS|NaCCA|TVET|CTVET|NABPTEX|NVTI)\b|senior high|free shs|secondary school|(technical|vocational) (institute|school|training)|no.fees.stress/i.test(title) }];
   });
 }
 

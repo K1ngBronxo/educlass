@@ -1,55 +1,56 @@
 "use client";
 
-import { FileUp, PenLine } from "@/components/icons";
+import { FileUp, PenLine, SubjectIcon } from "@/components/icons";
 import { useRef, useState } from "react";
-import { STARTER_PACKS, StarterPack } from "@/data/starter";
+import { type StarterPack, startersFor } from "@/data/starter";
 import { ACCEPT, MAX_TEXT, readFiles } from "@/lib/files";
-import { SUBJECTS, subjectById } from "@/lib/subjects";
+import { useProfile } from "@/lib/session";
+import { mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
 import { addTopic, findTopics, problemText } from "@/lib/tutor";
 import type { Material } from "@/lib/types";
 import { newId, useAll, vault } from "@/lib/vault";
 import { Button, Field, Problem, SelectField, TextArea, Thinking } from "./ui";
 
-function addStarter(pack: StarterPack) {
+function addStarter(pack: StarterPack, subjectId: string) {
   const id = `starter-${pack.id}`;
   const text = pack.sections
     .map((s, i) => `[Page ${i + 1}]\n${s.heading}\n${s.paragraphs.join("\n")}\nExample: ${s.workedExample}`)
     .join("\n\n");
   vault.put("material", id, {
     title: pack.title,
-    subjectId: pack.subjectId,
+    subjectId,
     text,
     from: "starter",
     topicsReady: true,
     createdAt: Date.now(),
   });
   const topicIds = pack.sections.map((s, order) =>
-    addTopic({ title: s.heading, summary: "", subjectId: pack.subjectId, materialId: id, pages: [order + 1], order }),
+    addTopic({ title: s.heading, summary: "", subjectId, materialId: id, pages: [order + 1], order }),
   );
   for (const c of pack.cards) vault.put("card", newId(), { ...c, topicId: topicIds[0], level: 0, due: Date.now() });
 }
 
-export function StarterNotes({ subjects, onAdded }: { subjects: string[]; onAdded?: () => void }) {
+/** Only the ready-made notes that belong to this student's course. */
+export function StarterNotes() {
   const have = useAll("material");
-  const packs = STARTER_PACKS.filter((p) => !have.some((m) => m.id === `starter-${p.id}`)).sort(
-    (a, b) => Number(subjects.includes(b.subjectId)) - Number(subjects.includes(a.subjectId)),
-  );
-  if (!packs.length) return null;
+  const mine = startersFor(mySubjects(useProfile()));
+  const packs = mine.filter(({ pack }) => !have.some((m) => m.id === `starter-${pack.id}`));
+  if (!packs.length) {
+    return <p className="text-ink-2">{mine.length ? "You have added all the starter notes for your course." : "There are none for your subjects yet. Add your own notes and your tutor will teach from them."}</p>;
+  }
   return (
     <ul className="divide-y divide-line border-y border-line">
-      {packs.map((p) => (
+      {packs.map(({ pack: p, subjectId }) => (
         <li key={p.id} className="flex items-center gap-4 py-3">
+          <SubjectIcon id={subjectId} className="size-7" />
           <div className="min-w-0 flex-1">
             <p className="font-medium">{p.title}</p>
-            <p className="text-[15px] text-ink-2">{subjectById(p.subjectId).name}</p>
+            <p className="text-[15px] text-ink-2">{subjectById(subjectId).name}</p>
           </div>
           <Button
             look="soft"
             aria-label={`Add ${p.title}`}
-            onClick={() => {
-              addStarter(p);
-              onAdded?.();
-            }}
+            onClick={() => addStarter(p, subjectId)}
           >
             Add
           </Button>
@@ -70,7 +71,7 @@ export function AddNotes({ subjects, onAdded }: { subjects: string[]; onAdded: (
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const choices = [...SUBJECTS].sort((a, b) => Number(subjects.includes(b.id)) - Number(subjects.includes(a.id)));
+  const choices = offeredSubjects({ programme: useProfile().programme, subjects });
 
   async function save(material: Pick<Material, "title" | "text" | "from" | "notice">) {
     const id = newId();

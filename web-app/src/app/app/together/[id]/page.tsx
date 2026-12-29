@@ -9,7 +9,7 @@ import { Invite } from "@/components/invite";
 import { Segments } from "@/components/segments";
 import { Button, Choice, Field, IconButton, LinkButton, Problem, SelectField, Sheet, Thinking } from "@/components/ui";
 import { useProfile, useSession } from "@/lib/session";
-import { SUBJECTS } from "@/lib/subjects";
+import { offeredSubjects } from "@/lib/subjects";
 import { call, useLive, type Group } from "@/lib/together";
 import { problemText } from "@/lib/tutor";
 
@@ -211,8 +211,8 @@ function Classes({ group, refresh }: { group: Group; refresh: () => Promise<void
 }
 
 function NewClass({ group, onDone }: { group: string; onDone: () => void }) {
-  const mine = useProfile().subjects;
-  const [subjectId, setSubject] = useState(mine[0] ?? SUBJECTS[0].id);
+  const subjects = offeredSubjects(useProfile());
+  const [subjectId, setSubject] = useState(subjects[0].id);
   const [title, setTitle] = useState("");
   const [day, setDay] = useState("");
   const [time, setTime] = useState("");
@@ -235,7 +235,7 @@ function NewClass({ group, onDone }: { group: string; onDone: () => void }) {
     <form onSubmit={(e) => void make(e)} className="grid gap-4">
       <Field label="What is it about?" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Balancing equations" maxLength={80} />
       <SelectField label="Subject" value={subjectId} onChange={(e) => setSubject(e.target.value)}>
-        {SUBJECTS.map((s) => (
+        {subjects.map((s) => (
           <option key={s.id} value={s.id}>
             {s.name}
           </option>

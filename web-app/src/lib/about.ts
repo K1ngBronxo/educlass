@@ -12,7 +12,7 @@ export const ROLES: { id: Role; label: string; note: string }[] = [
 export const NEEDS: { id: Need; label: string; note: string }[] = [
   { id: "test", label: "A test is coming up", note: "Mid-term, end of term or mock" },
   { id: "grades", label: "Better grades", note: "Get on top of schoolwork" },
-  { id: "wassce", label: "The WASSCE", note: "Get ready for the final papers" },
+  { id: "wassce", label: "My final exams", note: "WASSCE, or your technical certificate" },
 ];
 
 /** `answer` has to stay true of the app: it is the promise we make back. */

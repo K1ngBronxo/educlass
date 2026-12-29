@@ -22,7 +22,7 @@ import { GRADES, gradeById, MINUTES, NEEDS, ROLES, STYLES, stressLevel, stressWo
 import { DAY, dayKey, daysToExam } from "@/lib/path";
 import { saveProfile, useProfile, useSession } from "@/lib/session";
 import { setSound, tap, tick, useSound } from "@/lib/sound";
-import { FORMS, PROGRAMMES, subjectById } from "@/lib/subjects";
+import { CORE, kindOf, KINDS, SCHOOL_KINDS, type SchoolKind, subjectById } from "@/lib/subjects";
 import { problemText, startPath } from "@/lib/tutor";
 import type { Feeling, Need, Profile } from "@/lib/types";
 import { useAll } from "@/lib/vault";
@@ -120,6 +120,9 @@ function Steps() {
   const [struggles, setStruggles] = useState(p.struggles);
   const [exam, setExam] = useState(() => p.examDate || sessionStorage.getItem("educlass:exam") || "");
   const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<SchoolKind | null>(null);
+  const kind = picked ?? kindOf(p);
+  const areas = [...new Set(SCHOOL_KINDS[kind].programmes.map((x) => x.area))];
   const [adding, setAdding] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
@@ -390,10 +393,29 @@ function Steps() {
       body: (
         <>
           {heading(say("What are you studying?", `What is ${p.name} studying?`))}
-          <fieldset>
-            <legend className="mb-2 font-medium">Form</legend>
+          <div className="grid grid-cols-2 gap-2.5" role="group" aria-label="Type of school">
+            {KINDS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={kind === k}
+                onClick={() => {
+                  tap();
+                  setPicked(k);
+                  // The two have different forms and programmes. Core subjects are the same.
+                  if (k !== kind) saveProfile({ form: "", programme: "", subjects: p.subjects.filter((id) => CORE.includes(id)) });
+                }}
+                className={`${card(kind === k)} flex-col items-start gap-1 px-4`}
+              >
+                <span className="font-display text-[19px] leading-tight font-semibold">{SCHOOL_KINDS[k].name}</span>
+                <span className="text-[15px] leading-snug opacity-75">{SCHOOL_KINDS[k].note}</span>
+              </button>
+            ))}
+          </div>
+          <fieldset className="mt-7">
+            <legend className="mb-2 font-medium">{kind === "institute" ? "Year" : "Form"}</legend>
             <div className="flex flex-wrap gap-2">
-              {[...FORMS, "Private candidate"].map((f) => (
+              {SCHOOL_KINDS[kind].forms.map((f) => (
                 <Choice key={f} on={p.form === f} onClick={() => { tap(); saveProfile({ form: f }); }}>
                   {f}
                 </Choice>
@@ -402,13 +424,18 @@ function Steps() {
           </fieldset>
           <fieldset className="mt-7">
             <legend className="mb-2 font-medium">Programme</legend>
-            <div className="flex flex-wrap gap-2">
-              {PROGRAMMES.map((x) => (
-                <Choice key={x.name} on={p.programme === x.name} onClick={() => { tap(); saveProfile({ programme: x.name }); }}>
-                  {x.name}
-                </Choice>
-              ))}
-            </div>
+            {areas.map((area) => (
+              <div key={area ?? "all"} role="group" aria-label={area} className="not-first-of-type:mt-5">
+                {area && <p className="mb-2 text-[15px] text-ink-2">{area}</p>}
+                <div className="flex flex-wrap gap-2">
+                  {SCHOOL_KINDS[kind].programmes.filter((x) => x.area === area).map((x) => (
+                    <Choice key={x.name} on={p.programme === x.name} onClick={() => { tap(); saveProfile({ programme: x.name }); }}>
+                      {x.name}
+                    </Choice>
+                  ))}
+                </div>
+              </div>
+            ))}
           </fieldset>
           {cta("Continue", !p.form || !p.programme)}
         </>
@@ -610,7 +637,7 @@ function Steps() {
       },
       body: (
         <>
-          {heading(say("What grade are you aiming for?", `What grade is ${p.name} aiming for?`), "On the WASSCE scale. Aim for what you want, not what you got last time.")}
+          {heading(say("What grade are you aiming for?", `What grade is ${p.name} aiming for?`), `${kind === "institute" ? "A1 is the top." : "On the WASSCE scale."} Aim for what you want, not what you got last time.`)}
           <GoalDial goal={goal} onChange={(g) => { tick(true); saveProfile({ goal: g }); }} />
           {cta()}
         </>

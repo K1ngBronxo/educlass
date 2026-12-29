@@ -64,3 +64,7 @@ Convex holds one authenticated, encrypted key per Google user outside study sync
 - Friends and groups are joined with a code or an invite link. There is no search for people, on purpose: most users are under 18.
 - The server decides everything about permissions. A class link is hidden until an admin starts the class, and quiz answers are hidden until the question closes. Only Google Meet, Zoom and Microsoft Teams links are accepted.
 - News shows headlines only and links to the publisher. Books link to OpenStax's own files. We do not copy either.
+
+## Schools, programmes and starter notes
+
+`src/lib/subjects.ts` holds both kinds of school: SHS/SHTS and technical institutes, each with its own forms, programmes and subjects. A person's subjects are the ones they chose plus everything on their programme (`mySubjects`). Starter notes and books in the Library show only those. To add starter notes, add a pack to `src/data/starter.ts`; use `alsoFor` when another subject teaches the same thing.

@@ -12,7 +12,7 @@ import { ThemeSwitch } from "@/components/theme-switch";
 import { Button, Choice, Field, IconButton, LinkButton, Meter, Problem, SelectField, Sheet, TextArea } from "@/components/ui";
 import { carryWorkToAccount, saveProfile, useProfile, useSession } from "@/lib/session";
 import { GRADES, STYLES, TIMES } from "@/lib/about";
-import { FORMS, PROGRAMMES, subjectById } from "@/lib/subjects";
+import { CORE, kindOf, KINDS, SCHOOL_KINDS, type SchoolKind, subjectById } from "@/lib/subjects";
 import { useAll } from "@/lib/vault";
 
 export default function YouPage() {
@@ -175,6 +175,8 @@ export default function YouPage() {
 
 function EditDetails({ onDone }: { onDone: () => void }) {
   const [p, setP] = useState(useProfile());
+  const [picked, setPicked] = useState<SchoolKind | null>(null);
+  const kind = picked ?? kindOf(p);
   return (
     <form
       className="grid gap-5"
@@ -190,20 +192,34 @@ function EditDetails({ onDone }: { onDone: () => void }) {
         <p className="mb-1.5 text-[15px] font-medium">School</p>
         <SchoolSearch value={p.school} onPick={(school) => setP({ ...p, school })} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <SelectField label="Form" value={p.form} onChange={(e) => setP({ ...p, form: e.target.value })}>
+      <div className="grid grid-cols-[3fr_2fr] gap-3">
+        <SelectField
+          label="Type of school"
+          value={kind}
+          onChange={(e) => {
+            setPicked(e.target.value as SchoolKind);
+            setP({ ...p, form: "", programme: "", subjects: p.subjects.filter((id) => CORE.includes(id)) });
+          }}
+        >
+          {KINDS.map((k) => (
+            <option key={k} value={k}>
+              {SCHOOL_KINDS[k].name}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label={kind === "institute" ? "Year" : "Form"} value={p.form} onChange={(e) => setP({ ...p, form: e.target.value })}>
           <option value="">Not set</option>
-          {[...FORMS, "Private candidate"].map((f) => (
+          {SCHOOL_KINDS[kind].forms.map((f) => (
             <option key={f}>{f}</option>
           ))}
         </SelectField>
-        <SelectField label="Programme" value={p.programme} onChange={(e) => setP({ ...p, programme: e.target.value })}>
-          <option value="">Not set</option>
-          {PROGRAMMES.map((x) => (
-            <option key={x.name}>{x.name}</option>
-          ))}
-        </SelectField>
       </div>
+      <SelectField label="Programme" value={p.programme} onChange={(e) => setP({ ...p, programme: e.target.value })}>
+        <option value="">Not set</option>
+        {SCHOOL_KINDS[kind].programmes.map((x) => (
+          <option key={x.name}>{x.name}</option>
+        ))}
+      </SelectField>
       <DateField label="Exam date" value={p.examDate} onChange={(examDate) => setP({ ...p, examDate })} />
       <div className="grid grid-cols-2 gap-3">
         <SelectField label="Aiming for" value={p.goal} onChange={(e) => setP({ ...p, goal: e.target.value })}>

@@ -136,7 +136,7 @@ export function Opening({ startHref }: { startHref: string }) {
         Bring your notes. Leave ready.
       </h1>
       <p className="mx-auto mt-5 max-w-[36ch] text-[18px] text-ink-2 md:text-[21px]">
-        A study tutor for SHS students in Ghana. It learns how you learn, then takes you to the WASSCE one topic at a time.
+        A study tutor for SHS and technical students in Ghana. It learns how you learn, then takes you to your exams one topic at a time.
       </p>
       <LinkButton href={startHref} size="lg" className="mt-7">
         Start learning

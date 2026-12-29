@@ -9,7 +9,7 @@ import { Books, Videos } from "@/components/library-extra";
 import { Segments } from "@/components/segments";
 import { Button, Sheet } from "@/components/ui";
 import { useProfile } from "@/lib/session";
-import { subjectById } from "@/lib/subjects";
+import { mySubjects, subjectById } from "@/lib/subjects";
 import { useAll } from "@/lib/vault";
 
 export default function LibraryPage() {
@@ -24,7 +24,8 @@ function Library() {
   const router = useRouter();
   const materials = useAll("material");
   const topics = useAll("topic");
-  const { subjects } = useProfile();
+  const profile = useProfile();
+  const { subjects } = profile;
   const [view, setView] = useState<"notes" | "videos" | "books">("notes");
   const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
 
@@ -62,7 +63,7 @@ function Library() {
       )}
       {view === "books" && (
         <div className="mt-7">
-          <Books mine={subjects} />
+          <Books mine={mySubjects(profile)} />
         </div>
       )}
       <div hidden={view !== "notes"}>
@@ -101,8 +102,8 @@ function Library() {
 
         <section className="mt-14">
           <h2 className="text-[22px]">Starter notes</h2>
-          <p className="mt-1 mb-4 text-ink-2">Short summaries to begin with if you have nothing to upload yet.</p>
-          <StarterNotes subjects={subjects} />
+          <p className="mt-1 mb-4 text-ink-2">Short summaries for your course, to begin with if you have nothing to upload yet.</p>
+          <StarterNotes />
         </section>
       </div>
 

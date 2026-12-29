@@ -20,7 +20,7 @@ export default function NewsPage() {
         className="mt-6"
         options={[
           { id: "all", name: "All education" },
-          { id: "shs", name: "SHS and WASSCE" },
+          { id: "shs", name: "SHS and technical" },
         ]}
       />
       <div className="mt-6">
@@ -37,7 +37,7 @@ export default function NewsPage() {
             ))}
           </ul>
         ) : (
-          <p className="text-ink-2">Nothing about SHS or WASSCE in the latest headlines.</p>
+          <p className="text-ink-2">Nothing about SHS or technical schools in the latest headlines.</p>
         )}
       </div>
     </div>

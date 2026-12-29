@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CORE, PROGRAMMES, SUBJECTS, subjectById } from "@/lib/subjects";
+import { CORE, courseSubjects, offeredSubjects, subjectById } from "@/lib/subjects";
 import { SubjectIcon } from "./icons";
 import { Choice } from "./ui";
 
@@ -19,15 +19,15 @@ export function SubjectPicker({
   startOpen?: boolean;
 }) {
   const [all, setAll] = useState(startOpen);
-  const likely = [...CORE, ...(PROGRAMMES.find((p) => p.name === programme)?.electives ?? [])];
-  const shown = all
-    ? [...likely, ...SUBJECTS.map((s) => s.id).filter((id) => !likely.includes(id))]
-    : [...likely, ...value.filter((id) => !likely.includes(id))];
+  const course = courseSubjects(programme);
+  const likely = course.length ? course : CORE;
+  const rest = all ? offeredSubjects({ programme, subjects: likely }).map((x) => x.id) : value;
+  const shown = [...new Set([...likely, ...rest])];
   return (
     <div className="flex flex-wrap gap-2">
       {shown.map((id) => (
         <Choice key={id} on={value.includes(id)} onClick={() => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])}>
-          <span className="flex items-center gap-2.5">
+          <span className="flex items-center gap-2.5 text-left">
             <SubjectIcon id={id} />
             {subjectById(id).name}
           </span>
