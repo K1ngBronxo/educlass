@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
+import { Classwork } from "@/components/classwork";
 import { StudyBoard } from "@/components/study-board";
 import { ClassList } from "@/components/class-list";
 import { ArrowLeft, Group as GroupIcon, MoreHorizontal, Plus, Send } from "@/components/icons";
@@ -14,14 +15,16 @@ import { subjectById, offeredSubjects } from "@/lib/subjects";
 import { call, useLive, type Group } from "@/lib/together";
 import { problemText } from "@/lib/tutor";
 
-type View = "board" | "chat" | "classes" | "people";
+type View = "work" | "board" | "chat" | "classes" | "people";
 
 export default function GroupPage() {
+  const {session}=useSession();
   const { id } = useParams<{ id: string }>();
   const { data, problem, refresh } = useLive<Group>("group", { group: id }, 3500);
   const [view, setView] = useState<View>("board");
   useLayoutEffect(() => {
-    if (new URLSearchParams(location.search).has("invite")) setView("people");
+    const params=new URLSearchParams(location.search);
+    setView(params.has("invite")?"people":params.has("work")?"work":"board");
   }, [id]);
 
   if (!data || problem || data.id !== id) {
@@ -59,6 +62,7 @@ export default function GroupPage() {
             )}
             {data.parent && <p className="truncate text-[14px] text-ink-2">In {data.parent.name}</p>}
           </div>
+          {data.teacher && <Button look={view==="work"?"solid":"soft"} aria-pressed={view==="work"} onClick={()=>setView("work")}>{data.teacher===session?.uid?"Dashboard":"Classwork"}</Button>}
         </div>
         <Segments
           label="Group"
@@ -73,7 +77,8 @@ export default function GroupPage() {
           ]}
         />
       </header>
-      {view === "board" && <StudyBoard key={id} group={data} />}
+      {data.teacher && view==="work" && <Classwork key={id} group={data}/>}
+      {(view === "board" || (view==="work" && !data.teacher)) && <StudyBoard key={id} group={data} />}
       {view === "chat" && <Chat group={data} refresh={refresh} />}
       {view === "classes" && <Classes group={data} refresh={refresh} />}
       {view === "people" && <People group={data} refresh={refresh} />}

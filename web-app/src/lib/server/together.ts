@@ -1,4 +1,5 @@
 import "server-only";
+import directory from "@/data/schools.json";
 import { randomInt } from "node:crypto";
 import { ConvexError } from "convex/values";
 import { cleanQuestions } from "@/lib/clean";
@@ -37,6 +38,86 @@ const given = (b: Body, kind: "friend" | "group" | "quiz") => {
 };
 
 const ACTIONS: Record<string, Action> = {
+  review: { kind: "query", args: (b) => ({ group: id(b.group), submission: id(b.submission) }) },
+  coursework: { kind: "query", args: (b) => ({ group: id(b.group) }) },
+  enrol: {
+    kind: "mutation",
+    limit: 200,
+    args: (b) => ({ group: id(b.group), label: str(b.label, 48), code: code("G"), cancel: id(b.cancel) }),
+  },
+  setTask: {
+    kind: "mutation",
+    limit: 40,
+    args: (b) => {
+      const kind = b.kind,
+        due = Number(b.due ?? 0);
+      if (!["material", "homework", "quiz"].includes(String(kind)) || !Number.isSafeInteger(due) || due < 0)
+        throw new TutorError("Check the deadline and type.", 400);
+      const questions =
+        kind === "quiz" ? cleanQuestions(b).map(({ prompt, options, answer }) => ({ prompt, options, answer })) : [];
+      if (
+        kind === "quiz" &&
+        (!Array.isArray(b.questions) ||
+          !questions.length ||
+          questions.length > 10 ||
+          questions.length !== b.questions.length)
+      )
+        throw new TutorError("Each question needs four different answers.", 400);
+      const body = str(b.body, 30000);
+      if (kind !== "quiz") need(body, "Add material or instructions.");
+      return { group: id(b.group), title: need(str(b.title, 100), "Add a title."), kind, due, body, questions };
+    },
+  },
+  handIn: {
+    kind: "mutation",
+    limit: 50,
+    args: (b) => ({
+      task: id(b.task),
+      group: id(b.group),
+      response: str(b.response, 3000),
+      answers: Array.isArray(b.answers) ? b.answers.slice(0, 10) : [],
+    }),
+  },
+  markWork: {
+    kind: "mutation",
+    limit: 300,
+    args: (b) => ({ group: id(b.group), submission: id(b.submission), score: b.score, feedback: str(b.feedback, 800) }),
+  },
+  contestSettings: {
+    kind: "mutation",
+    limit: 15,
+    args: (b) => {
+      const school = str(b.school, 140);
+      const found = directory.schools.find((row) => row[0] === school);
+      const region = found ? directory.regions[Number(found[2])] : "";
+      const alias =
+        ["Swift", "Golden", "Bright", "Curious", "Bold", "Nimble"][randomInt(6)] +
+        " " +
+        ["Falcon", "Comet", "Orca", "Lion", "Lynx", "Owl"][randomInt(6)] +
+        " " +
+        randomInt(100, 1000);
+      return { school: found ? school : "", region, alias, visible: b.visible === true, icon: randomInt(6) };
+    },
+  },
+  arena: {
+    kind: "query",
+    args: (b) => ({
+      monthly: b.monthly === true,
+      subject: b.subject === "science" ? "science" : "maths",
+      scope: id(b.scope),
+      group: id(b.group),
+    }),
+  },
+  compete: {
+    kind: "mutation",
+    limit: 15,
+    args: (b) => ({
+      week: id(b.week),
+      subject: b.subject === "science" ? "science" : "maths",
+      answers: Array.isArray(b.answers) ? b.answers.slice(0, 5) : [],
+      attempt: b.attempt,
+    }),
+  },
   hello: { kind: "mutation", args: (b) => ({ name: name(b), code: code("F") }) },
   home: { kind: "query", args: () => ({}) },
   askFriend: { kind: "mutation", limit: 15, args: (b) => ({ code: given(b, "friend") }) },
@@ -98,7 +179,11 @@ const ACTIONS: Record<string, Action> = {
   leave: { kind: "mutation", args: (b) => ({ group: id(b.group), person: id(b.person), code: code("G") }) },
   makeAdmin: { kind: "mutation", args: (b) => ({ group: id(b.group), person: id(b.person) }) },
   group: { kind: "query", args: (b) => ({ group: id(b.group) }) },
-  say: { kind: "mutation", limit: 120, args: (b) => ({ group: id(b.group), text: need(str(b.text, 1000), "Write something first.") }) },
+  say: {
+    kind: "mutation",
+    limit: 120,
+    args: (b) => ({ group: id(b.group), text: need(str(b.text, 1000), "Write something first.") }),
+  },
   dropMessage: { kind: "mutation", args: (b) => ({ message: id(b.message) }) },
   makeClass: {
     kind: "mutation",
@@ -125,7 +210,12 @@ const ACTIONS: Record<string, Action> = {
     args: (b) => {
       const questions = cleanQuestions(b).slice(0, 10);
       if (questions.length < 3) throw new TutorError("There were not enough questions to play with. Try again.", 400);
-      return { name: name(b), code: pin(), title: need(str(b.title, 80), "Choose a topic first."), questions: JSON.stringify(questions) };
+      return {
+        name: name(b),
+        code: pin(),
+        title: need(str(b.title, 80), "Choose a topic first."),
+        questions: JSON.stringify(questions),
+      };
     },
   },
   joinQuiz: { kind: "mutation", limit: 30, guest: true, args: (b) => ({ name: name(b), code: given(b, "quiz") }) },
@@ -139,7 +229,11 @@ const ACTIONS: Record<string, Action> = {
       chosen: Math.max(0, Math.min(3, Math.floor(Number(b.chosen)) || 0)),
     }),
   },
-  nextQuestion: { kind: "mutation", guest: true, args: (b) => ({ code: given(b, "quiz"), turn: Math.floor(Number(b.turn)) || 0 }) },
+  nextQuestion: {
+    kind: "mutation",
+    guest: true,
+    args: (b) => ({ code: given(b, "quiz"), turn: Math.floor(Number(b.turn)) || 0 }),
+  },
 };
 
 export async function together(uid: string, guest: boolean, body: Body): Promise<unknown> {

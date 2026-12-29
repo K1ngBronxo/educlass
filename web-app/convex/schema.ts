@@ -65,6 +65,71 @@ export default defineSchema({
     .index("by_group", ["group"])
     .index("by_board", ["group", "board", "thread"]),
 
+  enrolments: defineTable({ group: v.id("groups"), code: v.string(), label: v.string(), uid: v.optional(v.string()) })
+    .index("by_group", ["group"])
+    .index("by_code", ["code"]),
+  tasks: defineTable({
+    group: v.id("groups"),
+    title: v.string(),
+    body: v.string(),
+    due: v.number(),
+    kind: v.union(v.literal("quiz"), v.literal("homework"), v.literal("material")),
+    questions: v.array(v.object({ prompt: v.string(), options: v.array(v.string()), answer: v.number() })),
+  }).index("by_group", ["group"]),
+  scripts: defineTable({ group: v.id("groups"), response: v.string(), feedback: v.optional(v.string()) }).index("by_group", [
+    "group",
+  ]),
+  returns: defineTable({
+    group: v.id("groups"),
+    task: v.id("tasks"),
+    uid: v.string(),
+    script: v.id("scripts"),
+    score: v.optional(v.number()),
+  })
+    .index("by_group", ["group"])
+    .index("by_task", ["task", "uid"])
+    .index("by_student", ["group", "uid"]),
+  competitors: defineTable({
+    uid: v.string(),
+    alias: v.string(),
+    school: v.string(),
+    region: v.string(),
+    visible: v.boolean(),
+    icon: v.number(),
+  }).index("by_uid", ["uid"]),
+  standings: defineTable({
+    uid: v.string(),
+    period: v.string(),
+    school: v.string(),
+    region: v.string(),
+    alias: v.string(),
+    icon: v.number(),
+    maths: v.number(),
+    science: v.number(),
+    xp: v.number(),
+  })
+    .index("by_user", ["uid", "period"])
+    .index("by_xp", ["period", "xp"])
+    .index("by_school", ["period", "school", "xp"])
+    .index("by_region", ["period", "region", "xp"])
+    .index("by_maths", ["period", "maths"])
+    .index("by_science", ["period", "science"]),
+  schoolScores: defineTable({ school: v.string(), period: v.string(), xp: v.number(), players: v.number() })
+    .index("by_school", ["period", "school"])
+    .index("by_xp", ["period", "xp"]),
+  runs: defineTable({
+    uid: v.string(),
+    week: v.string(),
+    month: v.string(),
+    subject: v.string(),
+    first: v.number(),
+    best: v.number(),
+    tries: v.number(),
+    xp: v.number(),
+  })
+    .index("by_week", ["week", "uid", "subject"])
+    .index("by_month", ["month", "uid"])
+    .index("by_uid", ["uid"]),
   classes: defineTable({
     group: v.id("groups"),
     uid: v.string(),

@@ -75,7 +75,7 @@ export async function call<T = null>(action: string, body: object = {}): Promise
 
 /** Asks again every `every` ms while the page is on screen. Keeps what it has if one request fails. */
 export function useLive<T>(action: string, body: object, every: number, on = true) {
-  const [data, setData] = useState<T | null>(null);
+  const [snapshot, setSnapshot] = useState<{key:string;value:T} | null>(null);
   const [problem, setProblem] = useState("");
   const key = JSON.stringify(body);
   const turn = useRef(0);
@@ -85,7 +85,7 @@ export function useLive<T>(action: string, body: object, every: number, on = tru
     try {
       const next = await call<T>(action, JSON.parse(key) as object);
       if (mine === turn.current) {
-        setData(next);
+        setSnapshot({key:action+key,value:next});
         setProblem("");
       }
     } catch (err) {
@@ -112,7 +112,7 @@ export function useLive<T>(action: string, body: object, every: number, on = tru
     };
   }, [refresh, every, on]);
 
-  return { data, problem, refresh };
+  return { data:snapshot?.key===action+key?snapshot.value:null, problem, refresh };
 }
 
 const INVITE = "educlass:invite";

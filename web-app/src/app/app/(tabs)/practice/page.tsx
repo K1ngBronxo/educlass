@@ -1,5 +1,6 @@
 "use client";
 
+import {ArenaLink,ProgressCards} from "@/components/learning-profile";
 import Link from "next/link";
 import { ArrowRight, Cards, Group, Puzzle, Repair, SubjectIcon, Swipe, Timer } from "@/components/icons";
 import { LinkButton, Meter } from "@/components/ui";
@@ -30,6 +31,7 @@ export default function PracticePage() {
         <LinkButton href="/app" size="lg">
           Go to your path
         </LinkButton>
+        <ArenaLink/>
         <LiveQuizCard />
       </div>
     );
@@ -42,6 +44,8 @@ export default function PracticePage() {
         <Pile icon={Repair} n={missed} href="/app/practice/mistakes" title="Questions you missed" none="Nothing left to fix" action="Try them again" />
         <Pile icon={Cards} n={due} href="/app/practice/cards" title="Cards to go over" none="No cards due" action="Go through them" />
       </div>
+      <ArenaLink/>
+      <ProgressCards/>
       <section className="mt-12">
         <h2 className="text-[22px]">Play</h2>
         <p className="mt-1 text-ink-2">Quick games made from what you have already learned.</p>

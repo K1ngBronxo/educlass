@@ -76,3 +76,11 @@ A signed-in teacher can open My classrooms on Today, create a subject group and 
 The board shows the latest 30 discussions with up to 30 replies each. Members can review excerpts before publishing and save shared notes to their libraries. Reports hide content for the reporter and flag it for group admins. Friend matching shares only mutually selected subjects with accepted friends.
 
 Deploy the updated Convex schema, including the messages.by_board index, and functions with the web build. Run `npm test` for the in-memory Convex access tests and `npx tsc -p convex` for backend types.
+
+## Classroom dashboard and competition centre
+
+Teachers open Together, create a classroom and select Dashboard. Individual registration codes expire after seven days and can be used once. The class code still supports group enrolment. For individual invitations, keep the general code private. Uploaded files are converted to editable text before posting. The reading limit is 30,000 characters. The dashboard summarises the latest 40 posts and flags graded averages below 60% or missing work past its deadline. Parents can read assignments without seeing student submissions.
+
+Practice and You link to the competition centre. The same five questions per subject run from Monday UTC. Each account can play twice. A completed round earns 20 XP plus four per best correct answer, with ten bonus XP for improvement or a perfect first round. A weekly challenge counts in the month it was first played. Only opted-in aliases are ranked. School teams use the school selected in the profile and its directory region. This is a friendly competition with self-reported school affiliation. Practice XP on the profile is separate from competition XP.
+
+Deploy Convex alongside Next.js. Run `npm test`, `npx tsc -p convex` and `npm run build` before release.

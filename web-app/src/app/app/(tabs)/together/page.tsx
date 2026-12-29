@@ -148,7 +148,7 @@ function Everyone() {
           <ul className="mt-3 divide-y divide-line border-y border-line">
             {groups.map((g) => (
               <li key={g.id}>
-                <Link href={`/app/together/${g.id}`} className="group flex items-center gap-4 py-4">
+                <Link href={`/app/together/${g.id}${g.teacher?"?work=1":""}`} className="group flex items-center gap-4 py-4">
                   <Group className="size-7 shrink-0" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[18px] font-semibold underline-offset-4 group-hover:underline">{g.name}</span>

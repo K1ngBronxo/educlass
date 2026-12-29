@@ -8,7 +8,7 @@ import { DateField } from "@/components/date-picker";
 import { SubjectPicker } from "@/components/subject-picker";
 import { SchoolSearch } from "@/components/onboarding/school-search";
 import { TutorPage } from "@/components/onboarding/people";
-import { ThemeSwitch } from "@/components/theme-switch";
+import {ProfileSummary,Themes} from "@/components/learning-profile";
 import { Button, Choice, Field, IconButton, LinkButton, Meter, Problem, SelectField, Sheet, TextArea } from "@/components/ui";
 import { carryWorkToAccount, saveProfile, useProfile, useSession } from "@/lib/session";
 import { GRADES, STYLES, TIMES } from "@/lib/about";
@@ -47,16 +47,7 @@ export default function YouPage() {
   return (
     <div className="grid max-w-3xl gap-14">
       <TrialCard />
-      <section>
-        <h1 className="text-[34px] md:text-[44px]">{profile.name}</h1>
-        <p className="mt-1 text-[17px] text-ink-2">
-          {[profile.form, profile.programme, profile.school].filter(Boolean).join(", ")}
-        </p>
-        <Button look="soft" className="mt-5" onClick={() => setEditing(true)}>
-          Edit your details
-        </Button>
-      </section>
-
+      <ProfileSummary edit={()=>setEditing(true)}/>
       <section>
         <h2 className="text-[26px]">Your subjects</h2>
         <ul className="mt-4 grid gap-5">
@@ -123,10 +114,7 @@ export default function YouPage() {
         </div>
       </section>
 
-      <section>
-        <h2 className="mb-4 text-[26px]">Appearance</h2>
-        <ThemeSwitch />
-      </section>
+      <Themes/>
 
       <section>
         <h2 className="text-[26px]">Your account</h2>

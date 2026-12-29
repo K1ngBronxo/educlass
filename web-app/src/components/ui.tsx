@@ -5,7 +5,7 @@ import { useEffect, useId, useRef } from "react";
 
 type Look = "solid" | "soft" | "plain";
 const LOOKS: Record<Look, string> = {
-  solid: "bg-ink text-bg hover:opacity-85",
+  solid: "study-action bg-ink text-bg hover:opacity-85",
   soft: "bg-wash text-ink hover:bg-press",
   plain: "text-ink-2 hover:text-ink hover:bg-wash",
 };
