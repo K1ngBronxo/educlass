@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Button, Mark } from "@/components/ui";
 import { useProfile, useSession } from "@/lib/session";
+import { hasInvite, keepInvite } from "@/lib/together";
 import { useSaveFailed } from "@/lib/vault";
 
 export default function AppGate({ children }: { children: React.ReactNode }) {
@@ -16,8 +17,11 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!ready || offline) return;
-    if (!session) router.replace("/onboarding");
-    else if (!onboarded) router.replace("/onboarding");
+    const invite = new URLSearchParams(location.search).get("code");
+    if (!session || !onboarded) {
+      if (invite && location.pathname === "/app/together") keepInvite(invite.slice(0, 40));
+      router.replace("/onboarding");
+    } else if (hasInvite() && location.pathname === "/app") router.replace("/app/together");
   }, [ready, offline, session, onboarded, router]);
 
   if (!allowed) {

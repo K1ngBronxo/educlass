@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { Activity, Attempt, Card, Chat, Material, Profile, Topic } from "./types";
+import type { Activity, Attempt, Best, Card, Chat, Material, Profile, Topic } from "./types";
 
 /**
  * The student's data. Everything is a small record saved on the device first and
@@ -16,6 +16,7 @@ export interface Kinds {
   attempt: Attempt;
   card: Card;
   activity: Activity;
+  best: Best;
 }
 export type Kind = keyof Kinds;
 export type Entry<K extends Kind> = Kinds[K] & { id: string };

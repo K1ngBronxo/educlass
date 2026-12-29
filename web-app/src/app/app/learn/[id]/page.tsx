@@ -5,6 +5,7 @@ import { ArrowRight, X } from "@/components/icons";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Composer, Messages } from "@/components/chat";
+import { WatchLink } from "@/components/library-extra";
 import { Quiz } from "@/components/quiz";
 import { StudyText } from "@/components/study-text";
 import { Button, IconButton, LinkButton, Problem, Thinking } from "@/components/ui";
@@ -283,6 +284,7 @@ function Result({
             Back to your path
           </LinkButton>
         )}
+        {topic && <WatchLink topic={topic.title} subjectId={topic.subjectId} />}
         {!hasCards && cards !== "done" && (
           <Button
             look="soft"

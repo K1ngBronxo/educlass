@@ -77,3 +77,8 @@ export function trial(uid: string): Promise<{expires: number; ciphertext: string
 export function changeTrial(uid: string, ciphertext: string): Promise<boolean> {
   return db().mutation(api.changeTrial, { secret, uid, ciphertext });
 }
+
+export function callTogether(kind: "query" | "mutation", name: string, args: Record<string, unknown>): Promise<unknown> {
+  const fn = anyApi.together[name];
+  return kind === "query" ? db().query(fn, { secret, ...args }) : db().mutation(fn, { secret, ...args });
+}

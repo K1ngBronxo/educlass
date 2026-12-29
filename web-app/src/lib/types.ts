@@ -106,6 +106,11 @@ export interface Card {
   due: number;
 }
 
+/** The best result in one game: points, or seconds for matching. */
+export interface Best {
+  value: number;
+}
+
 export interface Activity {
   seconds: number;
 }

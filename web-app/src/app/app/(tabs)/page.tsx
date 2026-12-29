@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { ArrowRight, Flame, Repair, SubjectIcon } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
+import { Headlines } from "@/components/headlines";
 import { Button, LinkButton, Problem, Thinking } from "@/components/ui";
 import { useStudyPath } from "@/lib/hooks";
 import { DAY, dayKey, daysToExam, Step } from "@/lib/path";
@@ -63,6 +64,7 @@ export default function TodayPage() {
           streak={streak}
           time={TIMES.find((t) => t.id === profile.studyTime)?.hours}
         />
+        <Headlines />
       </aside>
     </div>
   );

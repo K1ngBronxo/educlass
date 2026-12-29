@@ -7,6 +7,7 @@ import {
   FileTextIcon, FlameIcon, FlaskIcon, FunctionIcon, GlobeHemisphereEastIcon, HouseLineIcon, LaptopIcon, LightbulbIcon,
   MagnifyingGlassIcon, MathOperationsIcon, MonitorIcon, MoonIcon, MosqueIcon, NotePencilIcon, PaletteIcon, PathIcon, PenNibIcon,
   PencilLineIcon, PlantIcon, PlusIcon, ScrollIcon, SpeakerHighIcon, SpeakerSlashIcon, StudentIcon, SunIcon, TestTubeIcon,
+  ArrowSquareOutIcon, CopyIcon, HandSwipeRightIcon, NewspaperIcon, PaperPlaneRightIcon, PuzzlePieceIcon, TimerIcon, TrophyIcon, VideoCameraIcon, YoutubeLogoIcon,
   TranslateIcon, TrashIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, WrenchIcon, XIcon,
 } from "@phosphor-icons/react";
 import type { Icon, IconProps } from "@phosphor-icons/react";
@@ -38,6 +39,9 @@ export const Trash2 = line(TrashIcon);
 export const Volume2 = line(SpeakerHighIcon);
 export const VolumeX = line(SpeakerSlashIcon);
 export const X = line(XIcon);
+export const Copy = line(CopyIcon);
+export const Out = line(ArrowSquareOutIcon);
+export const Send = line(PaperPlaneRightIcon);
 
 export const Bulb = duo(LightbulbIcon);
 export const Calendar = duo(CalendarDotsIcon);
@@ -55,6 +59,14 @@ export const Route = duo(PathIcon);
 export const School = duo(BackpackIcon);
 export const Sun = duo(SunIcon);
 export const Users = duo(UsersIcon);
+export const Group = duo(UsersThreeIcon);
+export const News = duo(NewspaperIcon);
+export const Puzzle = duo(PuzzlePieceIcon);
+export const Swipe = duo(HandSwipeRightIcon);
+export const Timer = duo(TimerIcon);
+export const Trophy = duo(TrophyIcon);
+export const Video = duo(VideoCameraIcon);
+export const Youtube = duo(YoutubeLogoIcon);
 
 export const ROLE_ICONS = {
   student: duo(StudentIcon),

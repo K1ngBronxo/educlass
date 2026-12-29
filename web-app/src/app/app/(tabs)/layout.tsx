@@ -2,7 +2,7 @@
 import { ToolsButton } from "@/components/tools";
 
 import { motion } from "framer-motion";
-import { Library, MessageCircle, Practice, Route } from "@/components/icons";
+import { Group, Library, MessageCircle, Practice, Route } from "@/components/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Mark, Wordmark } from "@/components/ui";
@@ -13,6 +13,7 @@ const TABS = [
   { href: "/app/tutor", label: "Tutor", icon: MessageCircle },
   { href: "/app/library", label: "Library", icon: Library },
   { href: "/app/practice", label: "Practice", icon: Practice },
+  { href: "/app/together", label: "Together", icon: Group },
 ];
 
 export default function TabsLayout({ children }: { children: React.ReactNode }) {
@@ -40,10 +41,10 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
       <header className="sticky top-0 z-30 border-b border-transparent bg-bg md:border-line">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 md:px-8">
           <Link href="/app" aria-label="EduClass, today">
-            <span className="hidden md:block">
+            <span className="hidden lg:block">
               <Wordmark />
             </span>
-            <Mark className="size-7 md:hidden" />
+            <Mark className="size-7 lg:hidden" />
           </Link>
           <nav aria-label="Main" className="hidden gap-1 md:flex">
             {TABS.map((t) => (
@@ -51,7 +52,7 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
                 key={t.href}
                 href={t.href}
                 aria-current={isOn(t.href) ? "page" : undefined}
-                className={`relative px-4 py-2.5 text-[16px] font-medium ${isOn(t.href) ? "text-bg" : "text-ink-2 hover:text-ink"}`}
+                className={`relative px-3 py-2.5 lg:px-4 text-[16px] font-medium ${isOn(t.href) ? "text-bg" : "text-ink-2 hover:text-ink"}`}
               >
                 {isOn(t.href) && (
                   <motion.span
@@ -61,7 +62,7 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
                   />
                 )}
                 <span className="relative flex items-center gap-2">
-                  <t.icon className={`size-5 ${isOn(t.href) ? "" : "duo-off"}`} />
+                  <t.icon className={`hidden size-5 lg:block ${isOn(t.href) ? "" : "duo-off"}`} />
                   {t.label}
                 </span>
               </Link>
@@ -77,7 +78,7 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {TABS.map(({ href, label, icon: Icon }) => {
             const on = isOn(href);
             return (

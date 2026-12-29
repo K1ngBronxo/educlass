@@ -23,6 +23,63 @@ export default defineSchema({
     .index("by_uid_key", ["uid", "key"])
     .index("by_uid_synced", ["uid", "syncedAt"]),
 
+  // What other students can see of someone: a first name and a code to share. Never an email.
+  people: defineTable({ uid: v.string(), name: v.string(), code: v.string() })
+    .index("by_uid", ["uid"])
+    .index("by_code", ["code"]),
+
+  // "asked" waits for `to` to accept. "blocked" means `from` never wants to hear from `to`.
+  links: defineTable({
+    from: v.string(),
+    to: v.string(),
+    state: v.union(v.literal("asked"), v.literal("friends"), v.literal("blocked")),
+  })
+    .index("by_from", ["from", "to"])
+    .index("by_to", ["to", "from"]),
+
+  // A sub-group has a parent and no code of its own: only its admins put people in.
+  groups: defineTable({ name: v.string(), code: v.string(), parent: v.union(v.id("groups"), v.null()) })
+    .index("by_code", ["code"])
+    .index("by_parent", ["parent"]),
+  members: defineTable({ group: v.id("groups"), uid: v.string(), admin: v.boolean() })
+    .index("by_group", ["group", "uid"])
+    .index("by_uid", ["uid"]),
+  messages: defineTable({ group: v.id("groups"), uid: v.string(), text: v.string(), reports: v.array(v.string()) }).index(
+    "by_group",
+    ["group"],
+  ),
+
+  classes: defineTable({
+    group: v.id("groups"),
+    uid: v.string(),
+    subjectId: v.string(),
+    title: v.string(),
+    at: v.number(),
+    link: v.string(),
+    startedAt: v.union(v.number(), v.null()),
+    over: v.boolean(),
+  }).index("by_group", ["group", "over", "at"]),
+
+  // `turn` is the question on screen, -1 before the start. Questions are kept as JSON.
+  quizzes: defineTable({
+    code: v.string(),
+    host: v.string(),
+    title: v.string(),
+    questions: v.string(),
+    turn: v.number(),
+    since: v.number(),
+    over: v.boolean(),
+  }).index("by_code", ["code"]),
+  players: defineTable({
+    quiz: v.id("quizzes"),
+    uid: v.string(),
+    name: v.string(),
+    score: v.number(),
+    turn: v.number(),
+    chosen: v.number(),
+    gained: v.number(),
+  }).index("by_quiz", ["quiz", "uid"]),
+
   // Fixed-window counters for sign-in and AI limits.
   limits: defineTable({
     key: v.string(),

@@ -49,3 +49,18 @@ Trial mode is off by default. Setting `GEMINI_TRIAL=true` turns it on. It then d
 The server requests online OAuth access only. An encrypted HttpOnly setup cookie lasts five minutes. Google consent can remain on the account. A successful model metadata lookup verifies the generated key before storage but cannot guarantee generation quota. Billing is checked at setup only. Enabling it later may cause charges.
 
 Convex holds one authenticated, encrypted key per Google user outside study sync. Access stops after 168 hours or early termination. A scheduled mutation erases the ciphertext, retaining the user ID and expiry to prevent repeat trials. No refresh token is retained to delete the Google-side key. Delete **Educlass seven-day trial** in [Cloud credentials](https://console.cloud.google.com/apis/credentials) after use or an interrupted setup. Failed verification attempts immediate cleanup when possible.
+
+## Together, games, news, videos and books
+
+| Part | Where | Needs Convex |
+| --- | --- | --- |
+| Games (right or wrong, beat the clock, match up) | `components/games.tsx`, rules in `lib/games.ts` | No |
+| Edu News GH | `api/news`, `lib/news.ts` | No |
+| Video search and free textbooks | `components/library-extra.tsx`, `data/books.ts` | No |
+| Friends, groups, sub-groups, chat, classes | `convex/together.ts`, `lib/server/together.ts` | Yes |
+| Live quiz | same, page `app/quiz` | Yes |
+
+- Games and live quizzes only use topics the student has started.
+- Friends and groups are joined with a code or an invite link. There is no search for people, on purpose: most users are under 18.
+- The server decides everything about permissions. A class link is hidden until an admin starts the class, and quiz answers are hidden until the question closes. Only Google Meet, Zoom and Microsoft Teams links are accepted.
+- News shows headlines only and links to the publisher. Books link to OpenStax's own files. We do not copy either.
