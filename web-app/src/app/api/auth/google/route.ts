@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  checkRateLimit,
   generatePkcePair,
   getClientIp,
   getGoogleOAuthConfig,
   OAUTH_STATE_COOKIE_NAME,
   signPayload,
 } from "@/lib/auth-server";
+import { allow } from "@/lib/server/db";
 
 export const runtime = "nodejs";
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
-  if (!checkRateLimit(`oauth:${ip}`, 20, 10 * 60 * 1000)) {
+  // Generous on purpose: a whole school lab can share one address.
+  if (!(await allow(`oauth:${ip}`, 300, 10 * 60 * 1000))) {
     return NextResponse.json({ error: "Too many sign-in attempts. Please wait a few minutes." }, { status: 429 });
   }
 

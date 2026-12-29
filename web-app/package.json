@@ -1,15 +1,17 @@
 {
   "name": "educlass-web",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "convex:dev": "convex dev",
-    "convex:deploy": "convex deploy"
+    "convex:deploy": "convex deploy",
+    "predev": "node scripts/copy-pdfjs.mjs",
+    "prebuild": "node scripts/copy-pdfjs.mjs",
+    "test": "node --test --experimental-strip-types --no-warnings \"tests/*.test.ts\""
   },
   "dependencies": {
     "@convex-dev/auth": "^2.1.0",

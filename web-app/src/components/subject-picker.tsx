@@ -1,0 +1,36 @@
+"use client";
+
+import { useState } from "react";
+import { CORE, PROGRAMMES, SUBJECTS, subjectById } from "@/lib/subjects";
+import { Choice } from "./ui";
+
+/** Shows the subjects for the student's programme first, with the rest one tap away. */
+export function SubjectPicker({
+  programme,
+  value,
+  onChange,
+}: {
+  programme: string;
+  value: string[];
+  onChange: (subjects: string[]) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const likely = [...CORE, ...(PROGRAMMES.find((p) => p.name === programme)?.electives ?? [])];
+  const shown = all
+    ? [...likely, ...SUBJECTS.map((s) => s.id).filter((id) => !likely.includes(id))]
+    : [...likely, ...value.filter((id) => !likely.includes(id))];
+  return (
+    <div className="flex flex-wrap gap-2">
+      {shown.map((id) => (
+        <Choice key={id} on={value.includes(id)} onClick={() => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])}>
+          {subjectById(id).name}
+        </Choice>
+      ))}
+      {!all && (
+        <button type="button" onClick={() => setAll(true)} className="press min-h-12 px-3 font-medium underline underline-offset-4">
+          More subjects
+        </button>
+      )}
+    </div>
+  );
+}

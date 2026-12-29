@@ -1,0 +1,103 @@
+import "server-only";
+import { GoogleGenAI } from "@google/genai";
+import type { Interactions } from "@google/genai";
+
+const model = () => (process.env.GEMINI_MODEL || "gemini-helium").trim();
+const key = () => (process.env.GEMINI_API_KEY || "").trim();
+
+export const aiReady = () => key().length > 0;
+
+export class TutorError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+export interface Photo {
+  data: string;
+  mimeType: string;
+}
+
+export interface Turn {
+  role: "student" | "tutor";
+  text: string;
+  photos?: Photo[];
+}
+
+let client: GoogleGenAI | null = null;
+function ai(): GoogleGenAI {
+  if (!aiReady()) throw new TutorError("The tutor is not switched on yet.", 503);
+  return (client ??= new GoogleGenAI({ apiKey: key() }));
+}
+
+function toSteps(turns: Turn[]): Interactions.Step[] {
+  return turns.map((t) => {
+    const text = { type: "text" as const, text: t.text };
+    if (t.role === "tutor") return { type: "model_output" as const, content: [text] };
+    const photos = (t.photos ?? []).map((p) => ({
+      type: "image" as const,
+      data: p.data,
+      mime_type: p.mimeType,
+    }));
+    return { type: "user_input" as const, content: [...photos, text] };
+  });
+}
+
+function explain(err: unknown): TutorError {
+  if (err instanceof TutorError) return err;
+  console.error("Gemini request failed:", err);
+  const status = Number((err as { status?: unknown })?.status);
+  if (status === 429) return new TutorError("The tutor is very busy. Try again in a minute.", 429);
+  return new TutorError("The tutor could not answer just now. Try again.", 502);
+}
+
+type Effort = "low" | "medium" | "high";
+
+/** Streams the reply as plain text chunks. Student data is not stored by the provider. */
+export async function streamReply(system: string, turns: Turn[], signal: AbortSignal) {
+  try {
+    const events = await ai().interactions.create(
+      {
+        model: model(),
+        system_instruction: system,
+        input: toSteps(turns),
+        generation_config: { thinking_level: "low" satisfies Effort },
+        store: false,
+        stream: true,
+      },
+      { signal },
+    );
+    return events;
+  } catch (err) {
+    throw explain(err);
+  }
+}
+
+/** Asks for JSON that follows `schema` and returns it parsed. */
+export async function askJson(opts: {
+  system: string;
+  prompt: string;
+  schema: object;
+  photos?: Photo[];
+  effort?: Effort;
+}): Promise<unknown> {
+  try {
+    const res = await ai().interactions.create({
+      model: model(),
+      system_instruction: opts.system,
+      input: toSteps([{ role: "student", text: opts.prompt, photos: opts.photos }]),
+      response_format: { type: "text", mime_type: "application/json", schema: opts.schema } as Interactions.TextResponseFormat,
+      generation_config: { thinking_level: opts.effort ?? "low" },
+      store: false,
+    });
+    const text = (res.output_text ?? "").trim();
+    if (!text) throw new TutorError("The tutor sent back an empty answer. Try again.", 502);
+    return JSON.parse(text);
+  } catch (err) {
+    if (err instanceof SyntaxError) throw new TutorError("The tutor's answer was cut short. Try again.", 502);
+    throw explain(err);
+  }
+}

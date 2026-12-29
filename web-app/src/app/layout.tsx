@@ -1,46 +1,43 @@
 import type { Metadata, Viewport } from "next";
-import { EduClassProvider } from "@/lib/educlass-store";
+import { Gabarito, Instrument_Sans } from "next/font/google";
+import { MotionProvider } from "@/components/motion";
+import { SessionProvider } from "@/lib/session";
 import "./globals.css";
 
+const head = Gabarito({ subsets: ["latin"], variable: "--font-head", display: "swap" });
+const body = Instrument_Sans({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "EDUCLASS · Personal AI Study Workspace",
+  title: { default: "EduClass, a study tutor for SHS students", template: "%s | EduClass" },
   description:
-    "AI-powered study notebooks, exam prep mastery plans, interactive whiteboard, live classes, and collaborative study groups.",
+    "Bring your notes and your exam date. EduClass builds your path to the WASSCE and teaches you one topic at a time.",
   manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "default",
-    title: "EDUCLASS",
-  },
+  icons: { icon: "/icon.svg", apple: "/images/icon-192.png" },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "EduClass" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F6F2E9",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#ffffff",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+// Runs before first paint so a dark mode student never sees a white flash.
+const THEME = `(function(){try{var t=localStorage.getItem("educlass:theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?"#000000":"#ffffff"}catch(e){}})()`;
+const WORKER = `if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})`;
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${head.variable} ${body.variable}`} suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link rel="apple-touch-icon" href="/images/app_icon.png" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
+        <script dangerouslySetInnerHTML={{ __html: THEME }} />
       </head>
-      <body className="antialiased selection:bg-[#B44722]/15 selection:text-[#1C1B19]">
-        <EduClassProvider>{children}</EduClassProvider>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});}`,
-          }}
-        />
+      <body>
+        <MotionProvider>
+          <SessionProvider>{children}</SessionProvider>
+        </MotionProvider>
+        {process.env.NODE_ENV === "production" && <script dangerouslySetInnerHTML={{ __html: WORKER }} />}
       </body>
     </html>
   );

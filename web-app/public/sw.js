@@ -1,39 +1,39 @@
-const CACHE_NAME = "educlass-offline-v1";
-const CORE_ASSETS = ["/", "/app", "/manifest.webmanifest", "/images/app_icon.png"];
+// Keeps the app opening on a poor connection. Pages come from the network first;
+// hashed build files never change, so they come from the cache first.
+const CACHE = "educlass-v2";
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {}),
-  );
-  self.skipWaiting();
-});
+self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
-      ),
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
+
+async function save(req, res) {
+  if (res.ok && res.type === "basic") {
+    const copy = res.clone();
+    const cache = await caches.open(CACHE);
+    await cache.put(req, copy).catch(() => {});
+  }
+  return res;
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.pathname.startsWith("/api/")) return;
+  if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => save(req, res))));
+    return;
+  }
   event.respondWith(
     fetch(req)
-      .then((res) => {
-        if (res.ok && url.origin === self.location.origin) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req)),
+      .then((res) => save(req, res))
+      .catch(async () => (await caches.match(req)) || (req.mode === "navigate" && (await caches.match("/app"))) || Response.error()),
   );
 });

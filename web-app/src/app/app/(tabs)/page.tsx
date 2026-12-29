@@ -1,0 +1,209 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Button, LinkButton, Problem, Thinking } from "@/components/ui";
+import { useStudyPath } from "@/lib/hooks";
+import { DAY, dayKey, daysToExam, Step } from "@/lib/path";
+import { useProfile } from "@/lib/session";
+import { subjectById } from "@/lib/subjects";
+import { problemText, startPath } from "@/lib/tutor";
+
+const ACTION = { continue: "Carry on", review: "Quick check", repair: "Go over it", new: "Start lesson" };
+const linkFor = (s: Step) => `/app/learn/${s.topicId}${s.kind === "review" ? "?check=1" : ""}`;
+
+export default function TodayPage() {
+  const profile = useProfile();
+  const { today, later, path, minutesToday, streak, byDay, now } = useStudyPath();
+  const exam = daysToExam(profile, now);
+  const [next, ...rest] = today.length ? today : later;
+  const doneForToday = path.length > 0 && today.length === 0;
+  const after = today.length ? later : later.slice(1);
+
+  return (
+    <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_260px] md:gap-16">
+      <div className="min-w-0">
+        <p className="text-[16px] text-ink-2">
+          {new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
+        </p>
+        {next ? (
+          <>
+            <h1 className="mt-1 text-[34px] md:text-[44px]">
+              {doneForToday ? `That is today done, ${profile.name}` : `Next up, ${profile.name}`}
+            </h1>
+            <NextCard step={next} optional={doneForToday} />
+            {rest.length > 0 && <Steps title="Then today" steps={rest} />}
+            {after.length > 0 && <Steps title="Coming up" steps={after} quiet />}
+          </>
+        ) : (
+          <NothingYet name={profile.name} hasTopics={path.length > 0} />
+        )}
+      </div>
+
+      <aside className="order-first flex gap-8 md:order-none md:flex-col md:pt-9">
+        {exam !== null && (
+          <div>
+            <p className="font-display text-[34px] leading-none font-semibold md:text-[56px]">{exam}</p>
+            <p className="mt-1 text-[15px] text-ink-2">{exam === 1 ? "day" : "days"} to your exam</p>
+          </div>
+        )}
+        <Week byDay={byDay} now={now} goal={profile.minutesPerDay} minutesToday={minutesToday} streak={streak} />
+      </aside>
+    </div>
+  );
+}
+
+function NextCard({ step, optional }: { step: Step; optional: boolean }) {
+  return (
+    <motion.section
+      key={step.topicId}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="mt-6 rounded-[32px] bg-ink p-7 text-bg md:p-10"
+    >
+      <p className="text-[16px] opacity-75">
+        {subjectById(step.subjectId).name}, about {step.minutes} minutes
+      </p>
+      <h2 className="mt-2 text-[32px] md:text-[44px]">{step.title}</h2>
+      <p className="mt-3 max-w-[44ch] text-[17px] opacity-80">
+        {optional ? `If you want to keep going. ${step.reason}` : step.reason}
+      </p>
+      <Link
+        href={linkFor(step)}
+        className="press mt-8 inline-flex min-h-14 items-center gap-2 rounded-full bg-bg px-7 text-[17px] font-semibold text-ink focus-visible:outline-bg"
+      >
+        {ACTION[step.kind]} <ArrowRight className="size-5" />
+      </Link>
+    </motion.section>
+  );
+}
+
+function Steps({ title, steps, quiet }: { title: string; steps: Step[]; quiet?: boolean }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? steps : steps.slice(0, 5);
+  return (
+    <section className="mt-11">
+      <h2 className="text-[22px]">{title}</h2>
+      <ol className="mt-4">
+        {shown.map((s, i) => (
+          <li key={s.topicId} className="relative">
+            {i < shown.length - 1 && <span aria-hidden="true" className="absolute top-9 -bottom-3 left-[9px] w-0.5 bg-line" />}
+            <Link href={linkFor(s)} className="group flex gap-5 py-3">
+              <span
+                aria-hidden="true"
+                className={`relative mt-1 size-5 shrink-0 rounded-full border-2 bg-bg transition-colors duration-200 group-hover:bg-ink ${
+                  quiet ? "border-edge" : "border-ink"
+                }`}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[18px] font-semibold underline-offset-4 group-hover:underline">{s.title}</span>
+                <span className="block text-[15px] text-ink-2">
+                  {subjectById(s.subjectId).name}. {s.reason}
+                </span>
+              </span>
+              <span className="mt-0.5 shrink-0 text-[15px] text-ink-3 tabular-nums">{s.minutes} min</span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+      {steps.length > 5 && (
+        <Button look="plain" className="mt-1 -ml-5" onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${steps.length}`}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function Week({
+  byDay,
+  now,
+  goal,
+  minutesToday,
+  streak,
+}: {
+  byDay: Record<string, { seconds: number }>;
+  now: number;
+  goal: number;
+  minutesToday: number;
+  streak: number;
+}) {
+  const monday = new Date(now);
+  monday.setHours(12, 0, 0, 0);
+  monday.setTime(monday.getTime() - ((monday.getDay() + 6) % 7) * DAY);
+  const days = [..."MTWTFSS"].map((letter, i) => {
+    const date = new Date(monday.getTime() + i * DAY);
+    const key = dayKey(date);
+    const minutes = Math.floor((byDay[key]?.seconds ?? 0) / 60);
+    return { letter, key, minutes, name: date.toLocaleDateString("en-GB", { weekday: "long" }), today: key === dayKey(now) };
+  });
+  return (
+    <div className="min-w-0 flex-1">
+      <ul className="flex justify-between gap-1 md:gap-1.5" aria-label="Minutes studied this week">
+        {days.map((d) => (
+          <li key={d.key} className="grid justify-items-center gap-1.5">
+            <span className="relative h-10 w-3 overflow-hidden rounded-full bg-press md:h-16 md:w-4" aria-hidden="true">
+              <span
+                className="absolute inset-0 origin-bottom rounded-full bg-ink transition-transform duration-500 ease-out"
+                style={{ transform: `scaleY(${Math.min(1, d.minutes / goal)})` }}
+              />
+            </span>
+            <span className={`text-[13px] ${d.today ? "font-bold text-ink" : "text-ink-3"}`} aria-hidden="true">
+              {d.letter}
+            </span>
+            <span className="sr-only">
+              {d.name}: {d.minutes} minutes
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[15px] text-ink-2">
+        {minutesToday} of {goal} min today
+        {streak > 1 && `, ${streak} days in a row`}
+      </p>
+    </div>
+  );
+}
+
+function NothingYet({ name, hasTopics }: { name: string; hasTopics: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  async function build() {
+    setBusy(true);
+    setProblem("");
+    try {
+      await startPath();
+    } catch (err) {
+      setProblem(problemText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="max-w-xl">
+      <h1 className="mt-1 text-[34px] md:text-[44px]">{hasTopics ? `You are up to date, ${name}` : `Let us build your path, ${name}`}</h1>
+      <p className="mt-3 text-[18px] text-ink-2">
+        {hasTopics
+          ? "Nothing is due today. Add more notes to keep moving, or ask your tutor about anything."
+          : "Add the notes you are studying from, or start from what you told us you find hard."}
+      </p>
+      {busy ? (
+        <div className="mt-8">
+          <Thinking label="Choosing where to start" />
+        </div>
+      ) : (
+        <div className="mt-7 flex flex-wrap gap-2">
+          <LinkButton href="/app/library?add=1" size="lg">
+            Add your notes
+          </LinkButton>
+          <Button look="soft" size="lg" onClick={() => void build()}>
+            {hasTopics ? "Suggest more topics" : "Start from what I said"}
+          </Button>
+        </div>
+      )}
+      {problem && <Problem text={problem} onRetry={() => void build()} className="mt-6" />}
+    </div>
+  );
+}

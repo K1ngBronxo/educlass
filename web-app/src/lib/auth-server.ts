@@ -3,26 +3,28 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const SESSION_COOKIE_NAME = "educlass_session";
 export const OAUTH_STATE_COOKIE_NAME = "educlass_oauth_state";
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 180;
+const SESSION_RENEW_AFTER_SECONDS = 60 * 60 * 24;
+
+export type Provider = "google" | "email" | "guest";
 
 export interface VerifiedSession {
   uid: string;
   email: string;
   name: string;
   picture?: string;
-  provider: "google" | "email";
+  provider: Provider;
   iat: number;
   exp: number;
 }
 
 function getSessionSecret(): string {
-  // Use dedicated AUTH_SECRET on Vercel; derive deterministic fallback from OAuth/Gemini secret in dev
-  return (
-    process.env.AUTH_SECRET ||
-    process.env.GOOGLE_CLIENT_SECRET ||
-    process.env.AUTH_GOOGLE_SECRET ||
-    "educlass-dev-session-secret-set-AUTH_SECRET-in-production"
-  );
+  const secret =
+    process.env.AUTH_SECRET || process.env.GOOGLE_CLIENT_SECRET || process.env.AUTH_GOOGLE_SECRET;
+  if (secret) return secret;
+  // A shared default would let anyone forge a session, so production must set one.
+  if (process.env.NODE_ENV === "production") throw new Error("AUTH_SECRET is not set");
+  return "educlass-local-development-only";
 }
 
 export function getGoogleOAuthConfig(req: NextRequest) {
@@ -101,6 +103,15 @@ export function readVerifiedSession(req: NextRequest): VerifiedSession | null {
   return parsed;
 }
 
+/** True when the session is valid but old enough to be reissued, so active students stay signed in. */
+export function shouldRenew(session: VerifiedSession): boolean {
+  return Math.floor(Date.now() / 1000) - session.iat > SESSION_RENEW_AFTER_SECONDS;
+}
+
+export function newGuestUid(): string {
+  return `usr_guest_${crypto.randomBytes(12).toString("hex")}`;
+}
+
 export function attachSessionCookie(res: NextResponse, sessionValue: string) {
   res.cookies.set(SESSION_COOKIE_NAME, sessionValue, {
     httpOnly: true,
@@ -150,22 +161,6 @@ export function verifyPasswordScrypt(password: string, stored: string): boolean 
   const storedBuf = Buffer.from(keyHex, "hex");
   if (derived.length !== storedBuf.length) return false;
   return crypto.timingSafeEqual(derived, storedBuf);
-}
-
-// Sliding-window in-memory rate limiter for auth & AI endpoints
-const rateBuckets = new Map<string, number[]>();
-
-export function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
-  const now = Date.now();
-  const prev = rateBuckets.get(key) ?? [];
-  const fresh = prev.filter((ts) => now - ts < windowMs);
-  if (fresh.length >= maxRequests) {
-    rateBuckets.set(key, fresh);
-    return false;
-  }
-  fresh.push(now);
-  rateBuckets.set(key, fresh);
-  return true;
 }
 
 export function getClientIp(req: NextRequest): string {

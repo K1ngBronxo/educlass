@@ -1,0 +1,95 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { Dumbbell, Library, MessageCircle, Route } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Mark, Wordmark } from "@/components/ui";
+import { useProfile } from "@/lib/session";
+
+const TABS = [
+  { href: "/app", label: "Today", icon: Route },
+  { href: "/app/tutor", label: "Tutor", icon: MessageCircle },
+  { href: "/app/library", label: "Library", icon: Library },
+  { href: "/app/practice", label: "Practice", icon: Dumbbell },
+];
+
+export default function TabsLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { name } = useProfile();
+  const isOn = (href: string) => (href === "/app" ? pathname === href : pathname.startsWith(href));
+  const initial = (name.trim()[0] ?? "Y").toUpperCase();
+  const youOn = pathname.startsWith("/app/you");
+
+  const avatar = (
+    <Link
+      href="/app/you"
+      aria-label="You and your settings"
+      aria-current={youOn ? "page" : undefined}
+      className={`press grid size-11 place-items-center rounded-full font-display text-[17px] font-semibold ${
+        youOn ? "bg-ink text-bg" : "bg-wash hover:bg-press"
+      }`}
+    >
+      {initial}
+    </Link>
+  );
+
+  return (
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-30 border-b border-transparent bg-bg md:border-line">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 md:px-8">
+          <Link href="/app" aria-label="EduClass, today">
+            <span className="hidden md:block">
+              <Wordmark />
+            </span>
+            <Mark className="size-7 md:hidden" />
+          </Link>
+          <nav aria-label="Main" className="hidden gap-1 md:flex">
+            {TABS.map((t) => (
+              <Link
+                key={t.href}
+                href={t.href}
+                aria-current={isOn(t.href) ? "page" : undefined}
+                className={`relative px-4 py-2.5 text-[16px] font-medium ${isOn(t.href) ? "text-bg" : "text-ink-2 hover:text-ink"}`}
+              >
+                {isOn(t.href) && (
+                  <motion.span
+                    layoutId="tab"
+                    className="absolute inset-0 rounded-full bg-ink"
+                    transition={{ type: "spring", stiffness: 480, damping: 40 }}
+                  />
+                )}
+                <span className="relative">{t.label}</span>
+              </Link>
+            ))}
+          </nav>
+          {avatar}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-5 pt-4 pb-32 md:px-8 md:pt-12 md:pb-24">{children}</main>
+
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        <div className="grid grid-cols-4">
+          {TABS.map(({ href, label, icon: Icon }) => {
+            const on = isOn(href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={on ? "page" : undefined}
+                className={`press flex h-16 flex-col items-center justify-center gap-1 text-[13px] font-medium ${on ? "text-ink" : "text-ink-3"}`}
+              >
+                <Icon className="size-6" strokeWidth={on ? 2.4 : 1.75} />
+                {label}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

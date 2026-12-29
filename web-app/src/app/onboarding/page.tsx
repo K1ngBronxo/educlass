@@ -1,266 +1,313 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { ArrowRight, Check, GraduationCap } from "lucide-react";
-import { APPLE_EASE, GlassButton } from "@/components/glass-ui";
-import { SHS_FORMS, SHS_PROGRAMMES, SHS_SCHOOLS, SUBJECTS } from "@/data/curriculum";
-import { useEduClass } from "@/lib/educlass-store";
+import { useEffect, useRef, useState } from "react";
+import { AddNotes } from "@/components/add-notes";
+import { SubjectPicker } from "@/components/subject-picker";
+import { Button, Choice, Field, IconButton, Mark, Meter, Problem, TextArea, Thinking } from "@/components/ui";
+import { daysToExam } from "@/lib/path";
+import { saveProfile, useProfile, useSession } from "@/lib/session";
+import { FORMS, PROGRAMMES, subjectById } from "@/lib/subjects";
+import { problemText, startPath } from "@/lib/tutor";
+import type { Feeling } from "@/lib/types";
+import { useAll } from "@/lib/vault";
 
-const AVATAR_SWATCHES = [
-  "#B44722",
-  "#2D5947",
-  "#334B69",
-  "#9C6E1D",
-  "#633D58",
-  "#1C1B19",
+const FEELINGS: { id: Feeling; label: string }[] = [
+  { id: "hard", label: "Hard" },
+  { id: "okay", label: "Okay" },
+  { id: "good", label: "Good" },
 ];
+const LAST = 7;
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { currentUser, ready, completeOnboarding } = useEduClass();
-
-  const [displayName, setDisplayName] = useState("");
-  const [school, setSchool] = useState(SHS_SCHOOLS[0]);
-  const [customSchool, setCustomSchool] = useState("");
-  const [formLevel, setFormLevel] = useState<string>("SHS 3");
-  const [programme, setProgramme] = useState<string>("General Science");
-  const [focusSubjects, setFocusSubjects] = useState<string[]>(["emaths", "core_maths", "physics"]);
-  const [avatarColor, setAvatarColor] = useState<string>(AVATAR_SWATCHES[0]);
-  const [bio, setBio] = useState("");
-
+  const { ready, session, offline } = useSession();
+  const profile = useProfile();
   useEffect(() => {
     if (!ready) return;
-    if (!currentUser) {
-      router.replace("/auth");
-      return;
-    }
-    if (currentUser.displayName && !displayName) {
-      setDisplayName(currentUser.displayName);
-    }
-  }, [ready, currentUser, router, displayName]);
+    if (!session) router.replace("/auth");
+    else if (profile.onboarded) router.replace("/app");
+  }, [ready, session, profile.onboarded, router]);
 
-  function toggleSubject(id: string) {
-    setFocusSubjects((prev) =>
-      prev.includes(id) ? (prev.length > 1 ? prev.filter((s) => s !== id) : prev) : [...prev, id],
+  if (!ready || !session || profile.onboarded || offline) {
+    return (
+      <div className="grid min-h-dvh place-items-center">
+        <Mark className="size-9 animate-pulse" />
+      </div>
     );
   }
+  return <Questions firstName={session.name.split(" ")[0] ?? ""} />;
+}
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!displayName.trim()) return;
-    completeOnboarding({
-      displayName: displayName.trim(),
-      school: school === "__other__" ? customSchool.trim() || "SHS Ghana" : school,
-      formLevel,
-      programme,
-      focusSubjects,
-      avatarColor,
-      bio,
-    });
-    router.push("/app");
-  }
+function Questions({ firstName }: { firstName: string }) {
+  const router = useRouter();
+  const p = useProfile();
+  const materials = useAll("material");
+  const [step, setStep] = useState(0);
+  const [back, setBack] = useState(false);
+  const [name, setName] = useState(p.name || firstName);
+  const [struggles, setStruggles] = useState(p.struggles);
+  const [exam, setExam] = useState(() => p.examDate || sessionStorage.getItem("educlass:exam") || "");
+  const title = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
 
-  if (!ready || !currentUser) {
-    return <div className="min-h-screen bg-[#F6F2E9]" />;
-  }
+  const go = (to: number) => {
+    moved.current = true;
+    setBack(to < step);
+    setStep(to);
+    window.scrollTo({ top: 0 });
+  };
+  const next = () => go(step + 1);
 
-  const initials = displayName
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("") || "ST";
+  // Screen readers hear each new question; the first screen keeps its own focus.
+  useEffect(() => {
+    if (moved.current) title.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  const hard = p.subjects.filter((s) => p.feelings[s] === "hard").map((s) => subjectById(s).name);
+  const days = daysToExam({ examDate: exam });
+
+  const heading = (text: string, sub?: string) => (
+    <div className="mb-8">
+      <h1 ref={title} tabIndex={-1} className="text-[36px] focus:outline-none md:text-[52px]">
+        {text}
+      </h1>
+      {sub && <p className="mt-3 max-w-[48ch] text-[18px] text-ink-2">{sub}</p>}
+    </div>
+  );
+  const cta = (label: string, disabled = false) => (
+    <Button type="submit" size="lg" disabled={disabled} className="mt-9">
+      {label}
+    </Button>
+  );
+
+  const screens: { body: React.ReactNode; submit?: () => void }[] = [
+    {
+      submit: () => {
+        saveProfile({ name: name.trim() });
+        next();
+      },
+      body: (
+        <>
+          {heading("What should we call you?")}
+          <Field label="Your first name" hideLabel placeholder="Your first name" autoComplete="given-name" autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+          {cta("Continue", !name.trim())}
+        </>
+      ),
+    },
+    {
+      submit: next,
+      body: (
+        <>
+          {heading(`Good to meet you, ${p.name}. What are you studying?`)}
+          <fieldset>
+            <legend className="mb-2 font-medium">Form</legend>
+            <div className="flex flex-wrap gap-2">
+              {FORMS.map((f) => (
+                <Choice key={f} on={p.form === f} onClick={() => saveProfile({ form: f })}>
+                  {f}
+                </Choice>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="mt-7">
+            <legend className="mb-2 font-medium">Programme</legend>
+            <div className="flex flex-wrap gap-2">
+              {PROGRAMMES.map((x) => (
+                <Choice key={x.name} on={p.programme === x.name} onClick={() => saveProfile({ programme: x.name })}>
+                  {x.name}
+                </Choice>
+              ))}
+            </div>
+          </fieldset>
+          {cta("Continue", !p.form || !p.programme)}
+        </>
+      ),
+    },
+    {
+      submit: next,
+      body: (
+        <>
+          {heading("Which subjects do you want help with?", "Pick the ones that matter most now. You can change this later.")}
+          <SubjectPicker programme={p.programme} value={p.subjects} onChange={(subjects) => saveProfile({ subjects })} />
+          {cta("Continue", !p.subjects.length)}
+        </>
+      ),
+    },
+    {
+      submit: next,
+      body: (
+        <>
+          {heading("How does each one feel?", "Be honest. We start with what is hard.")}
+          <ul className="divide-y divide-line border-y border-line">
+            {p.subjects.map((id) => (
+              <li key={id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+                <span className="text-[18px] font-medium">{subjectById(id).name}</span>
+                <span className="flex gap-1.5" role="group" aria-label={`${subjectById(id).name} feels`}>
+                  {FEELINGS.map((f) => (
+                    <Choice key={f.id} className="min-w-18" on={p.feelings[id] === f.id} onClick={() => saveProfile({ feelings: { ...p.feelings, [id]: f.id } })}>
+                      {f.label}
+                    </Choice>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {cta("Continue", p.subjects.some((s) => !p.feelings[s]))}
+        </>
+      ),
+    },
+    {
+      submit: () => {
+        saveProfile({ struggles: struggles.trim() });
+        next();
+      },
+      body: (
+        <>
+          {heading(
+            hard.length ? `What is hard about ${hard.slice(0, 2).join(" and ")}?` : "What would you like to get better at?",
+            "Say it the way you would tell a friend. Name a topic if you can.",
+          )}
+          <TextArea
+            label="What you find hard"
+            hideLabel
+            maxLength={800}
+            placeholder="I get lost when the question is in words..."
+            value={struggles}
+            onChange={(e) => setStruggles(e.target.value)}
+          />
+          {cta(struggles.trim() ? "Continue" : "I am not sure yet")}
+        </>
+      ),
+    },
+    {
+      submit: () => {
+        saveProfile({ examDate: exam });
+        next();
+      },
+      body: (
+        <>
+          {heading("When is your exam?", "Use your first paper, or your best guess.")}
+          <Field label="Exam date" hideLabel type="date" value={exam} onChange={(e) => setExam(e.target.value)} />
+          {days !== null && (
+            <p className="mt-4 text-[18px]">
+              <span className="font-semibold">{days} days</span> from today.
+            </p>
+          )}
+          <fieldset className="mt-8">
+            <legend className="mb-2 font-medium">Minutes you can study most days</legend>
+            <div className="grid max-w-md grid-cols-4 gap-2">
+              {[15, 30, 45, 60].map((m) => (
+                <Choice key={m} on={p.minutesPerDay === m} onClick={() => saveProfile({ minutesPerDay: m })}>
+                  {m}
+                </Choice>
+              ))}
+            </div>
+          </fieldset>
+          {cta(exam ? "Continue" : "I do not know the date yet")}
+        </>
+      ),
+    },
+    {
+      body: (
+        <>
+          {heading("Bring your notes", "Your tutor teaches from what your own teacher gave you. You can also do this later.")}
+          {materials.length > 0 && (
+            <ul className="mb-5 divide-y divide-line border-y border-line">
+              {materials.map((m) => (
+                <li key={m.id} className="flex justify-between gap-4 py-3">
+                  <span className="min-w-0 truncate font-medium">{m.title}</span>
+                  <span className="shrink-0 text-ink-2">Added</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <AddNotes key={materials.length} subjects={p.subjects} onAdded={() => {}} />
+          <Button size="lg" look={materials.length ? "solid" : "soft"} className="mt-8" onClick={next}>
+            {materials.length ? "Build my path" : "I will add notes later"}
+          </Button>
+        </>
+      ),
+    },
+    { body: <Building onDone={() => router.replace("/app")} /> },
+  ];
+
+  const screen = screens[step];
+  const Panel = screen.submit ? motion.form : motion.div; // The notes screen holds a form of its own.
+  return (
+    <div className="min-h-dvh overflow-x-clip">
+      <header className="mx-auto flex h-16 max-w-2xl items-center gap-3 px-5">
+        {step > 0 && step < LAST ? (
+          <IconButton label="Back" className="-ml-3" onClick={() => go(step - 1)}>
+            <ArrowLeft className="size-5" />
+          </IconButton>
+        ) : (
+          <Mark className="size-7" />
+        )}
+        <Meter value={step / LAST} label="Setup progress" className="flex-1" />
+      </header>
+      <main className="mx-auto max-w-2xl px-5 pt-8 pb-24 md:pt-[9vh]">
+        <AnimatePresence mode="wait" initial={false} custom={back}>
+          <Panel
+            key={step}
+            initial={{ opacity: 0, x: back ? -36 : 36 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: back ? 36 : -36 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onSubmit={(e: React.FormEvent) => {
+              e.preventDefault();
+              screen.submit?.();
+            }}
+          >
+            {screen.body}
+          </Panel>
+        </AnimatePresence>
+      </main>
+    </div>
+  );
+}
+
+function Building({ onDone }: { onDone: () => void }) {
+  const [problem, setProblem] = useState("");
+  const [turn, setTurn] = useState(0);
+  const started = useRef(-1);
+  const p = useProfile();
+
+  const finish = () => {
+    saveProfile({ onboarded: true });
+    onDone();
+  };
+  const done = useRef(finish);
+  done.current = finish;
+
+  useEffect(() => {
+    if (started.current === turn) return;
+    started.current = turn;
+    setProblem("");
+    startPath().then(
+      () => done.current(),
+      (err) => setProblem(problemText(err)),
+    );
+  }, [turn]);
 
   return (
-    <div className="min-h-screen bg-[#F6F2E9] flex items-center justify-center px-5 py-10">
-      <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: APPLE_EASE }}
-        className="w-full max-w-2xl glass-dock rounded-[24px] p-7 sm:p-9"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-7">
-          <div className="flex items-center gap-3.5">
-            <div
-              className="w-12 h-12 rounded-[14px] flex items-center justify-center text-[#FDFCF9] font-semibold text-[16px] shadow-sm transition-colors"
-              style={{ backgroundColor: avatarColor }}
-            >
-              {initials}
-            </div>
-            <div>
-              <h1 className="font-display text-[25px] font-medium leading-tight">
-                Personalize your study desk
-              </h1>
-              <p className="text-[13px] text-[#57534E]">
-                Signed in as <span className="text-[#1C1B19]">{currentUser.email}</span>
-              </p>
-            </div>
-          </div>
-
-          <span className="text-[11.5px] font-medium px-2.5 py-1 rounded-[8px] bg-[#E7EFEA] text-[#2D5947]">
-            100 Free Trial Credits
-          </span>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[12.5px] font-medium text-[#57534E] mb-1.5">
-                Display name
-              </label>
-              <input
-                type="text"
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="e.g. Ama Serwaa"
-                className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#FDFCF9] border border-[#1C1B19]/[0.14] text-[14px] focus:outline-none focus:border-[#B44722]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[12.5px] font-medium text-[#57534E] mb-1.5">
-                Avatar pigment
-              </label>
-              <div className="flex items-center gap-2.5 pt-1">
-                {AVATAR_SWATCHES.map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    onClick={() => setAvatarColor(hex)}
-                    aria-label={`Select color ${hex}`}
-                    className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
-                    style={{
-                      backgroundColor: hex,
-                      boxShadow: avatarColor === hex ? `0 0 0 2px #F6F2E9, 0 0 0 4px ${hex}` : undefined,
-                    }}
-                  >
-                    {avatarColor === hex && <Check className="w-4 h-4 text-white" />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-1">
-              <label className="block text-[12.5px] font-medium text-[#57534E] mb-1.5">
-                Form level
-              </label>
-              <select
-                value={formLevel}
-                onChange={(e) => setFormLevel(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#FDFCF9] border border-[#1C1B19]/[0.14] text-[14px] focus:outline-none focus:border-[#B44722]"
-              >
-                {SHS_FORMS.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-[12.5px] font-medium text-[#57534E] mb-1.5">
-                Programme
-              </label>
-              <select
-                value={programme}
-                onChange={(e) => setProgramme(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#FDFCF9] border border-[#1C1B19]/[0.14] text-[14px] focus:outline-none focus:border-[#B44722]"
-              >
-                {SHS_PROGRAMMES.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[12.5px] font-medium text-[#57534E] mb-1.5">
-              Senior High School
-            </label>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <select
-                value={school}
-                onChange={(e) => setSchool(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#FDFCF9] border border-[#1C1B19]/[0.14] text-[14px] focus:outline-none focus:border-[#B44722]"
-              >
-                {SHS_SCHOOLS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-                <option value="__other__">Other SHS in Ghana...</option>
-              </select>
-
-              {school === "__other__" && (
-                <input
-                  type="text"
-                  required
-                  value={customSchool}
-                  onChange={(e) => setCustomSchool(e.target.value)}
-                  placeholder="Enter your school name"
-                  className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#FDFCF9] border border-[#1C1B19]/[0.14] text-[14px] focus:outline-none focus:border-[#B44722]"
-                />
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[12.5px] font-medium text-[#57534E] mb-2">
-              Focus WASSCE subjects
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {SUBJECTS.map((s) => {
-                const active = focusSubjects.includes(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => toggleSubject(s.id)}
-                    className={`px-3 py-1.5 rounded-[10px] text-[13px] font-medium cursor-pointer transition-colors border ${
-                      active
-                        ? "bg-[#1C1B19] text-[#FDFCF9] border-[#1C1B19]"
-                        : "bg-[#FDFCF9] text-[#57534E] border-[#1C1B19]/[0.12] hover:border-[#1C1B19]/30"
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[12.5px] font-medium text-[#57534E] mb-1.5">
-              Short study goal (optional)
-            </label>
-            <input
-              type="text"
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder="e.g. Targeting 8As in WASSCE, looking for E-Maths & Bio prep partners"
-              className="w-full px-3.5 py-2.5 rounded-[12px] bg-[#FDFCF9] border border-[#1C1B19]/[0.14] text-[14px] focus:outline-none focus:border-[#B44722]"
-            />
-          </div>
-
-          <div className="pt-2 flex items-center justify-between gap-4">
-            <span className="inline-flex items-center gap-1.5 text-[12px] text-[#7D776F]">
-              <GraduationCap className="w-4 h-4 text-[#2D5947]" />
-              Editable anytime in Profile & Settings
-            </span>
-            <GlassButton variant="tinted" size="lg" type="submit">
-              Enter EDUCLASS
-              <ArrowRight className="w-4 h-4" />
-            </GlassButton>
-          </div>
-        </form>
-      </motion.div>
+    <div>
+      <h1 className="text-[36px] md:text-[52px]">Building your path, {p.name}</h1>
+      <p className="mt-3 mb-8 max-w-[48ch] text-[18px] text-ink-2">
+        We are choosing where to start from your subjects and what you told us.
+      </p>
+      {problem ? (
+        <>
+          <Problem text={problem} onRetry={() => setTurn((t) => t + 1)} />
+          <Button look="soft" size="lg" className="mt-5" onClick={finish}>
+            Go in and do this later
+          </Button>
+        </>
+      ) : (
+        <Thinking label="This takes a few seconds" />
+      )}
     </div>
   );
 }

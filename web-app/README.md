@@ -1,23 +1,33 @@
-# EDUCLASS Web SaaS (`web-app/`)
+# EduClass web app
 
-Next.js 16 + Convex + Convex Auth + Gemini Helium (`@google/genai`) SaaS web application for Ghanaian Senior High School (SHS) students.
+A study tutor for SHS students in Ghana. It learns about the student, reads their notes, builds a path to their exam and teaches one topic at a time. The design is explained in [docs/redesign.md](docs/redesign.md).
 
-## Deploy to Vercel + Convex (3 Steps)
+## Run it
 
-1. **Initialize Convex Cloud** (from `web-app/`):
-   ```bash
-   npx convex dev
-   ```
-   Copy `NEXT_PUBLIC_CONVEX_URL` and set `GEMINI_API_KEY` (plus optional `AUTH_GOOGLE_ID` & `AUTH_GOOGLE_SECRET`) in **Convex Dashboard → Environment Variables**.
+```bash
+npm install
+cp .env.example .env.local   # then fill it in
+npm run dev
+```
 
-2. **Import on Vercel**:
-   - Connect `K1ngBronxo/educlass` on [vercel.com/new](https://vercel.com/new).
-   - Set **Root Directory** to `web-app`.
-   - Set **Build Command** to `npx convex deploy --cmd 'npm run build'` (or `npm run build` for instant preview).
-   - Add environment variables: `CONVEX_DEPLOY_KEY`, `NEXT_PUBLIC_CONVEX_URL`, and `GEMINI_API_KEY`.
+`npm test` checks the study path and the AI output checks. `npm run build` makes the production build.
 
-3. **Run Locally**:
-   ```bash
-   npm install
-   npm run dev
-   ```
+## Settings
+
+Every setting is described in `.env.example`.
+
+| Setting | Without it |
+| --- | --- |
+| `AUTH_SECRET` | Sign-in does not work in production |
+| `GEMINI_API_KEY` | The app opens, but the tutor says it is switched off |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No Google button |
+| `NEXT_PUBLIC_CONVEX_URL`, `BACKEND_SECRET` | No email accounts, and work stays on one device |
+
+## Deploy on Vercel with Convex
+
+1. Import the repository on Vercel and set **Root Directory** to `web-app`.
+2. Add the settings above in Vercel.
+3. In the Convex dashboard, add `BACKEND_SECRET` with the same value.
+4. Add `CONVEX_DEPLOY_KEY` in Vercel and set the build command to `npx convex deploy --cmd 'npm run build'`.
+
+Browsers never talk to Convex. The Next.js server does, using `BACKEND_SECRET`.

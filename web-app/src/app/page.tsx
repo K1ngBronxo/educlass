@@ -1,416 +1,228 @@
 "use client";
 
-import React, { useRef } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
-import {
-  ArrowRight,
-  BookOpen,
-  CheckCircle2,
-  FileText,
-  GraduationCap,
-  Play,
-  Sparkles,
-  Users,
-} from "lucide-react";
-import { APPLE_EASE, APPLE_SPRING, GlassButton, SubjectPill } from "@/components/glass-ui";
-import { CURATED_PDFS, LIVE_CLASSES, SUBJECTS } from "@/data/curriculum";
-import { useEduClass } from "@/lib/educlass-store";
+import { useEffect, useRef, useState } from "react";
+import { Opening } from "@/components/landing/opening";
+import { StudyText } from "@/components/study-text";
+import { ThemeSwitch } from "@/components/theme-switch";
+import { Button, Choice, Field, LinkButton, Wordmark } from "@/components/ui";
+import { daysToExam } from "@/lib/path";
+import { useProfile, useSession } from "@/lib/session";
 
-function GoogleIcon() {
-  return (
-    <span className="w-5 h-5 rounded-full bg-white inline-flex items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(28,27,25,0.14)]">
-      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          fill="#4285F4"
-          d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"
-        />
-        <path
-          fill="#34A853"
-          d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3c-1.08.72-2.46 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.29v3.1A12 12 0 0 0 12 24Z"
-        />
-        <path
-          fill="#FBBC05"
-          d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28v-3.1H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.1Z"
-        />
-        <path
-          fill="#EA4335"
-          d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.94 1.19 15.23 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.1c.95-2.85 3.6-4.96 6.72-4.96Z"
-        />
-      </svg>
-    </span>
-  );
-}
+const EXAMPLES = [
+  {
+    subject: "Elective Maths",
+    said: "I can differentiate but I don't know what to do when they ask for turning points.",
+    reply:
+      "Good, then the hard part is already behind you. A turning point is where the curve stops going up and starts coming down, or the other way round. What do you think the gradient is at that exact spot?",
+  },
+  {
+    subject: "Chemistry",
+    said: "The mole. I just memorise the formula and hope.",
+    reply:
+      "Let us drop the formula for now. When you buy a crate of eggs, you say \"one crate\" instead of counting to 30. A mole is the chemist's crate. So if a crate is 30 eggs, how many eggs are in 2.5 crates?",
+  },
+  {
+    subject: "Economics",
+    said: "I mix up movement along the curve and a shift of the curve.",
+    reply:
+      "Many people do, and one question settles it. Think of waakye. If the seller raises the price, you buy less. If your pocket money goes up, you buy more at the same price. Which of those two changes has nothing to do with the price itself?",
+  },
+];
+
+const STEPS = [
+  {
+    title: "It asks what you know",
+    text: "Before teaching anything, your tutor finds out where you are. Saying \"I know nothing about this\" is a fine answer.",
+    show: (
+      <div className="grid gap-4">
+        <StudyText text="Projectile motion is what happens when you throw something and gravity takes over. What do you remember about it from class?" />
+        <p className="max-w-[80%] justify-self-end rounded-3xl rounded-br-lg bg-wash px-4 py-2.5">only that there is an angle</p>
+      </div>
+    ),
+  },
+  {
+    title: "It teaches from your notes",
+    text: "Small steps, plain English, and a question after each one. If you get lost, it explains another way.",
+    show: (
+      <StudyText
+        text={"Split the throw into two motions that do not affect each other.\n\n$$u_x = u\\cos\\theta \\qquad u_y = u\\sin\\theta$$\n\nSideways, nothing slows it down. Upwards, gravity does. Which one decides how long it stays in the air?"}
+      />
+    ),
+  },
+  {
+    title: "You try, it watches",
+    text: "You work the problem. When something goes wrong, it points to the line where it happened.",
+    show: (
+      <div className="grid gap-4">
+        <p className="max-w-[80%] justify-self-end rounded-3xl rounded-br-lg bg-wash px-4 py-2.5">T = 20 × 0.5 / 10 = 1 s</p>
+        <StudyText text="Your $u\sin\theta$ is right. That gives the time to reach the top. What still has to happen before the ball lands?" />
+      </div>
+    ),
+  },
+  {
+    title: "Then it checks",
+    text: "A few questions on what you just covered. What you miss comes back tomorrow. What you know comes back later.",
+    show: (
+      <div className="grid gap-2">
+        <p className="mb-1 font-medium">At the highest point, the vertical velocity is</p>
+        {["equal to u", "zero", "at its greatest"].map((o, i) => (
+          <p key={o} className={`flex items-center justify-between rounded-2xl border-2 px-4 py-3 ${i === 1 ? "border-yes bg-yes-wash" : "border-line"}`}>
+            {o}
+            {i === 1 && <Check className="size-5 text-yes" aria-label="Correct" />}
+          </p>
+        ))}
+      </div>
+    ),
+  },
+];
 
 export default function LandingPage() {
-  const { currentUser, ready } = useEduClass();
-  const router = useRouter();
-  const heroRef = useRef<HTMLElement | null>(null);
-  const prefersReducedMotion = useReducedMotion();
+  const { session } = useSession();
+  const { onboarded } = useProfile();
+  const startHref = session ? "/app" : "/auth";
+  const [past, setPast] = useState(false);
+  const main = useRef<HTMLElement>(null);
 
-  const { scrollYProgress } = useScroll({
-    target: heroRef,
-    offset: ["start start", "end start"],
-  });
-
-  const deskY = useTransform(scrollYProgress, [0, 1], prefersReducedMotion ? [0, 0] : [0, -24]);
-  const cardY = useTransform(scrollYProgress, [0, 1], prefersReducedMotion ? [0, 0] : [0, 18]);
-
-  const workspaceHref = !ready
-    ? "/auth"
-    : currentUser
-      ? currentUser.onboarded
-        ? "/app"
-        : "/onboarding"
-      : "/auth?mode=signup";
+  // Over the opening scene the header floats. Over text it needs a solid ground.
+  useEffect(() => {
+    const opening = main.current?.firstElementChild;
+    if (!opening) return;
+    const seen = new IntersectionObserver(([e]) => setPast(!e.isIntersecting), { rootMargin: "-64px 0px 0px 0px" });
+    seen.observe(opening);
+    return () => seen.disconnect();
+  }, []);
 
   return (
-    <div className="min-h-screen bg-[#F6F2E9] text-[#1C1B19]">
-      {/* Scene Hero: clean editorial opening, zero top nav bar, zero tag pills, zero tech jargon */}
-      <section ref={heroRef} className="relative overflow-hidden">
-        <div className="max-w-6xl mx-auto px-5 sm:px-6 pt-9 pb-16 lg:pt-14 lg:pb-24">
-          <div className="flex items-center justify-between gap-4 mb-12 lg:mb-16">
-            <Link href="/" className="inline-flex items-center gap-2.5">
-              <img
-                src="/images/app_icon.png"
-                alt="EDUCLASS"
-                className="w-8 h-8 rounded-[9px] object-cover"
-              />
-              <span className="text-[14px] font-semibold tracking-[0.16em] text-[#1C1B19]">
-                EDUCLASS
-              </span>
-            </Link>
-
-            {currentUser ? (
-              <GlassButton
-                variant="tinted"
-                size="sm"
-                onClick={() => router.push(currentUser.onboarded ? "/app" : "/onboarding")}
-              >
-                Open workspace
-                <ArrowRight className="w-3.5 h-3.5" />
-              </GlassButton>
-            ) : (
-              <Link
-                href="/auth"
-                className="text-[13.5px] font-medium text-[#57534E] hover:text-[#1C1B19] transition-colors"
-              >
-                Sign in
-              </Link>
-            )}
-          </div>
-
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.52, ease: APPLE_EASE }}
-              className="lg:col-span-6 relative z-10"
-            >
-              <h1 className="font-display text-[42px] sm:text-[56px] font-medium leading-[1.04] text-[#1C1B19]">
-                Prepare for exams 2x faster, grounded in your own notes
-              </h1>
-
-              <p className="mt-5 text-[16px] leading-[1.64] text-[#57534E] max-w-[52ch]">
-                Turn your PDFs, photos, and class notes into a 10-step mastery plan with an
-                interactive AI whiteboard, step-by-step problem scanner, audio podcasts, oral &
-                written mock exams, live classes, and study groups.
-              </p>
-
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                {currentUser ? (
-                  <GlassButton
-                    variant="tinted"
-                    size="lg"
-                    onClick={() => router.push(workspaceHref)}
-                  >
-                    Continue to EDUCLASS
-                    <ArrowRight className="w-4 h-4" />
-                  </GlassButton>
-                ) : (
-                  <>
-                    <GlassButton
-                      variant="tinted"
-                      size="lg"
-                      onClick={() => {
-                        window.location.href = "/api/auth/google";
-                      }}
-                    >
-                      <GoogleIcon />
-                      Continue with Google
-                    </GlassButton>
-                    <GlassButton
-                      variant="clear"
-                      size="lg"
-                      onClick={() => router.push("/auth?mode=signup")}
-                    >
-                      Create student account
-                      <ArrowRight className="w-4 h-4" />
-                    </GlassButton>
-                  </>
-                )}
-              </div>
-
-              <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-[#7D776F]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[#B44722]" />
-                  100 free trial AI credits with Google
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <GraduationCap className="w-4 h-4 text-[#334B69]" />
-                  8 WASSCE subjects ready
-                </span>
-              </div>
-            </motion.div>
-
-            {/* Layered Spatial Hero Composition */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.985 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.62, ease: APPLE_EASE, delay: 0.08 }}
-              className="lg:col-span-6 relative"
-            >
-              <div className="relative rounded-[24px] overflow-hidden border border-[#1C1B19]/[0.09] bg-[#F6F2E9] shadow-[0_24px_60px_-28px_rgba(28,27,25,0.22)]">
-                <motion.div style={{ y: deskY }} className="will-change-transform">
-                  <img
-                    src="/images/hero_desk.jpg"
-                    alt="Study desk with exercise notebook, scientific calculator, compass, and textbooks"
-                    className="w-full h-[330px] sm:h-[395px] object-cover object-right scale-[1.04]"
-                  />
-                </motion.div>
-
-                <motion.div
-                  style={{ y: cardY }}
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ ...APPLE_SPRING, delay: 0.24 }}
-                  className="absolute left-4 bottom-4 right-4 sm:right-auto sm:w-[304px] glass-dock rounded-[18px] p-4 will-change-transform"
-                >
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#2D5947]">
-                      <img src="/icons/notebook.png" alt="" className="w-4 h-4" />
-                      EduClass AI Tutor
-                    </span>
-                    <span className="font-mono-num text-[10.5px] text-[#7D776F]">
-                      2 PDFs active
-                    </span>
-                  </div>
-                  <p className="text-[13px] font-medium text-[#1C1B19] leading-snug">
-                    &ldquo;Find the turning points of y = x³ − 3x² − 9x + 5 and classify each.&rdquo;
-                  </p>
-                  <div className="mt-2.5 flex items-center gap-1.5 flex-wrap">
-                    <span className="px-2 py-0.5 rounded-[6px] bg-[#EEE9DF] text-[10.5px] text-[#57534E]">
-                      E-Maths Calculus · Sec 2
-                    </span>
-                    <span className="px-2 py-0.5 rounded-[6px] bg-[#E7EFEA] text-[10.5px] text-[#2D5947]">
-                      WAEC Marking Scheme
-                    </span>
-                  </div>
-                </motion.div>
-              </div>
-            </motion.div>
-          </div>
+    <div>
+      <header className={`fixed inset-x-0 top-0 z-40 ${past ? "bg-bg" : ""}`}>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 md:px-8">
+          <Link href="/" aria-label="EduClass home" className="rounded-full bg-bg py-1.5 pr-3">
+            <Wordmark />
+          </Link>
+          <LinkButton href={startHref} look="soft">
+            {session && onboarded ? "Open EduClass" : "Sign in"}
+          </LinkButton>
         </div>
-      </section>
+      </header>
 
-      {/* Subject Strip */}
-      <section className="border-y border-[#1C1B19]/[0.08] bg-[#FDFCF9]/70 py-4">
-        <div className="max-w-6xl mx-auto px-5 sm:px-6 flex items-center gap-2.5 overflow-x-auto">
-          <span className="text-[12px] font-medium text-[#7D776F] shrink-0 mr-2">
-            Subjects
-          </span>
-          {SUBJECTS.map((s) => (
-            <SubjectPill key={s.id} subjectId={s.id} />
-          ))}
-        </div>
-      </section>
+      <main ref={main}>
+        <Opening startHref={startHref} />
+        <Listen />
+        <Lesson />
+        <ExamDate startHref={startHref} />
+      </main>
 
-      {/* Feature Bento */}
-      <section id="features" className="max-w-6xl mx-auto px-5 sm:px-6 py-16 lg:py-22">
-        <div className="max-w-xl mb-10">
-          <p className="text-[12px] font-medium text-[#B44722] mb-2">Built for real study sessions</p>
-          <h2 className="font-display text-[30px] sm:text-[36px] font-medium leading-[1.12]">
-            Everything you need for exam prep in one calm space
-          </h2>
-        </div>
-
-        <div className="grid md:grid-cols-12 gap-5">
-          <div className="md:col-span-7 paper-card rounded-[20px] p-6 flex flex-col justify-between overflow-hidden relative">
-            <div className="flex items-start justify-between gap-4">
-              <div className="max-w-[50ch]">
-                <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#2D5947] mb-2">
-                  <BookOpen className="w-4 h-4" />
-                  Personal AI Study Studio
-                </div>
-                <h3 className="font-display text-[23px] font-medium">
-                  Upload PDFs & class notes, generate Study Guides and Flashcards
-                </h3>
-                <p className="text-[14px] text-[#57534E] mt-2 leading-relaxed">
-                  Keep all your study PDFs and class notes in one private library. Toggle active
-                  sources and ask EduClass AI for step-by-step explanations, flashcards, or WASSCE
-                  practice questions.
-                </p>
-              </div>
-              <img
-                src="/icons/notebook.png"
-                alt=""
-                className="w-14 h-14 shrink-0 hidden sm:block"
-              />
-            </div>
-            <div className="mt-5 rounded-[14px] overflow-hidden border border-[#1C1B19]/[0.08]">
-              <img
-                src="/images/ai_studio_banner.jpg"
-                alt="Open study notebook with diagrams, highlighter and pencil"
-                className="w-full h-44 object-cover object-right"
-              />
-            </div>
-          </div>
-
-          <div className="md:col-span-5 paper-card rounded-[20px] p-6 flex flex-col justify-between">
-            <div>
-              <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#B44722] mb-2">
-                <CheckCircle2 className="w-4 h-4" />
-                Live WASSCE Quiz Rooms
-              </div>
-              <h3 className="font-display text-[23px] font-medium">
-                Timed drills with real student leaderboards
-              </h3>
-              <p className="text-[14px] text-[#57534E] mt-2 leading-relaxed">
-                Practice with curated WAEC objective banks or host custom rooms for your study
-                group. Every submission ranks students live by school and score.
-              </p>
-            </div>
-            <div className="mt-6 flex items-center justify-center bg-[#F6F2E9] rounded-[14px] p-4 border border-[#1C1B19]/[0.06]">
-              <img
-                src="/images/quiz_spot.png"
-                alt="Brass stopwatch and exam sheet"
-                className="w-36 h-36 object-contain"
-              />
-            </div>
-          </div>
-
-          <div className="md:col-span-5 paper-card rounded-[20px] p-6 flex flex-col justify-between">
-            <div>
-              <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#334B69] mb-2">
-                <Play className="w-4 h-4" />
-                Classes & Short Tutorials
-              </div>
-              <h3 className="font-display text-[22px] font-medium">
-                {LIVE_CLASSES.length} curated lessons & group-assigned schedules
-              </h3>
-              <p className="text-[14px] text-[#57534E] mt-2 leading-relaxed">
-                Watch focused revision classes and short topic tutorials alongside group-scheduled
-                sessions with live countdowns.
-              </p>
-            </div>
-            <div className="mt-5 rounded-[14px] overflow-hidden border border-[#1C1B19]/[0.08]">
-              <img
-                src="/images/classes_cover.jpg"
-                alt="Sunlit classroom chalkboard"
-                className="w-full h-40 object-cover"
-              />
-            </div>
-          </div>
-
-          <div className="md:col-span-7 paper-card rounded-[20px] p-6 flex flex-col justify-between">
-            <div className="flex items-start justify-between gap-4">
-              <div className="max-w-[50ch]">
-                <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#633D58] mb-2">
-                  <Users className="w-4 h-4" />
-                  Study Groups & Edu News
-                </div>
-                <h3 className="font-display text-[22px] font-medium">
-                  Focused #general rooms, sub-channels, friends & school bulletins
-                </h3>
-                <p className="text-[14px] text-[#57534E] mt-2 leading-relaxed">
-                  Create study groups with an open{" "}
-                  <code className="font-mono-num text-[12.5px] bg-[#EEE9DF] px-1.5 py-0.5 rounded">
-                    #general
-                  </code>{" "}
-                  channel and topic sub-groups, connect with classmates, and stay updated on exam
-                  and school notices.
-                </p>
-              </div>
-              <img src="/icons/groups.png" alt="" className="w-12 h-12 shrink-0 hidden sm:block" />
-            </div>
-            <div className="mt-5 grid sm:grid-cols-2 gap-3">
-              <div className="rounded-[14px] overflow-hidden border border-[#1C1B19]/[0.08]">
-                <img
-                  src="/images/groups_cover.jpg"
-                  alt="Library study table"
-                  className="w-full h-36 object-cover"
-                />
-              </div>
-              <div className="rounded-[14px] overflow-hidden border border-[#1C1B19]/[0.08]">
-                <img
-                  src="/images/news_cover.jpg"
-                  alt="School noticeboard"
-                  className="w-full h-36 object-cover"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Bottom CTA */}
-      <section className="max-w-6xl mx-auto px-5 sm:px-6 pb-20">
-        <div className="glass-panel rounded-[24px] p-8 sm:p-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center gap-2 text-[12px] font-medium text-[#2D5947] mb-2">
-              <FileText className="w-4 h-4" />
-              {CURATED_PDFS.length} WASSCE study PDFs included
-            </div>
-            <h2 className="font-display text-[26px] sm:text-[30px] font-medium">
-              Start studying smarter today
-            </h2>
-            <p className="text-[14px] text-[#57534E] mt-1 max-w-[50ch]">
-              Sign in with your Google account to unlock 100 free trial AI credits, pick your
-              subjects, and open your study workspace in seconds.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {currentUser ? (
-              <GlassButton
-                variant="tinted"
-                size="lg"
-                onClick={() => router.push(workspaceHref)}
-              >
-                Open workspace
-                <ArrowRight className="w-4 h-4" />
-              </GlassButton>
-            ) : (
-              <>
-                <GlassButton
-                  variant="tinted"
-                  size="lg"
-                  onClick={() => {
-                    window.location.href = "/api/auth/google";
-                  }}
-                >
-                  <GoogleIcon />
-                  Continue with Google
-                </GlassButton>
-                <GlassButton
-                  variant="clear"
-                  size="lg"
-                  onClick={() => router.push("/auth?mode=signup")}
-                >
-                  Email sign up
-                </GlassButton>
-              </>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <footer className="border-t border-[#1C1B19]/[0.08] py-6 px-5 sm:px-6 text-[12.5px] text-[#7D776F]">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>© 2026 EDUCLASS</span>
-          <span>Student Study Workspace · Classes · Quizzes · Notes</span>
+      <footer className="border-t border-line">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-5 px-5 py-8 md:px-8">
+          <p className="text-[15px] text-ink-2">EduClass. Made in Ghana for SHS students.</p>
+          <ThemeSwitch />
         </div>
       </footer>
     </div>
+  );
+}
+
+function Listen() {
+  const [at, setAt] = useState(0);
+  const example = EXAMPLES[at];
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-24 md:px-8 md:py-40">
+      <h2 className="max-w-[16ch] text-[clamp(2.4rem,5.4vw,4.8rem)] leading-none tracking-[-0.03em]">It starts by listening to you</h2>
+      <div className="mt-10 grid gap-10 md:mt-16 md:grid-cols-[260px_minmax(0,1fr)] md:gap-20">
+        <div>
+          <p className="mb-3 font-medium">Which one gives you trouble?</p>
+          <div className="flex flex-wrap gap-2 md:flex-col md:items-stretch">
+            {EXAMPLES.map((e, i) => (
+              <Choice key={e.subject} on={i === at} onClick={() => setAt(i)} className="md:text-left">
+                {e.subject}
+              </Choice>
+            ))}
+          </div>
+        </div>
+        <div className="min-h-[340px] md:min-h-[300px]" aria-live="polite">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={at} exit={{ opacity: 0, transition: { duration: 0.12 } }} className="grid gap-6 text-[19px] md:text-[23px]">
+              <motion.p
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="max-w-[34ch] justify-self-end rounded-[28px] rounded-br-lg bg-ink px-6 py-4 text-bg"
+              >
+                {example.said}
+              </motion.p>
+              <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.35, duration: 0.45 } }} className="max-w-[46ch]">
+                {example.reply}
+              </motion.p>
+              <p className="text-[15px] text-ink-2">An example of how a lesson opens.</p>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Lesson() {
+  return (
+    <section className="border-t border-line">
+      <div className="mx-auto max-w-6xl px-5 py-24 md:grid md:grid-cols-2 md:gap-20 md:px-8 md:py-40">
+        <div className="mb-14 md:mb-0">
+          <div className="md:sticky md:top-[30vh]">
+            <h2 className="max-w-[12ch] text-[clamp(2.4rem,5.4vw,4.8rem)] leading-none tracking-[-0.03em]">Never a quiz out of nowhere</h2>
+            <p className="mt-5 max-w-[38ch] text-[18px] text-ink-2 md:text-[20px]">
+              Every lesson follows the same calm order, so you are only tested on what you have been taught.
+            </p>
+          </div>
+        </div>
+        <ol className="grid gap-20 md:gap-[22vh] md:py-[8vh]">
+          {STEPS.map((s) => (
+            <li key={s.title}>
+              <h3 className="text-[28px] md:text-[34px]">{s.title}</h3>
+              <p className="mt-2 mb-6 max-w-[44ch] text-[17px] text-ink-2">{s.text}</p>
+              <motion.div
+                initial={{ clipPath: "inset(0% 0% 100% 0% round 28px)" }}
+                whileInView={{ clipPath: "inset(0% 0% 0% 0% round 28px)" }}
+                viewport={{ once: true, margin: "0px 0px -18% 0px" }}
+                transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                className="rounded-[28px] border border-line p-6 text-[17px] md:p-8"
+              >
+                {s.show}
+              </motion.div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function ExamDate({ startHref }: { startHref: string }) {
+  const router = useRouter();
+  const [date, setDate] = useState("");
+  const days = daysToExam({ examDate: date });
+  return (
+    <section className="border-t border-line">
+      <form
+        className="mx-auto max-w-3xl px-5 py-28 text-center md:py-48"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (days !== null) sessionStorage.setItem("educlass:exam", date);
+          router.push(startHref);
+        }}
+      >
+        <h2 className="text-[clamp(2.6rem,6.4vw,5.6rem)] leading-none tracking-[-0.03em]">
+          {days === null ? "When is your exam?" : days === 0 ? "It is today. Good luck." : `${days} ${days === 1 ? "day" : "days"}. Use them well.`}
+        </h2>
+        <div className="mx-auto mt-10 grid max-w-sm gap-3">
+          <Field label="Exam date" hideLabel type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <Button type="submit" size="lg">
+            {days === null ? "Start learning" : "Plan my days"}
+          </Button>
+        </div>
+      </form>
+    </section>
   );
 }
