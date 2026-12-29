@@ -19,8 +19,8 @@ Every setting is described in `.env.example`.
 | Setting | Without it |
 | --- | --- |
 | `AUTH_SECRET` | Sign-in does not work in production |
-| `TRIAL_SECRET` | Trial setup fails closed |
-| `GEMINI_API_KEY` | Only needed for legacy shared usage with `GEMINI_TRIAL=false` |
+| `TRIAL_SECRET` | Only needed with `GEMINI_TRIAL=true` |
+| `GEMINI_API_KEY` | The app opens, but the tutor says it is switched off |
 | `THESYS_API_KEY` | The tutor chat answers in plain text instead of drawing graphs, tables and working |
 | `OPENUI_MODEL` | The tutor chat uses `google/gemini-4-hydrogen-free`, which has a limited quota |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No Google button |
@@ -37,7 +37,7 @@ Browsers never talk to Convex. The Next.js server does, using `BACKEND_SECRET`.
 
 ## Seven-day Gemini trial
 
-Trial mode is the default. It disables shared Gemini and Thesys use for all tutor and study requests. Only Google accounts with an active trial can use AI. Other study features remain available. Setting `GEMINI_TRIAL=false` explicitly restores the legacy shared-key behavior.
+Trial mode is off by default. Setting `GEMINI_TRIAL=true` turns it on. It then disables shared Gemini and Thesys use for all tutor and study requests. Only Google accounts with an active trial can use AI. Other study features remain available.
 
 **Before deployment** check [Gemini API terms](https://ai.google.dev/gemini-api/terms), particularly age restrictions, permitted audiences, regional eligibility and unpaid-service data use. Educlass serves school students. Do not launch for an ineligible audience or send sensitive student data. The bridge does not verify age. Google sets quota and model availability. Seven days refers to Educlass access and grants no Google credits.
 

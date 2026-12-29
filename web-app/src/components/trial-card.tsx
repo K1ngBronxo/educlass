@@ -187,7 +187,7 @@ function Setup({ home }: { home: boolean }) {
         </>
       ) : null}
       {problem && (
-        <p role="alert" className="text-wrong">
+        <p role="alert" className="text-no">
           {problem}
         </p>
       )}

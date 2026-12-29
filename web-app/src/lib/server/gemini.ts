@@ -54,8 +54,9 @@ function toSteps(turns: Turn[]): Interactions.Step[] {
 
 function explain(err: unknown): TutorError {
   if (err instanceof TutorError) return err;
-
   const status = Number((err as { status?: unknown })?.status);
+  // The message can hold a student's words, so only the kind of failure is logged.
+  console.error("Gemini request failed:", (err as Error)?.name, status || "");
   if (status === 429) return new TutorError("The tutor is very busy. Try again in a minute.", 429);
   return new TutorError("The tutor could not answer just now. Try again.", 502);
 }

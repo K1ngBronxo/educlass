@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-export const bridge = process.env.GEMINI_TRIAL !== "false";
+/** Off unless someone asks for it: while it is on, the shared tutor keys are ignored and every student needs a Google Cloud project. */
+export const bridge = process.env.GEMINI_TRIAL === "true";
 
 function key() {
   const hex = process.env.TRIAL_SECRET || "";
