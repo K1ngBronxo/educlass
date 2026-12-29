@@ -109,13 +109,13 @@ export default function LandingPage() {
               className="lg:col-span-6 relative z-10"
             >
               <h1 className="font-display text-[42px] sm:text-[56px] font-medium leading-[1.04] text-[#1C1B19]">
-                Your WASSCE desk, grounded in your own notes
+                Prepare for exams 2x faster, grounded in your own notes
               </h1>
 
               <p className="mt-5 text-[16px] leading-[1.64] text-[#57534E] max-w-[52ch]">
-                Upload your PDFs and class notes into a personal study notebook, join live video
-                lessons, compete on timed quiz leaderboards, and revise with classmates in focused
-                study groups.
+                Turn your PDFs, photos, and class notes into a 10-step mastery plan with an
+                interactive AI whiteboard, step-by-step problem scanner, audio podcasts, oral &
+                written mock exams, live classes, and study groups.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">

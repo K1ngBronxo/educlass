@@ -35,14 +35,56 @@ export interface StudentSource {
   createdAt: number;
 }
 
+export type StudioMode =
+  | "chat"
+  | "socratic"
+  | "study_guide"
+  | "flashcards"
+  | "practice_quiz"
+  | "guided_lesson"
+  | "podcast"
+  | "true_false"
+  | "knowledge_gaps"
+  | "oral_mock"
+  | "written_mock"
+  | "whiteboard_steps";
+
 export interface AiStudioMessage {
   id: string;
   ownerUid: string;
   role: "user" | "assistant";
-  mode: "chat" | "study_guide" | "flashcards" | "practice_quiz";
+  mode: StudioMode;
   text: string;
+  imagePreview?: string;
   citations: string[];
   modelLabel?: string;
+  createdAt: number;
+}
+
+export interface ExamPlan {
+  id: string;
+  ownerUid: string;
+  title: string;
+  subjectId: string;
+  examDate: string;
+  targetGrade: string;
+  completedSteps: number[];
+  materialNotes: string;
+  createdAt: number;
+}
+
+export interface WhiteboardStep {
+  title: string;
+  formula: string;
+  explanation: string;
+  highlight: string;
+}
+
+export interface WhiteboardSession {
+  id: string;
+  ownerUid: string;
+  prompt: string;
+  steps: WhiteboardStep[];
   createdAt: number;
 }
 
@@ -131,6 +173,9 @@ interface UserPrefs {
   bookmarkedNewsIds: string[];
   creditsTotal: number;
   creditsUsed: number;
+  streakDays: number;
+  weeklyMinutes: number[];
+  lastStudyDayKey: string;
 }
 
 interface PersistedDatabase {
@@ -138,6 +183,8 @@ interface PersistedDatabase {
   prefsByUid: Record<string, UserPrefs>;
   sources: StudentSource[];
   aiMessages: AiStudioMessage[];
+  examPlans: ExamPlan[];
+  whiteboardSessions: WhiteboardSession[];
   groups: StudyGroup[];
   groupMessages: GroupChatMessage[];
   assignedClasses: AssignedClass[];
@@ -156,6 +203,9 @@ const DEFAULT_PREFS: UserPrefs = {
   bookmarkedNewsIds: [],
   creditsTotal: 100,
   creditsUsed: 0,
+  streakDays: 1,
+  weeklyMinutes: [12, 18, 15, 22, 14, 9, 16],
+  lastStudyDayKey: "",
 };
 
 const EMPTY_DB: PersistedDatabase = {
@@ -163,6 +213,8 @@ const EMPTY_DB: PersistedDatabase = {
   prefsByUid: {},
   sources: [],
   aiMessages: [],
+  examPlans: [],
+  whiteboardSessions: [],
   groups: [],
   groupMessages: [],
   assignedClasses: [],
@@ -222,6 +274,9 @@ interface EduClassContextValue {
   creditsRemaining: number;
   creditsTotal: number;
   creditsPlan: string;
+  streakDays: number;
+  weeklyMinutes: number[];
+  logStudyMinutes: (minutes: number) => void;
   togglePrefItem: (
     field: "activeCuratedPdfIds" | "completedDailyTopicIds" | "savedPdfIds" | "bookmarkedNewsIds",
     id: string,
@@ -234,8 +289,26 @@ interface EduClassContextValue {
   deleteSource: (sourceId: string) => void;
   myAiMessages: AiStudioMessage[];
   aiThinking: boolean;
-  askEduClassAi: (prompt: string, mode?: "chat" | "study_guide" | "flashcards" | "practice_quiz") => Promise<void>;
+  askEduClassAi: (
+    prompt: string,
+    mode?: StudioMode,
+    image?: { base64: string; mimeType: string; previewUrl: string },
+  ) => Promise<string | null>;
   clearAiChat: () => void;
+  // Exam Prep Plans (10-Step Mastery Path)
+  myExamPlans: ExamPlan[];
+  createExamPlan: (input: {
+    title: string;
+    subjectId: string;
+    examDate: string;
+    targetGrade: string;
+    materialNotes: string;
+  }) => ExamPlan | null;
+  toggleExamPlanStep: (planId: string, stepNumber: number) => void;
+  deleteExamPlan: (planId: string) => void;
+  // Interactive AI Whiteboard Sessions
+  myWhiteboardSessions: WhiteboardSession[];
+  saveWhiteboardSession: (prompt: string, steps: WhiteboardStep[]) => WhiteboardSession | null;
   // Groups & Assigned Classes
   groups: StudyGroup[];
   createGroup: (name: string, subjectId: string, motto: string, subChannels: string[]) => StudyGroup | null;
@@ -639,14 +712,46 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     [db.aiMessages, sessionUid],
   );
 
+  const logStudyMinutes = useCallback(
+    (minutes: number) => {
+      if (!sessionUid || minutes <= 0) return;
+      const now = new Date();
+      const dayIdx = (now.getDay() + 6) % 7; // Mon=0 .. Sun=6
+      const dayKey = now.toISOString().slice(0, 10);
+      persist((prev) => {
+        const cur = { ...DEFAULT_PREFS, ...(prev.prefsByUid[sessionUid] ?? {}) };
+        const nextWeek = [...(cur.weeklyMinutes?.length === 7 ? cur.weeklyMinutes : DEFAULT_PREFS.weeklyMinutes)];
+        nextWeek[dayIdx] = (nextWeek[dayIdx] ?? 0) + minutes;
+        const streakDays =
+          cur.lastStudyDayKey && cur.lastStudyDayKey !== dayKey
+            ? (cur.streakDays ?? 1) + 1
+            : Math.max(1, cur.streakDays ?? 1);
+        return {
+          ...prev,
+          prefsByUid: {
+            ...prev.prefsByUid,
+            [sessionUid]: {
+              ...cur,
+              weeklyMinutes: nextWeek,
+              streakDays,
+              lastStudyDayKey: dayKey,
+            },
+          },
+        };
+      });
+    },
+    [sessionUid, persist],
+  );
+
   const askEduClassAi = useCallback(
     async (
       prompt: string,
-      mode: "chat" | "study_guide" | "flashcards" | "practice_quiz" = "chat",
-    ) => {
-      if (!sessionUid || !currentUser) return;
-      const clean = prompt.trim();
-      if (!clean) return;
+      mode: StudioMode = "chat",
+      image?: { base64: string; mimeType: string; previewUrl: string },
+    ): Promise<string | null> => {
+      if (!sessionUid || !currentUser) return null;
+      const clean = prompt.trim() || (image ? "Solve and explain this problem step by step." : "");
+      if (!clean && !image) return null;
 
       const userMsg: AiStudioMessage = {
         id: makeUid("msg"),
@@ -654,6 +759,7 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
         role: "user",
         mode,
         text: clean,
+        imagePreview: image?.previewUrl,
         citations: [],
         createdAt: Date.now(),
       };
@@ -686,6 +792,8 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
             prompt: clean,
             mode,
             sources: [...customBlocks, ...curatedBlocks],
+            imageBase64: image?.base64,
+            imageMimeType: image?.mimeType,
             student: {
               name: currentUser.displayName,
               school: currentUser.school,
@@ -700,12 +808,13 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
           model?: string;
         };
 
+        const replyText = data.text ?? "Could not generate a response right now.";
         const aiMsg: AiStudioMessage = {
           id: makeUid("msg"),
           ownerUid: sessionUid,
           role: "assistant",
           mode,
-          text: data.text ?? "Could not generate a response right now.",
+          text: replyText,
           citations: data.citations ?? [],
           modelLabel: data.model ?? "EduClass AI",
           createdAt: Date.now(),
@@ -724,6 +833,8 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
             },
           };
         });
+        logStudyMinutes(3);
+        return replyText;
       } catch {
         const errMsg: AiStudioMessage = {
           id: makeUid("msg"),
@@ -735,11 +846,105 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
           createdAt: Date.now(),
         };
         persist((prev) => ({ ...prev, aiMessages: [...prev.aiMessages, errMsg] }));
+        return null;
       } finally {
         setAiThinking(false);
       }
     },
-    [sessionUid, currentUser, currentPrefs, mySources, persist],
+    [sessionUid, currentUser, currentPrefs, mySources, persist, logStudyMinutes],
+  );
+
+  const myExamPlans = useMemo(
+    () => (sessionUid ? (db.examPlans ?? []).filter((p) => p.ownerUid === sessionUid) : []),
+    [db.examPlans, sessionUid],
+  );
+
+  const createExamPlan = useCallback(
+    (input: {
+      title: string;
+      subjectId: string;
+      examDate: string;
+      targetGrade: string;
+      materialNotes: string;
+    }) => {
+      if (!sessionUid) return null;
+      const plan: ExamPlan = {
+        id: makeUid("plan"),
+        ownerUid: sessionUid,
+        title: input.title.trim() || "WASSCE Exam Prep",
+        subjectId: input.subjectId,
+        examDate: input.examDate,
+        targetGrade: input.targetGrade || "A1",
+        completedSteps: [],
+        materialNotes: input.materialNotes.trim(),
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({
+        ...prev,
+        examPlans: [plan, ...(prev.examPlans ?? [])],
+      }));
+      logStudyMinutes(4);
+      return plan;
+    },
+    [sessionUid, persist, logStudyMinutes],
+  );
+
+  const toggleExamPlanStep = useCallback(
+    (planId: string, stepNumber: number) => {
+      if (!sessionUid) return;
+      persist((prev) => ({
+        ...prev,
+        examPlans: (prev.examPlans ?? []).map((p) => {
+          if (p.id !== planId || p.ownerUid !== sessionUid) return p;
+          const exists = p.completedSteps.includes(stepNumber);
+          return {
+            ...p,
+            completedSteps: exists
+              ? p.completedSteps.filter((n) => n !== stepNumber)
+              : [...p.completedSteps, stepNumber].sort((a, b) => a - b),
+          };
+        }),
+      }));
+      logStudyMinutes(5);
+    },
+    [sessionUid, persist, logStudyMinutes],
+  );
+
+  const deleteExamPlan = useCallback(
+    (planId: string) => {
+      if (!sessionUid) return;
+      persist((prev) => ({
+        ...prev,
+        examPlans: (prev.examPlans ?? []).filter((p) => !(p.id === planId && p.ownerUid === sessionUid)),
+      }));
+    },
+    [sessionUid, persist],
+  );
+
+  const myWhiteboardSessions = useMemo(
+    () =>
+      sessionUid ? (db.whiteboardSessions ?? []).filter((w) => w.ownerUid === sessionUid) : [],
+    [db.whiteboardSessions, sessionUid],
+  );
+
+  const saveWhiteboardSession = useCallback(
+    (prompt: string, steps: WhiteboardStep[]) => {
+      if (!sessionUid) return null;
+      const item: WhiteboardSession = {
+        id: makeUid("wb"),
+        ownerUid: sessionUid,
+        prompt: prompt.trim(),
+        steps,
+        createdAt: Date.now(),
+      };
+      persist((prev) => ({
+        ...prev,
+        whiteboardSessions: [item, ...(prev.whiteboardSessions ?? [])].slice(0, 20),
+      }));
+      logStudyMinutes(4);
+      return item;
+    },
+    [sessionUid, persist, logStudyMinutes],
   );
 
   const clearAiChat = useCallback(() => {
@@ -1042,6 +1247,11 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     currentUser?.provider === "google"
       ? "Google Free Trial · 100 AI credits"
       : "Starter Free Trial · 100 AI credits";
+  const streakDays = currentPrefs.streakDays ?? 1;
+  const weeklyMinutes =
+    currentPrefs.weeklyMinutes?.length === 7
+      ? currentPrefs.weeklyMinutes
+      : DEFAULT_PREFS.weeklyMinutes;
 
   const value: EduClassContextValue = {
     ready,
@@ -1057,6 +1267,9 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     creditsRemaining,
     creditsTotal,
     creditsPlan,
+    streakDays,
+    weeklyMinutes,
+    logStudyMinutes,
     togglePrefItem,
     mySources,
     addTextNote,
@@ -1067,6 +1280,12 @@ export function EduClassProvider({ children }: { children: React.ReactNode }) {
     aiThinking,
     askEduClassAi,
     clearAiChat,
+    myExamPlans,
+    createExamPlan,
+    toggleExamPlanStep,
+    deleteExamPlan,
+    myWhiteboardSessions,
+    saveWhiteboardSession,
     groups: db.groups,
     createGroup,
     joinGroup,
