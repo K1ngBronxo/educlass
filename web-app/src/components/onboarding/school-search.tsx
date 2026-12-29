@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Search, X } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { markMatch, School, SchoolRow, searchSchools } from "@/lib/schools";
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowUp, Camera, X } from "lucide-react";
+import { ArrowUp, Camera, X } from "@/components/icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { preparePhoto } from "@/lib/files";
 import { PhotoFile, problemText, visibleText } from "@/lib/tutor";
 import type { ChatMessage } from "@/lib/types";
 import { StudyText } from "./study-text";
+import { VisualReply } from "./visual-reply";
 import { IconButton, Problem, Thinking } from "./ui";
 
 export function Messages({
@@ -14,12 +15,15 @@ export function Messages({
   busy,
   problem,
   onRetry,
+  onAsk,
 }: {
   messages: ChatMessage[];
   live: string;
   busy: boolean;
   problem: string;
   onRetry: () => void;
+  /** Set in the open tutor chat, where replies can be drawn and can offer a next question. */
+  onAsk?: (text: string) => void;
 }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -40,21 +44,29 @@ export function Messages({
     if (follow.current) end.current?.scrollIntoView({ block: "end" });
   }, [messages.length, lastIsStudent, live, problem]);
 
-  const text = visibleText(live);
+  const text = onAsk ? live : visibleText(live);
   return (
     <div className="flex flex-col gap-6">
       {messages.map((m) => (
-        <Bubble key={m.id} message={m} />
+        <Bubble key={m.id} message={m} onAsk={onAsk} />
       ))}
-      {busy && (text ? <StudyText text={text} className="max-w-[62ch] text-[17px]" /> : <Thinking label="Thinking" />)}
+      {busy &&
+        (!text ? (
+          <Thinking label="Thinking" />
+        ) : onAsk ? (
+          <VisualReply text={text} streaming />
+        ) : (
+          <StudyText text={text} className="max-w-[62ch] text-[17px]" />
+        ))}
       {problem && <Problem text={problem} onRetry={onRetry} />}
       <div ref={end} className="scroll-mb-44" />
     </div>
   );
 }
 
-function Bubble({ message }: { message: ChatMessage }) {
+function Bubble({ message, onAsk }: { message: ChatMessage; onAsk?: (text: string) => void }) {
   if (message.role === "tutor") {
+    if (onAsk) return <VisualReply text={message.text} onAsk={onAsk} />;
     return <StudyText text={visibleText(message.text)} className="max-w-[62ch] text-[17px]" />;
   }
   return (
@@ -164,7 +176,7 @@ export function Composer({
           disabled={!ready}
           className="press grid size-11 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:bg-press disabled:text-ink-3"
         >
-          <ArrowUp className="size-5" strokeWidth={2.4} />
+          <ArrowUp className="size-5" />
         </button>
       </div>
     </form>

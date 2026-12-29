@@ -1,6 +1,6 @@
 "use client";
 
-import { FileUp, PenLine } from "lucide-react";
+import { FileUp, PenLine } from "@/components/icons";
 import { useRef, useState } from "react";
 import { STARTER_PACKS, StarterPack } from "@/data/starter";
 import { ACCEPT, MAX_TEXT, readFiles } from "@/lib/files";
@@ -148,7 +148,7 @@ export function AddNotes({ subjects, onAdded }: { subjects: string[]; onAdded: (
             className="press grid min-h-48 place-items-center rounded-3xl border-2 border-dashed border-edge p-6 text-center hover:border-ink hover:bg-wash"
           >
             <span className="grid justify-items-center gap-1.5">
-              <FileUp className="mb-2 size-7" strokeWidth={1.75} />
+              <FileUp className="mb-2 size-7" />
               <span className="font-display text-[20px] font-semibold">Choose a PDF or photos</span>
               <span className="text-[15px] text-ink-2">Printed, handwritten or scanned</span>
             </span>

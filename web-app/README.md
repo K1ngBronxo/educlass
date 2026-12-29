@@ -20,6 +20,8 @@ Every setting is described in `.env.example`.
 | --- | --- |
 | `AUTH_SECRET` | Sign-in does not work in production |
 | `GEMINI_API_KEY` | The app opens, but the tutor says it is switched off |
+| `THESYS_API_KEY` | The tutor chat answers in plain text instead of drawing graphs, tables and working |
+| `OPENUI_MODEL` | The tutor chat uses `google/gemini-4-hydrogen-free`, which has a limited quota |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No Google button |
 | `NEXT_PUBLIC_CONVEX_URL`, `BACKEND_SECRET` | No email accounts, and work stays on one device |
 

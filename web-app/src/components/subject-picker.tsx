@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CORE, PROGRAMMES, SUBJECTS, subjectById } from "@/lib/subjects";
+import { SubjectIcon } from "./icons";
 import { Choice } from "./ui";
 
 /** Shows the subjects for the student's programme first, with the rest one tap away. */
@@ -26,7 +27,10 @@ export function SubjectPicker({
     <div className="flex flex-wrap gap-2">
       {shown.map((id) => (
         <Choice key={id} on={value.includes(id)} onClick={() => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])}>
-          {subjectById(id).name}
+          <span className="flex items-center gap-2.5">
+            <SubjectIcon id={id} />
+            {subjectById(id).name}
+          </span>
         </Choice>
       ))}
       {!all && (

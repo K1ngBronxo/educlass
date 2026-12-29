@@ -1,0 +1,461 @@
+{
+  "root": "Answer",
+  "components": {
+    "Answer": {
+      "signature": "Answer(children: (Text | KeyIdea | Working | Graph | Bars | Compare | Flow | QuickCheck | Next)[])",
+      "description": "The whole reply, top to bottom."
+    },
+    "Text": {
+      "signature": "Text(text: string)",
+      "description": "One or two short paragraphs of plain speech. Light Markdown: **bold** and - lists. Maths in $...$."
+    },
+    "KeyIdea": {
+      "signature": "KeyIdea(text: string)",
+      "description": "The single sentence worth remembering, highlighted. At most one per reply."
+    },
+    "Working": {
+      "signature": "Working(title: string, steps: Step[])",
+      "description": "Numbered working for a calculation or proof, one Step per line."
+    },
+    "Step": {
+      "signature": "Step(does: string, maths: string, why?: string)",
+      "description": "One line of working. does: what this step does, a few words. maths: LaTeX without $ signs. why: optional short reason."
+    },
+    "Graph": {
+      "signature": "Graph(title: string, xLabel: string, yLabel: string, xMin: number, xMax: number, curves: Curve[], marks?: Mark[])",
+      "description": "Axes with up to three Curves drawn from xMin to xMax, and optional Marks. For functions, motion, demand and supply, and plotted readings."
+    },
+    "Curve": {
+      "signature": "Curve(name: string, formula: string)",
+      "description": "A line on a Graph. name: its label. formula: plain text in x only, using + - * / ^ ( ) sqrt sin cos tan ln log exp abs pi. sin, cos and tan take radians."
+    },
+    "Mark": {
+      "signature": "Mark(label: string, x: number, y: number)",
+      "description": "A labelled point on a Graph, such as a root, a turning point or a reading."
+    },
+    "Bars": {
+      "signature": "Bars(title: string, unit: string, labels: string[], values: number[])",
+      "description": "Compares up to eight amounts. unit: such as \"%\" or \"GH₵\", or \"\" for none. labels and values are the same length."
+    },
+    "Compare": {
+      "signature": "Compare(title: string, columns: string[], rows: string[][])",
+      "description": "A table for telling similar things apart. columns: two to four headings. rows: each a list of short cells, one per column."
+    },
+    "Flow": {
+      "signature": "Flow(title: string, stages: Stage[])",
+      "description": "A process or chain of causes in order, three to six Stages. For cycles, how a law is passed, or events that lead to each other."
+    },
+    "Stage": {
+      "signature": "Stage(name: string, note: string)",
+      "description": "One stage of a Flow. note: one short sentence."
+    },
+    "QuickCheck": {
+      "signature": "QuickCheck(question: string, options: string[], answer: number, why: string)",
+      "description": "One question the student taps to answer. options: three or four. answer: position of the correct option, counting from 0. why: one or two sentences shown afterwards."
+    },
+    "Next": {
+      "signature": "Next(asks: string[])",
+      "description": "Two or three things the student can tap to say next, each under 45 characters. Always last."
+    }
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Answer": {
+        "$ref": "#/$defs/Answer"
+      },
+      "Text": {
+        "$ref": "#/$defs/Text"
+      },
+      "KeyIdea": {
+        "$ref": "#/$defs/KeyIdea"
+      },
+      "Working": {
+        "$ref": "#/$defs/Working"
+      },
+      "Step": {
+        "$ref": "#/$defs/Step"
+      },
+      "Graph": {
+        "$ref": "#/$defs/Graph"
+      },
+      "Curve": {
+        "$ref": "#/$defs/Curve"
+      },
+      "Mark": {
+        "$ref": "#/$defs/Mark"
+      },
+      "Bars": {
+        "$ref": "#/$defs/Bars"
+      },
+      "Compare": {
+        "$ref": "#/$defs/Compare"
+      },
+      "Flow": {
+        "$ref": "#/$defs/Flow"
+      },
+      "Stage": {
+        "$ref": "#/$defs/Stage"
+      },
+      "QuickCheck": {
+        "$ref": "#/$defs/QuickCheck"
+      },
+      "Next": {
+        "$ref": "#/$defs/Next"
+      }
+    },
+    "required": [
+      "Answer",
+      "Text",
+      "KeyIdea",
+      "Working",
+      "Step",
+      "Graph",
+      "Curve",
+      "Mark",
+      "Bars",
+      "Compare",
+      "Flow",
+      "Stage",
+      "QuickCheck",
+      "Next"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/KeyIdea"
+                },
+                {
+                  "$ref": "#/$defs/Working"
+                },
+                {
+                  "$ref": "#/$defs/Graph"
+                },
+                {
+                  "$ref": "#/$defs/Bars"
+                },
+                {
+                  "$ref": "#/$defs/Compare"
+                },
+                {
+                  "$ref": "#/$defs/Flow"
+                },
+                {
+                  "$ref": "#/$defs/QuickCheck"
+                },
+                {
+                  "$ref": "#/$defs/Next"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "The whole reply, top to bottom."
+      },
+      "Text": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "One or two short paragraphs of plain speech. Light Markdown: **bold** and - lists. Maths in $...$."
+      },
+      "KeyIdea": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "The single sentence worth remembering, highlighted. At most one per reply."
+      },
+      "Working": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Step"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "steps"
+        ],
+        "additionalProperties": false,
+        "description": "Numbered working for a calculation or proof, one Step per line."
+      },
+      "Step": {
+        "type": "object",
+        "properties": {
+          "does": {
+            "type": "string"
+          },
+          "maths": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "does",
+          "maths"
+        ],
+        "additionalProperties": false,
+        "description": "One line of working. does: what this step does, a few words. maths: LaTeX without $ signs. why: optional short reason."
+      },
+      "Graph": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "xLabel": {
+            "type": "string"
+          },
+          "yLabel": {
+            "type": "string"
+          },
+          "xMin": {
+            "type": "number"
+          },
+          "xMax": {
+            "type": "number"
+          },
+          "curves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Curve"
+            }
+          },
+          "marks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Mark"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "xLabel",
+          "yLabel",
+          "xMin",
+          "xMax",
+          "curves"
+        ],
+        "additionalProperties": false,
+        "description": "Axes with up to three Curves drawn from xMin to xMax, and optional Marks. For functions, motion, demand and supply, and plotted readings."
+      },
+      "Curve": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "formula": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "formula"
+        ],
+        "additionalProperties": false,
+        "description": "A line on a Graph. name: its label. formula: plain text in x only, using + - * / ^ ( ) sqrt sin cos tan ln log exp abs pi. sin, cos and tan take radians."
+      },
+      "Mark": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false,
+        "description": "A labelled point on a Graph, such as a root, a turning point or a reading."
+      },
+      "Bars": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "unit",
+          "labels",
+          "values"
+        ],
+        "additionalProperties": false,
+        "description": "Compares up to eight amounts. unit: such as \"%\" or \"GH₵\", or \"\" for none. labels and values are the same length."
+      },
+      "Compare": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "title",
+          "columns",
+          "rows"
+        ],
+        "additionalProperties": false,
+        "description": "A table for telling similar things apart. columns: two to four headings. rows: each a list of short cells, one per column."
+      },
+      "Flow": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Stage"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "stages"
+        ],
+        "additionalProperties": false,
+        "description": "A process or chain of causes in order, three to six Stages. For cycles, how a law is passed, or events that lead to each other."
+      },
+      "Stage": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "note"
+        ],
+        "additionalProperties": false,
+        "description": "One stage of a Flow. note: one short sentence."
+      },
+      "QuickCheck": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "answer": {
+            "type": "number"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "options",
+          "answer",
+          "why"
+        ],
+        "additionalProperties": false,
+        "description": "One question the student taps to answer. options: three or four. answer: position of the correct option, counting from 0. why: one or two sentences shown afterwards."
+      },
+      "Next": {
+        "type": "object",
+        "properties": {
+          "asks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "asks"
+        ],
+        "additionalProperties": false,
+        "description": "Two or three things the student can tap to say next, each under 45 characters. Always last."
+      }
+    }
+  },
+  "id": "educlass-tutor"
+}

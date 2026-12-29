@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, FileText, MessageCircle, MoreHorizontal, Moon, School as SchoolIcon, Sun, Users, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, FileText, MessageCircle, MoreHorizontal, Moon, ROLE_ICONS, School as SchoolIcon, SubjectIcon, Sun, Users, Volume2, VolumeX } from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -242,14 +242,18 @@ function Steps() {
         <>
           {heading("First, who are you?", "We will make a study plan together. It takes about three minutes.")}
           <div className="grid gap-2.5 sm:grid-cols-2">
-            {ROLES.map((r) => (
-              <button key={r.id} type="button" onClick={() => choose({ role: r.id })} className={`${card(moved.current && p.role === r.id)} min-h-21`}>
-                <span>
-                  <span className="block font-display text-[21px] font-semibold">{r.label}</span>
-                  <span className="block text-[15px] opacity-70">{r.note}</span>
-                </span>
-              </button>
-            ))}
+            {ROLES.map((r) => {
+              const Picture = ROLE_ICONS[r.id];
+              return (
+                <button key={r.id} type="button" onClick={() => choose({ role: r.id })} className={`${card(moved.current && p.role === r.id)} min-h-21`}>
+                  <Picture className="size-10 shrink-0" />
+                  <span>
+                    <span className="block font-display text-[21px] font-semibold">{r.label}</span>
+                    <span className="block text-[15px] opacity-70">{r.note}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <p className="mt-6 text-[15px] text-ink-2">
             Been here before?{" "}
@@ -430,7 +434,10 @@ function Steps() {
           <ul className="divide-y divide-line border-y border-line">
             {p.subjects.map((id) => (
               <li key={id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
-                <span className="text-[18px] font-medium">{subjectById(id).name}</span>
+                <span className="flex items-center gap-3 text-[18px] font-medium">
+                  <SubjectIcon id={id} />
+                  {subjectById(id).name}
+                </span>
                 <span className="flex gap-1.5" role="group" aria-label={`${subjectById(id).name} feels`}>
                   {FEELINGS.map((f) => (
                     <Choice key={f.id} className="min-w-18" on={p.feelings[id] === f.id} onClick={() => { tap(); saveProfile({ feelings: { ...p.feelings, [id]: f.id } }); }}>
@@ -739,7 +746,7 @@ function Steps() {
           ) : (
             <div className="grid gap-3">
               <button type="button" onClick={() => { tap(); setAdding(true); }} className={`${card(!materials.length)} items-start py-6`}>
-                <FileText className="mt-0.5 size-7 shrink-0" strokeWidth={1.75} />
+                <FileText className="mt-0.5 size-7 shrink-0" />
                 <span>
                   <span className="block font-display text-[23px] leading-tight font-semibold">{materials.length ? "Add more notes" : "Yes, I have notes"}</span>
                   <span className="mt-1 block text-[16px] opacity-75">A PDF, or photos of an exercise book. Best for lessons that match your class.</span>
@@ -747,7 +754,7 @@ function Steps() {
               </button>
               {!materials.length && (
                 <button type="button" onClick={() => { tap(); next(); }} className={`${card(false)} items-start py-6`}>
-                  <MessageCircle className="mt-0.5 size-7 shrink-0" strokeWidth={1.75} />
+                  <MessageCircle className="mt-0.5 size-7 shrink-0" />
                   <span>
                     <span className="block font-display text-[23px] leading-tight font-semibold">Not right now</span>
                     <span className="mt-1 block text-[16px] text-ink-2">Your tutor starts from what you told us. Add notes later in your library.</span>
@@ -887,15 +894,15 @@ function NeedArt({ need }: { need: Need }) {
         <>
           <path d="M20 112V34Q20 26 28 26H78Q86 26 86 34V112" transform="rotate(-6 53 112)" />
           <path d="M32 58H52M32 72H60M32 86H48" transform="rotate(-6 53 112)" opacity=".5" />
-          <circle cx="83" cy="42" r="23" fill="currentColor" />
-          <path d="M83 27V42L93 49" stroke="var(--bg)" className="[button[aria-pressed=true]_&]:stroke-(--ink)" />
+          <circle cx="83" cy="42" r="23" fill="var(--gold)" />
+          <path d="M83 27V42L93 49" stroke="#000" />
           <path d="M83 13V19" />
         </>
       )}
       {need === "grades" && (
         <>
           <path d="M16 112V88H38V112M38 112V66H60V112M60 112V42H82V112" />
-          <path d="M82 112V20H104V112" fill="currentColor" />
+          <path d="M82 112V20H104V112" fill="var(--gold)" />
           <path d="M18 68L42 46L60 24" strokeDasharray="1 7" />
         </>
       )}
@@ -903,8 +910,8 @@ function NeedArt({ need }: { need: Need }) {
         <>
           <path d="M14 112L22 50L68 56L61 112" />
           <path d="M34 112V36H84V112" fill="var(--bg)" className="[button[aria-pressed=true]_&]:fill-(--ink)" />
-          <path d="M52 112V22H104V112" fill="currentColor" />
-          <path d="M64 42H92M64 54H92M64 66H82" stroke="var(--bg)" className="[button[aria-pressed=true]_&]:stroke-(--ink)" />
+          <path d="M52 112V22H104V112" fill="var(--gold)" />
+          <path d="M64 42H92M64 54H92M64 66H82" stroke="#000" />
         </>
       )}
     </svg>
@@ -923,7 +930,7 @@ function GoalDial({ goal, onChange }: { goal: string; onChange: (id: string) => 
           <motion.path
             d="M16 112A94 94 0 0 1 204 112"
             fill="none"
-            stroke="var(--ink)"
+            stroke="var(--gold)"
             strokeWidth="14"
             strokeLinecap="round"
             initial={false}
@@ -976,7 +983,7 @@ function Look({ heading, foot }: { heading: React.ReactNode; foot: React.ReactNo
           className="grid size-28 place-items-center rounded-full bg-ink text-bg"
         >
           <motion.span key={String(dark)} initial={{ rotate: -70, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }}>
-            {dark ? <Moon className="size-12" strokeWidth={1.75} /> : <Sun className="size-12" strokeWidth={1.75} />}
+            {dark ? <Moon className="size-12" /> : <Sun className="size-12" />}
           </motion.span>
         </motion.span>
       </button>

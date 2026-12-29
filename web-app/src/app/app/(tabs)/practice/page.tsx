@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Cards, Repair, SubjectIcon } from "@/components/icons";
 import { LinkButton, Meter } from "@/components/ui";
 import { useStudyPath } from "@/lib/hooks";
 import { subjectById } from "@/lib/subjects";
@@ -32,8 +33,8 @@ export default function PracticePage() {
     <div className="max-w-3xl">
       <h1 className="text-[34px] md:text-[44px]">Practice</h1>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <Pile n={missed} href="/app/practice/mistakes" title="Questions you missed" none="Nothing left to fix" action="Try them again" />
-        <Pile n={due} href="/app/practice/cards" title="Cards to go over" none="No cards due" action="Go through them" />
+        <Pile icon={Repair} n={missed} href="/app/practice/mistakes" title="Questions you missed" none="Nothing left to fix" action="Try them again" />
+        <Pile icon={Cards} n={due} href="/app/practice/cards" title="Cards to go over" none="No cards due" action="Go through them" />
       </div>
       {topics.length > 0 && (
         <section className="mt-12">
@@ -42,7 +43,8 @@ export default function PracticePage() {
           <ul className="mt-4 divide-y divide-line border-y border-line">
             {topics.map((t) => (
               <li key={t.id}>
-                <Link href={`/app/learn/${t.id}?check=1`} className="group flex items-center gap-5 py-4">
+                <Link href={`/app/learn/${t.id}?check=1`} className="group flex items-center gap-4 py-4">
+                  <SubjectIcon id={t.subjectId} className="size-7" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[18px] font-semibold underline-offset-4 group-hover:underline">{t.title}</span>
                     <span className="block text-[15px] text-ink-2">
@@ -61,9 +63,10 @@ export default function PracticePage() {
   );
 }
 
-function Pile({ n, href, title, none, action }: { n: number; href: string; title: string; none: string; action: string }) {
+function Pile({ icon: Icon, n, href, title, none, action }: { icon: typeof Cards; n: number; href: string; title: string; none: string; action: string }) {
   return (
     <div className="flex flex-col items-start rounded-[28px] bg-wash p-6">
+      <Icon className="mb-5 size-9" />
       <p className="font-display text-[56px] leading-none font-semibold tabular-nums">{n}</p>
       <p className="mt-2 mb-6 text-[17px]">{n ? title : none}</p>
       {n > 0 && (

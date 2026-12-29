@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { SubjectIcon, X } from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SubjectPicker } from "@/components/subject-picker";
@@ -59,8 +59,11 @@ export default function YouPage() {
         <ul className="mt-4 grid gap-5">
           {subjects.map((s) => (
             <li key={s.id}>
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="text-[17px] font-medium">{subjectById(s.id).name}</span>
+              <div className="flex items-center justify-between gap-4">
+                <span className="flex items-center gap-2.5 text-[17px] font-medium">
+                  <SubjectIcon id={s.id} />
+                  {subjectById(s.id).name}
+                </span>
                 <span className="text-[15px] text-ink-2">{s.total ? `${s.secure} of ${s.total} ${s.total === 1 ? "topic" : "topics"} secure` : "No topics yet"}</span>
               </div>
               <Meter value={s.total ? s.secure / s.total : 0} label={`${subjectById(s.id).name}, topics secure`} className="mt-2" />

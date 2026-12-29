@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { Check } from "lucide-react";
+import { Check, SubjectIcon } from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -14,18 +14,21 @@ import { useProfile, useSession } from "@/lib/session";
 
 const EXAMPLES = [
   {
+    id: "emaths",
     subject: "Elective Maths",
     said: "I can differentiate but I don't know what to do when they ask for turning points.",
     reply:
       "Good, then the hard part is already behind you. A turning point is where the curve stops going up and starts coming down, or the other way round. What do you think the gradient is at that exact spot?",
   },
   {
+    id: "chemistry",
     subject: "Chemistry",
     said: "The mole. I just memorise the formula and hope.",
     reply:
       "Let us drop the formula for now. When you buy a crate of eggs, you say \"one crate\" instead of counting to 30. A mole is the chemist's crate. So if a crate is 30 eggs, how many eggs are in 2.5 crates?",
   },
   {
+    id: "economics",
     subject: "Economics",
     said: "I mix up movement along the curve and a shift of the curve.",
     reply:
@@ -138,7 +141,10 @@ function Listen() {
           <div className="flex flex-wrap gap-2 md:flex-col md:items-stretch">
             {EXAMPLES.map((e, i) => (
               <Choice key={e.subject} on={i === at} onClick={() => setAt(i)} className="md:text-left">
-                {e.subject}
+                <span className="flex items-center gap-2.5">
+                  <SubjectIcon id={e.id} />
+                  {e.subject}
+                </span>
               </Choice>
             ))}
           </div>

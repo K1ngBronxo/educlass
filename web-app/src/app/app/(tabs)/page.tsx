@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Flame, Repair, SubjectIcon } from "@/components/icons";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, LinkButton, Problem, Thinking } from "@/components/ui";
@@ -65,7 +65,8 @@ function NextCard({ step, optional }: { step: Step; optional: boolean }) {
       animate={{ opacity: 1, y: 0 }}
       className="mt-6 rounded-[32px] bg-ink p-7 text-bg md:p-10"
     >
-      <p className="text-[16px] opacity-75">
+      <p className="flex items-center gap-2.5 text-[16px]">
+        <SubjectIcon id={step.subjectId} className="size-7" />
         {subjectById(step.subjectId).name}, about {step.minutes} minutes
       </p>
       <h2 className="mt-2 text-[32px] md:text-[44px]">{step.title}</h2>
@@ -91,14 +92,14 @@ function Steps({ title, steps, quiet }: { title: string; steps: Step[]; quiet?: 
       <ol className="mt-4">
         {shown.map((s, i) => (
           <li key={s.topicId} className="relative">
-            {i < shown.length - 1 && <span aria-hidden="true" className="absolute top-9 -bottom-3 left-[9px] w-0.5 bg-line" />}
-            <Link href={linkFor(s)} className="group flex gap-5 py-3">
+            {i < shown.length - 1 && <span aria-hidden="true" className="absolute top-14 -bottom-2 left-[21px] w-0.5 bg-line" />}
+            <Link href={linkFor(s)} className="group flex gap-4 py-3">
               <span
                 aria-hidden="true"
-                className={`relative mt-1 size-5 shrink-0 rounded-full border-2 bg-bg transition-colors duration-200 group-hover:bg-ink ${
-                  quiet ? "border-edge" : "border-ink"
-                }`}
-              />
+                className={`grid size-11 shrink-0 place-items-center rounded-2xl transition-colors duration-200 group-hover:bg-gold-wash ${quiet ? "bg-wash" : "bg-gold-wash"}`}
+              >
+                {s.kind === "repair" ? <Repair className="size-6" /> : <SubjectIcon id={s.subjectId} className={`size-6 ${quiet ? "duo-off" : ""}`} />}
+              </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[18px] font-semibold underline-offset-4 group-hover:underline">{s.title}</span>
                 <span className="block text-[15px] text-ink-2">
@@ -150,7 +151,7 @@ function Week({
           <li key={d.key} className="grid justify-items-center gap-1.5">
             <span className="relative h-10 w-3 overflow-hidden rounded-full bg-press md:h-16 md:w-4" aria-hidden="true">
               <span
-                className="absolute inset-0 origin-bottom rounded-full bg-ink transition-transform duration-500 ease-out"
+                className="absolute inset-0 origin-bottom rounded-full bg-gold transition-transform duration-500 ease-out"
                 style={{ transform: `scaleY(${Math.min(1, d.minutes / goal)})` }}
               />
             </span>
@@ -165,7 +166,11 @@ function Week({
       </ul>
       <p className="mt-2 text-[15px] text-ink-2">
         {minutesToday} of {goal} min today
-        {streak > 1 && `, ${streak} days in a row`}
+        {streak > 1 && (
+          <span className="flex items-center gap-1.5 font-medium text-ink">
+            <Flame className="size-5" /> {streak} days in a row
+          </span>
+        )}
         {time && <span className="block">Best time, {time}</span>}
       </p>
     </div>

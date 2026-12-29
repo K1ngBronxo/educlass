@@ -11,7 +11,7 @@ function Page({ children }: { children: React.ReactNode }) {
   return (
     <svg viewBox="0 0 120 136" className="size-full overflow-visible" aria-hidden="true">
       <path d="M22 8H82L106 32V116Q106 128 94 128H22Q10 128 10 116V20Q10 8 22 8Z" fill="var(--bg)" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
-      <path d="M82 8V24Q82 32 90 32H106Z" fill="currentColor" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M82 8V24Q82 32 90 32H106Z" fill="var(--gold)" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
       {children}
     </svg>
   );

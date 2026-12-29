@@ -13,7 +13,7 @@ One loop: **EduClass learns about you, you bring your notes, it builds a path to
 | Onboarding | No sign-up first. Four short chapters, one question at a time, while a study plan sheet fills in beside them. The account comes last, when the plan is ready |
 | Today | One next thing to do, with the reason it was chosen, then the rest of the path |
 | Lesson | Four stages: talk about what you know, learn it, try it, check it |
-| Tutor | Open questions and photos of problems |
+| Tutor | Open questions and photos of problems. Replies can include graphs, working, tables, bars, processes and a quick check |
 | Library | Your PDFs, photos and notes, each broken into topics |
 | Practice | Quizzes and cards, only on topics you have started |
 | You | What EduClass knows about you, editable, plus real progress |
@@ -24,7 +24,8 @@ One loop: **EduClass learns about you, you bring your notes, it builds a path to
 - Never quiz a student on a topic before a lesson or their own notes have introduced it.
 - Every recommendation shows its reason, taken from the student's own data.
 - The order of the path is calculated (`src/lib/path.ts`), not guessed by the model. The model teaches, writes questions and reads notes.
-- Pure white and pure black, in light and dark. Greys do the rest. The only colour is a quiet green or red on a marked answer.
+- Black, white and one gold (`--gold`), in light and dark. Gold is for small things: inside an icon, progress, the line to remember. It never carries text or meaning alone. Green and red only mark an answer.
+- Icons are Phosphor (MIT), all from `src/components/icons.tsx`: solid lines for controls, two-tone for pictures. Every subject has its own.
 - Motion uses transform and opacity only, and respects reduced motion.
 
 ## Onboarding
@@ -35,6 +36,13 @@ One loop: **EduClass learns about you, you bring your notes, it builds a path to
 - Schools are in `src/data/schools.json`, taken from the 2020 CSSPS school selection register (public and private). Schools opened since then may be missing, so any name can be typed in.
 - No ratings, testimonials or promised results until there are real ones.
 - Sounds are made in the browser (`src/lib/sound.ts`) and can be switched off.
+
+## Visual replies
+
+- The open tutor chat uses OpenUI. The model may only use the components in `src/lib/openui.tsx`, drawn by `src/components/visuals.tsx` in our own style. Rules for using them are in `src/lib/prompt-options.ts`.
+- After changing a component run `npm run openui` to rewrite `src/lib/openui.spec.json`. Saved replies store positions, not names: add props at the end, never reorder.
+- `src/lib/server/openui.ts` calls OpenUI Gateway. If it fails or has no key, the chat answers in text through Gemini. Lessons, plans, notes and questions always use Gemini.
+- Graph formulas are read by `src/lib/formula.ts` and never run as code.
 
 ## Data
 

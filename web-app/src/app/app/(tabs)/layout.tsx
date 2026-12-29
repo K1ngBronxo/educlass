@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Dumbbell, Library, MessageCircle, Route } from "lucide-react";
+import { Library, MessageCircle, Practice, Route } from "@/components/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Mark, Wordmark } from "@/components/ui";
@@ -11,7 +11,7 @@ const TABS = [
   { href: "/app", label: "Today", icon: Route },
   { href: "/app/tutor", label: "Tutor", icon: MessageCircle },
   { href: "/app/library", label: "Library", icon: Library },
-  { href: "/app/practice", label: "Practice", icon: Dumbbell },
+  { href: "/app/practice", label: "Practice", icon: Practice },
 ];
 
 export default function TabsLayout({ children }: { children: React.ReactNode }) {
@@ -59,7 +59,10 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
                     transition={{ type: "spring", stiffness: 480, damping: 40 }}
                   />
                 )}
-                <span className="relative">{t.label}</span>
+                <span className="relative flex items-center gap-2">
+                  <t.icon className={`size-5 ${isOn(t.href) ? "" : "duo-off"}`} />
+                  {t.label}
+                </span>
               </Link>
             ))}
           </nav>
@@ -83,7 +86,7 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
                 aria-current={on ? "page" : undefined}
                 className={`press flex h-16 flex-col items-center justify-center gap-1 text-[13px] font-medium ${on ? "text-ink" : "text-ink-3"}`}
               >
-                <Icon className="size-6" strokeWidth={on ? 2.4 : 1.75} />
+                <Icon className={`size-6.5 ${on ? "" : "duo-off"}`} />
                 {label}
               </Link>
             );

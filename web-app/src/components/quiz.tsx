@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Check, X } from "lucide-react";
+import { Check, X } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import type { Question } from "@/lib/types";
 import { StudyText } from "./study-text";

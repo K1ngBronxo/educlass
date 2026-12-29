@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { FileText, Plus, SubjectIcon } from "@/components/icons";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -52,15 +52,19 @@ function Library() {
 
       {[...bySubject].map(([subjectId, list]) => (
         <section key={subjectId} className="mt-9">
-          <h2 className="text-[22px]">{subjectById(subjectId).name}</h2>
+          <h2 className="flex items-center gap-2.5 text-[22px]">
+            <SubjectIcon id={subjectId} className="size-7" />
+            {subjectById(subjectId).name}
+          </h2>
           <ul className="mt-2 divide-y divide-line border-y border-line">
             {list.map((m) => {
               const mine = topics.filter((t) => t.materialId === m.id);
               const secure = mine.filter((t) => (t.mastery ?? 0) >= 0.8).length;
               return (
                 <li key={m.id}>
-                  <Link href={`/app/library/${m.id}`} className="group flex items-baseline justify-between gap-4 py-4">
-                    <span className="min-w-0 truncate text-[18px] font-medium underline-offset-4 group-hover:underline">{m.title}</span>
+                  <Link href={`/app/library/${m.id}`} className="group flex items-center gap-3 py-4">
+                    <FileText className="size-6 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-[18px] font-medium underline-offset-4 group-hover:underline">{m.title}</span>
                     <span className="shrink-0 text-[15px] text-ink-2">
                       {m.topicsReady ? `${secure} of ${mine.length} secure` : "Needs topics"}
                     </span>

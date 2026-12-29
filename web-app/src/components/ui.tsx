@@ -51,9 +51,9 @@ export function Mark({ className = "size-7" }: { className?: string }) {
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       <g fill="currentColor">
         <rect x="4" y="5" width="24" height="6" rx="2" />
-        <rect x="4" y="13" width="17" height="6" rx="2" />
         <rect x="4" y="21" width="24" height="6" rx="2" />
       </g>
+      <rect x="4" y="13" width="17" height="6" rx="2" fill="var(--gold)" />
     </svg>
   );
 }
@@ -160,7 +160,7 @@ export function Meter({ value, label, className = "" }: { value: number; label: 
       className={`h-1.5 overflow-hidden rounded-full bg-press ${className}`}
     >
       <div
-        className="h-full origin-left rounded-full bg-ink transition-transform duration-500 ease-out"
+        className="h-full origin-left rounded-full bg-gold transition-transform duration-500 ease-out"
         style={{ transform: `scaleX(${pct / 100})` }}
       />
     </div>

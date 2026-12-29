@@ -1,6 +1,6 @@
 "use client";
 
-import { History, SquarePen } from "lucide-react";
+import { History, SquarePen } from "@/components/icons";
 import { useMemo, useState } from "react";
 import { Composer, Messages } from "@/components/chat";
 import { Button, IconButton, Sheet } from "@/components/ui";
@@ -64,7 +64,7 @@ export default function TutorPage() {
         </div>
       ) : (
         <div className="pb-24">
-          <Messages messages={messages} live={live} busy={busy} problem={problem} onRetry={() => void run()} />
+          <Messages messages={messages} live={live} busy={busy} problem={problem} onRetry={() => void run()} onAsk={send} />
         </div>
       )}
 

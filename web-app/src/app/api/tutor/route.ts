@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { streamReply, Turn } from "@/lib/server/gemini";
+import { aiReady, streamReply, Turn } from "@/lib/server/gemini";
+import { visualReply, visualsReady } from "@/lib/server/openui";
 import { tutorSystem } from "@/lib/server/prompts";
 import { errorResponse, readContext, readPhotos, requireStudent, str } from "@/lib/server/request";
 import type { Stage } from "@/lib/types";
@@ -9,7 +10,24 @@ export const maxDuration = 60;
 
 const STAGES: Stage[] = ["talk", "learn", "try", "check"];
 
-/** Streams the tutor's next message as plain text. */
+/** The first piece is fetched before answering, so a refusal can still become a proper error. */
+async function withFirst(source: AsyncIterable<string>): Promise<AsyncIterable<string>> {
+  const pieces = source[Symbol.asyncIterator]();
+  const first = await pieces.next();
+  return (async function* () {
+    if (!first.done) yield first.value;
+    yield* { [Symbol.asyncIterator]: () => pieces };
+  })();
+}
+
+async function* geminiText(system: string, turns: Turn[], signal: AbortSignal): AsyncGenerator<string> {
+  for await (const event of await streamReply(system, turns, signal)) {
+    if (event.event_type === "error") throw new Error(JSON.stringify(event));
+    if (event.event_type === "step.delta" && event.delta.type === "text" && event.delta.text) yield event.delta.text;
+  }
+}
+
+/** Streams the tutor's next message: OpenUI Lang in an open conversation, plain text in a lesson. */
 export async function POST(req: NextRequest) {
   try {
     await requireStudent(req);
@@ -28,18 +46,26 @@ export async function POST(req: NextRequest) {
       turns.push({ role: "student", text: "(The student has just opened this stage and is waiting for you to begin.)" });
     }
 
-    const events = await streamReply(tutorSystem(readContext(body.context), stage), turns, req.signal);
+    const context = readContext(body.context);
+    const plain = () => geminiText(tutorSystem(context, stage), turns, req.signal);
+    let pieces: AsyncIterable<string>;
+    if (!stage && visualsReady()) {
+      try {
+        pieces = await withFirst(visualReply(tutorSystem(context, stage, true), turns, req.signal));
+      } catch (err) {
+        // A student should still get an answer when the visual service is down or out of quota.
+        if (req.signal.aborted || !aiReady()) throw err;
+        pieces = await withFirst(plain());
+      }
+    } else pieces = await withFirst(plain());
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let sent = false;
         try {
-          for await (const event of events) {
-            if (event.event_type === "error") throw new Error(JSON.stringify(event));
-            if (event.event_type === "step.delta" && event.delta.type === "text" && event.delta.text) {
-              controller.enqueue(encoder.encode(event.delta.text));
-              sent = true;
-            }
+          for await (const text of pieces) {
+            controller.enqueue(encoder.encode(text));
+            sent = true;
           }
           if (!sent) throw new Error("The model returned no text");
           controller.close();

@@ -1,0 +1,96 @@
+"use client";
+
+import {
+  ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, AtomIcon, BackpackIcon, BankIcon, BarbellIcon, BookBookmarkIcon, BookOpenTextIcon,
+  BooksIcon, BriefcaseIcon, CalculatorIcon, CameraIcon, CardsIcon, ChalkboardTeacherIcon, ChartLineUpIcon, ChatCircleDotsIcon,
+  CheckIcon, ClockCounterClockwiseIcon, CoinsIcon, CompassIcon, CookingPotIcon, CrossIcon, DnaIcon, DotsThreeIcon, FeatherIcon,
+  FileTextIcon, FlameIcon, FlaskIcon, FunctionIcon, GlobeHemisphereEastIcon, HouseLineIcon, LaptopIcon, LightbulbIcon,
+  MagnifyingGlassIcon, MathOperationsIcon, MonitorIcon, MoonIcon, MosqueIcon, NotePencilIcon, PaletteIcon, PathIcon, PenNibIcon,
+  PencilLineIcon, PlantIcon, PlusIcon, ScrollIcon, SpeakerHighIcon, SpeakerSlashIcon, StudentIcon, SunIcon, TestTubeIcon,
+  TranslateIcon, TrashIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, WrenchIcon, XIcon,
+} from "@phosphor-icons/react";
+import type { Icon, IconProps } from "@phosphor-icons/react";
+
+/** Small controls: one solid line, in the text colour. */
+const line = (Base: Icon) =>
+  function LineIcon(props: IconProps) {
+    return <Base weight="bold" aria-hidden="true" {...props} />;
+  };
+/** Pictures: an outline in the text colour over a gold shape. See `.duo` in globals.css. */
+const duo = (Base: Icon) =>
+  function DuoIcon({ className = "", ...props }: IconProps) {
+    return <Base weight="duotone" aria-hidden="true" className={`duo ${className}`} {...props} />;
+  };
+
+export const ArrowLeft = line(ArrowLeftIcon);
+export const ArrowRight = line(ArrowRightIcon);
+export const ArrowUp = line(ArrowUpIcon);
+export const Camera = line(CameraIcon);
+export const Check = line(CheckIcon);
+export const History = line(ClockCounterClockwiseIcon);
+export const Monitor = line(MonitorIcon);
+export const MoreHorizontal = line(DotsThreeIcon);
+export const Plus = line(PlusIcon);
+export const Search = line(MagnifyingGlassIcon);
+export const SquarePen = line(NotePencilIcon);
+export const Trash2 = line(TrashIcon);
+export const Volume2 = line(SpeakerHighIcon);
+export const VolumeX = line(SpeakerSlashIcon);
+export const X = line(XIcon);
+
+export const Bulb = duo(LightbulbIcon);
+export const Cards = duo(CardsIcon);
+export const FileText = duo(FileTextIcon);
+export const FileUp = duo(UploadSimpleIcon);
+export const Flame = duo(FlameIcon);
+export const Library = duo(BooksIcon);
+export const MessageCircle = duo(ChatCircleDotsIcon);
+export const Moon = duo(MoonIcon);
+export const PenLine = duo(PencilLineIcon);
+export const Practice = duo(BarbellIcon);
+export const Repair = duo(WrenchIcon);
+export const Route = duo(PathIcon);
+export const School = duo(BackpackIcon);
+export const Sun = duo(SunIcon);
+export const Users = duo(UsersIcon);
+
+export const ROLE_ICONS = {
+  student: duo(StudentIcon),
+  parent: duo(UsersThreeIcon),
+  teacher: duo(ChalkboardTeacherIcon),
+  other: duo(CompassIcon),
+};
+
+const SUBJECT_ICONS: Record<string, ReturnType<typeof duo>> = {
+  core_maths: duo(MathOperationsIcon),
+  english: duo(BookOpenTextIcon),
+  int_science: duo(FlaskIcon),
+  social: duo(UsersThreeIcon),
+  emaths: duo(FunctionIcon),
+  physics: duo(AtomIcon),
+  chemistry: duo(TestTubeIcon),
+  biology: duo(DnaIcon),
+  economics: duo(ChartLineUpIcon),
+  government: duo(BankIcon),
+  geography: duo(GlobeHemisphereEastIcon),
+  history: duo(ScrollIcon),
+  literature: duo(FeatherIcon),
+  crs: duo(CrossIcon),
+  irs: duo(MosqueIcon),
+  french: duo(TranslateIcon),
+  fin_accounting: duo(CalculatorIcon),
+  cost_accounting: duo(CoinsIcon),
+  business: duo(BriefcaseIcon),
+  ict: duo(LaptopIcon),
+  graphic: duo(PenNibIcon),
+  gka: duo(PaletteIcon),
+  food: duo(CookingPotIcon),
+  living: duo(HouseLineIcon),
+  agric: duo(PlantIcon),
+};
+const OtherIcon = duo(BookBookmarkIcon);
+
+export function SubjectIcon({ id, className = "size-6" }: { id: string; className?: string }) {
+  const Shape = SUBJECT_ICONS[id] ?? OtherIcon;
+  return <Shape className={`shrink-0 ${className}`} />;
+}

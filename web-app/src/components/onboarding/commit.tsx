@@ -1,7 +1,7 @@
 "use client";
 
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import { settle, tick } from "@/lib/sound";
 
@@ -50,7 +50,7 @@ export function SlideToCommit({ label, onCommit }: { label: string; onCommit: ()
 
   return (
     <div ref={track} className="relative h-17 w-full overflow-hidden rounded-full bg-wash ring-1 ring-line">
-      <motion.span aria-hidden="true" style={{ clipPath: fill }} className="absolute inset-0 bg-ink" />
+      <motion.span aria-hidden="true" style={{ clipPath: fill }} className="absolute inset-0 bg-gold" />
       <motion.span aria-hidden="true" style={{ opacity: words }} className="absolute inset-0 grid place-items-center pl-12 text-[17px] font-semibold">
         {label}
       </motion.span>
@@ -73,7 +73,7 @@ export function SlideToCommit({ label, onCommit }: { label: string; onCommit: ()
         onClick={() => !dragged.current && commit()}
         className="absolute grid cursor-grab touch-none place-items-center rounded-full bg-ink text-bg ring-2 ring-bg active:cursor-grabbing"
       >
-        {done ? <Check className="size-6" strokeWidth={2.6} /> : <ArrowRight className="size-6" />}
+        {done ? <Check className="size-6" /> : <ArrowRight className="size-6" />}
       </motion.button>
     </div>
   );

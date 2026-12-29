@@ -103,12 +103,12 @@ export function SunArc({ value, onChange }: { value: StudyTime; onChange: (t: St
           <path d="M232 198L236 172H262L258 198Z" opacity=".35" />
         </g>
         <motion.g style={{ x, y }}>
-          <motion.g style={{ opacity: rays }} stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+          <motion.g style={{ opacity: rays }} stroke="var(--gold)" strokeWidth="3" strokeLinecap="round">
             {Array.from({ length: 8 }, (_, i) => (
               <line key={i} y1="-26" y2="-33" transform={`rotate(${i * 45})`} />
             ))}
           </motion.g>
-          <circle r="19" fill="currentColor" />
+          <circle r="19" fill="var(--gold)" />
           <motion.circle r="17" cy="-6" cx={bite} style={{ fill: sky, opacity: useTransform(rays, (r) => 1 - r) }} />
         </motion.g>
       </svg>

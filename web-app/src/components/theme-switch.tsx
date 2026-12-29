@@ -1,6 +1,6 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "@/components/icons";
 import { setTheme, Theme, useTheme } from "@/lib/theme";
 
 const OPTIONS: { id: Theme; label: string; icon: typeof Sun }[] = [
