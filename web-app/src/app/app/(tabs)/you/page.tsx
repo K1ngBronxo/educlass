@@ -1,4 +1,5 @@
 "use client";
+import { TrialCard } from "@/components/trial-card";
 
 import { SubjectIcon, X } from "@/components/icons";
 import { useRouter } from "next/navigation";
@@ -45,6 +46,7 @@ export default function YouPage() {
 
   return (
     <div className="grid max-w-3xl gap-14">
+      <TrialCard />
       <section>
         <h1 className="text-[34px] md:text-[44px]">{profile.name}</h1>
         <p className="mt-1 text-[17px] text-ink-2">

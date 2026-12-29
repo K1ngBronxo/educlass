@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  trials: defineTable({ uid: v.string(), ciphertext: v.string(), expires: v.number() }).index("by_uid", ["uid"]).index("by_expiry", ["expires"]),
   // Email accounts. Google accounts are verified by Google and need no row here.
   accounts: defineTable({
     email: v.string(),

@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import { useId, useMemo, useState } from "react";
 import { readFormula, ticks } from "@/lib/formula";
 import { ArrowRight, Bulb, Check, X } from "./icons";
+import { Card } from "./shadcn/card";
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./shadcn/accordion";
 import { StudyText } from "./study-text";
 
 // Everything here may be drawn while the reply is still arriving, so any list can be short or missing.
@@ -15,10 +17,10 @@ const raised = (t: string) => t.replaceAll("$", "").replace(/\^\{?(-?[\dnx]+)\}?
 
 function Frame({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`min-w-0 max-w-[640px] rounded-[28px] border border-line p-5 md:p-7 ${className}`}>
+    <Card className={`block min-w-0 max-w-[640px] rounded-[28px] border border-line p-5 md:p-7 ${className}`}>
       {title && <h3 className="mb-4 text-[20px]">{raised(title)}</h3>}
       {children}
-    </section>
+    </Card>
   );
 }
 
@@ -44,7 +46,14 @@ export function WorkingView({ title, steps }: { title?: string; steps: { does?: 
             <div className="min-w-0 flex-1 pt-0.5">
               <StudyText text={s.does ?? ""} className="font-medium" />
               {s.maths && <StudyText text={`$$${s.maths.replace(/^\s*\$+|\$+\s*$/g, "")}$$`} className="mt-1 text-[18px] [&_.katex-display]:my-1! [&_.katex-display]:text-left! [&_.katex-display>.katex]:text-left!" />}
-              {s.why && <StudyText text={s.why} className="mt-1 text-[15px] text-ink-2" />}
+              {s.why && (
+                <Accordion type="single" collapsible>
+                  <AccordionItem value="reason">
+                    <AccordionTrigger className="flex-none gap-2 py-2 text-ink-2">Why this step?</AccordionTrigger>
+                    <AccordionContent className="rounded-xl bg-wash p-3 text-[15px]"><StudyText text={s.why} /></AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              )}
             </div>
           </li>
         ))}
@@ -310,6 +319,7 @@ export function QuickCheckView({ question = "", options, answer, why = "" }: { q
   const done = picked !== null;
   return (
     <Frame>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-ink-2">Quick check</p>
       <StudyText text={question} className="mb-4 text-[18px] font-medium" />
       <div className="grid gap-2">
         {(options ?? []).map((o, i) => {
@@ -325,7 +335,8 @@ export function QuickCheckView({ question = "", options, answer, why = "" }: { q
                 right ? "border-yes bg-yes-wash" : wrong ? "border-no bg-no-wash" : done ? "border-line text-ink-2" : "border-edge hover:bg-wash"
               }`}
             >
-              <StudyText text={o ?? ""} className="min-w-0" />
+              <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-wash text-sm font-semibold">{String.fromCharCode(65+i)}</span>
+              <StudyText text={o ?? ""} className="min-w-0 flex-1" />
               {right && <Check className="size-5 shrink-0 text-yes" />}
               {wrong && <X className="size-5 shrink-0 text-no" />}
             </button>
@@ -337,6 +348,7 @@ export function QuickCheckView({ question = "", options, answer, why = "" }: { q
           <div className="mt-4">
             <p className="font-semibold">{picked === answer ? "That is right" : "Not quite"}</p>
             <StudyText text={why} className="mt-1 text-ink-2" />
+            {picked !== answer && <button className="mt-3 font-semibold underline underline-offset-4" onClick={()=>setPicked(null)}>Try again</button>}
           </div>
         )}
       </div>

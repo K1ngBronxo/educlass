@@ -69,3 +69,11 @@ export async function allow(key: string, limit: number, windowMs: number): Promi
   }
   return ++b.count <= limit;
 }
+
+export function trial(uid: string): Promise<{expires: number; ciphertext: string} | null> {
+  return db().query(api.trial, { secret, uid });
+}
+
+export function changeTrial(uid: string, ciphertext: string): Promise<boolean> {
+  return db().mutation(api.changeTrial, { secret, uid, ciphertext });
+}

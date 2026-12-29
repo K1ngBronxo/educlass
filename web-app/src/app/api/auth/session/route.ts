@@ -1,3 +1,4 @@
+import { bridge } from "@/lib/server/trial";
 import { NextRequest, NextResponse } from "next/server";
 import {
   attachSessionCookie,
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
     google: getGoogleOAuthConfig(req).configured,
     accounts: dbReady,
     ai: aiReady(),
+    bridge,
   });
   if (session && shouldRenew(session)) {
     const { iat: _iat, exp: _exp, ...identity } = session;

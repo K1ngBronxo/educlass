@@ -12,6 +12,8 @@ export const visualsReady = () => key().length > 0;
 
 const LAYOUT = generateSystemPrompt({ library: library as LibrarySpec, promptOptions });
 
+export const visualInstructions = (system: string) => `${LAYOUT}\n\n${system}`;
+
 let client: OpenAI | null = null;
 const gateway = () => (client ??= new OpenAI({ apiKey: key(), baseURL: "https://api.thesys.dev/v1", maxRetries: 1, timeout: 55_000 }));
 
@@ -23,7 +25,7 @@ export async function* visualReply(system: string, turns: Turn[], signal: AbortS
         model: model(),
         stream: true,
         messages: [
-          { role: "system", content: `${LAYOUT}\n\n${system}` },
+          { role: "system", content: visualInstructions(system) },
           ...turns.map((t): OpenAI.ChatCompletionMessageParam => {
             if (t.role === "tutor") return { role: "assistant", content: t.text };
             if (!t.photos?.length) return { role: "user", content: t.text };

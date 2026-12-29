@@ -1,4 +1,7 @@
 "use client";
+import { Card } from "@/components/shadcn/card";
+import { Progress } from "@/components/shadcn/progress";
+import { TrialCard } from "@/components/trial-card";
 
 import { motion } from "framer-motion";
 import { ArrowRight, Flame, Repair, SubjectIcon } from "@/components/icons";
@@ -26,6 +29,7 @@ export default function TodayPage() {
   return (
     <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_260px] md:gap-16">
       <div className="min-w-0">
+        <TrialCard home />
         <p className="text-[16px] text-ink-2">
           {new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
         </p>
@@ -43,15 +47,22 @@ export default function TodayPage() {
         )}
       </div>
 
-      <aside className="order-first flex gap-8 md:order-none md:flex-col md:pt-9">
+      <aside className="flex min-w-0 flex-col gap-6">
         {exam !== null && (
-          <div className="shrink-0">
+          <div className="rounded-3xl bg-gold-wash p-5">
             <p className="font-display text-[34px] leading-none font-semibold md:text-[56px]">{exam}</p>
             <p className="mt-1 text-[15px] text-ink-2">{exam === 1 ? "day" : "days"} to your exam</p>
             {profile.goal && <p className="text-[15px] text-ink-2">Aiming for {profile.goal}</p>}
           </div>
         )}
-        <Week byDay={byDay} now={now} goal={profile.minutesPerDay} minutesToday={minutesToday} streak={streak} time={TIMES.find((t) => t.id === profile.studyTime)?.hours} />
+        <Week
+          byDay={byDay}
+          now={now}
+          goal={profile.minutesPerDay}
+          minutesToday={minutesToday}
+          streak={streak}
+          time={TIMES.find((t) => t.id === profile.studyTime)?.hours}
+        />
       </aside>
     </div>
   );
@@ -92,16 +103,24 @@ function Steps({ title, steps, quiet }: { title: string; steps: Step[]; quiet?: 
       <ol className="mt-4">
         {shown.map((s, i) => (
           <li key={s.topicId} className="relative">
-            {i < shown.length - 1 && <span aria-hidden="true" className="absolute top-14 -bottom-2 left-[21px] w-0.5 bg-line" />}
+            {i < shown.length - 1 && (
+              <span aria-hidden="true" className="absolute top-14 -bottom-2 left-[21px] w-0.5 bg-line" />
+            )}
             <Link href={linkFor(s)} className="group flex gap-4 py-3">
               <span
                 aria-hidden="true"
                 className={`grid size-11 shrink-0 place-items-center rounded-2xl transition-colors duration-200 group-hover:bg-gold-wash ${quiet ? "bg-wash" : "bg-gold-wash"}`}
               >
-                {s.kind === "repair" ? <Repair className="size-6" /> : <SubjectIcon id={s.subjectId} className={`size-6 ${quiet ? "duo-off" : ""}`} />}
+                {s.kind === "repair" ? (
+                  <Repair className="size-6" />
+                ) : (
+                  <SubjectIcon id={s.subjectId} className={`size-6 ${quiet ? "duo-off" : ""}`} />
+                )}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[18px] font-semibold underline-offset-4 group-hover:underline">{s.title}</span>
+                <span className="block text-[18px] font-semibold underline-offset-4 group-hover:underline">
+                  {s.title}
+                </span>
                 <span className="block text-[15px] text-ink-2">
                   {subjectById(s.subjectId).name}. {s.reason}
                 </span>
@@ -135,6 +154,7 @@ function Week({
   streak: number;
   time?: string;
 }) {
+  const [selected, setSelected] = useState<string>();
   const monday = new Date(now);
   monday.setHours(12, 0, 0, 0);
   monday.setTime(monday.getTime() - ((monday.getDay() + 6) % 7) * DAY);
@@ -142,38 +162,62 @@ function Week({
     const date = new Date(monday.getTime() + i * DAY);
     const key = dayKey(date);
     const minutes = Math.floor((byDay[key]?.seconds ?? 0) / 60);
-    return { letter, key, minutes, name: date.toLocaleDateString("en-GB", { weekday: "long" }), today: key === dayKey(now) };
+    return {
+      letter,
+      key,
+      minutes,
+      name: date.toLocaleDateString("en-GB", { weekday: "long" }),
+      today: key === dayKey(now),
+    };
   });
+  const focus = days.find((d) => d.key === selected) ?? days.find((d) => d.today)!;
+  const peak = Math.max(goal, 1, ...days.map((d) => d.minutes));
   return (
-    <div className="min-w-0 flex-1">
-      <ul className="flex justify-between gap-1 md:gap-1.5" aria-label="Minutes studied this week">
+    <Card className="min-w-0 gap-4 rounded-3xl border-line p-5">
+      <h2 className="text-xl">This week</h2>
+      <p aria-live="polite" className="text-sm text-ink-2">
+        {focus.name} · <strong className="text-ink">{focus.minutes} min</strong>
+      </p>
+      <div role="group" className="grid grid-cols-7" aria-label="Daily study minutes">
         {days.map((d) => (
-          <li key={d.key} className="grid justify-items-center gap-1.5">
-            <span className="relative h-10 w-3 overflow-hidden rounded-full bg-press md:h-16 md:w-4" aria-hidden="true">
+          <button
+            type="button"
+            key={d.key}
+            onClick={() => setSelected(d.key)}
+            aria-pressed={focus.key === d.key}
+            aria-label={d.name + ", " + d.minutes + " minutes"}
+            className="group grid justify-items-center gap-2 rounded-xl py-1 hover:bg-wash"
+          >
+            <span className="relative h-24 w-4 overflow-hidden rounded-full bg-wash group-hover:bg-press">
               <span
-                className="absolute inset-0 origin-bottom rounded-full bg-gold transition-transform duration-500 ease-out"
-                style={{ transform: `scaleY(${Math.min(1, d.minutes / goal)})` }}
+                className="absolute inset-x-0 bottom-0 rounded-full bg-gold"
+                style={{ height: (100 * d.minutes) / peak + "%" }}
               />
             </span>
-            <span className={`text-[13px] ${d.today ? "font-bold text-ink" : "text-ink-3"}`} aria-hidden="true">
+            <span
+              className={`grid size-6 place-items-center rounded-full text-xs font-semibold ${focus.key === d.key ? "bg-ink text-bg" : "text-ink-2"}`}
+            >
               {d.letter}
             </span>
-            <span className="sr-only">
-              {d.name}: {d.minutes} minutes
-            </span>
-          </li>
+          </button>
         ))}
-      </ul>
-      <p className="mt-2 text-[15px] text-ink-2">
-        {minutesToday} of {goal} min today
+      </div>
+      <div className="grid gap-2 border-t border-line pt-4 text-sm">
+        <p className="flex justify-between">
+          Today{" "}
+          <strong>
+            {minutesToday} / {goal} min
+          </strong>
+        </p>
+        <Progress aria-label="Daily study goal" value={Math.min(100, (100 * minutesToday) / Math.max(goal, 1))} />
         {streak > 1 && (
-          <span className="flex items-center gap-1.5 font-medium text-ink">
+          <p className="flex items-center gap-1">
             <Flame className="size-5" /> {streak} days in a row
-          </span>
+          </p>
         )}
-        {time && <span className="block">Best time, {time}</span>}
-      </p>
-    </div>
+        {time && <p className="text-ink-2">Best time, {time}</p>}
+      </div>
+    </Card>
   );
 }
 
@@ -193,7 +237,9 @@ function NothingYet({ name, hasTopics }: { name: string; hasTopics: boolean }) {
   }
   return (
     <div className="max-w-xl">
-      <h1 className="mt-1 text-[34px] md:text-[44px]">{hasTopics ? `You are up to date, ${name}` : `Let us build your path, ${name}`}</h1>
+      <h1 className="mt-1 text-[34px] md:text-[44px]">
+        {hasTopics ? `You are up to date, ${name}` : `Let us build your path, ${name}`}
+      </h1>
       <p className="mt-3 text-[18px] text-ink-2">
         {hasTopics
           ? "Nothing is due today. Add more notes to keep moving, or ask your tutor about anything."

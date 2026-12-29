@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cleanCards, cleanQuestions, cleanReflection, cleanTopics } from "@/lib/clean";
-import { askJson, TutorError } from "@/lib/server/gemini";
+import { studentAI, askJson, TutorError } from "@/lib/server/gemini";
 import {
   cardsPrompt,
   questionsPrompt,
@@ -30,12 +30,12 @@ const SYSTEM =
 
 type Body = Record<string, unknown>;
 
-const tasks: Record<string, (body: Body) => Promise<unknown>> = {
-  async read(body) {
+const tasks: Record<string, (body: Body, ai: Awaited<ReturnType<typeof studentAI>>) => Promise<unknown>> = {
+  async read(body, ai) {
     const photos = readPhotos(body.photos, 4);
     if (!photos.length) throw new TutorError("No readable pages were sent.", 400);
     const first = Math.max(1, Math.floor(Number(body.firstPage)) || 1);
-    const raw = (await askJson({
+    const raw = (await askJson(ai, {
       system: SYSTEM,
       prompt: `${READ_PROMPT}\nThe first page is number ${first}. There are ${photos.length} pages.`,
       photos,
@@ -44,10 +44,10 @@ const tasks: Record<string, (body: Body) => Promise<unknown>> = {
     return { text: str(raw?.text, 60_000) };
   },
 
-  async topics(body) {
+  async topics(body, ai) {
     const text = str(body.text, 120_000);
     if (text.length < 40) throw new TutorError("There is not enough text here to find topics.", 400);
-    const raw = await askJson({
+    const raw = await askJson(ai, {
       system: SYSTEM,
       prompt: topicsPrompt(str(body.title, 160), subjectById(str(body.subjectId, 40)).name, text),
       schema: object({ topics: arrayOf(object({ title: S, summary: S, pages: arrayOf(I) })) }),
@@ -55,10 +55,10 @@ const tasks: Record<string, (body: Body) => Promise<unknown>> = {
     return { topics: cleanTopics(raw) };
   },
 
-  async starter(body) {
+  async starter(body, ai) {
     const ctx = readContext(body.context);
     if (!ctx.profile.subjects.length) throw new TutorError("Choose at least one subject first.", 400);
-    const raw = await askJson({
+    const raw = await askJson(ai, {
       system: SYSTEM,
       prompt: starterPrompt(ctx),
       schema: object({
@@ -72,11 +72,11 @@ const tasks: Record<string, (body: Body) => Promise<unknown>> = {
     return { topics };
   },
 
-  async questions(body) {
+  async questions(body, ai) {
     const ctx = readContext(body.context);
     if (!ctx.topic) throw new TutorError("Choose a topic first.", 400);
     const count = Math.max(3, Math.min(10, Math.floor(Number(body.count)) || 5));
-    const raw = await askJson({
+    const raw = await askJson(ai, {
       system: SYSTEM,
       prompt: questionsPrompt(ctx, count, str(body.lesson, 20_000)),
       schema: object({
@@ -96,10 +96,10 @@ const tasks: Record<string, (body: Body) => Promise<unknown>> = {
     return { questions };
   },
 
-  async cards(body) {
+  async cards(body, ai) {
     const ctx = readContext(body.context);
     if (!ctx.topic) throw new TutorError("Choose a topic first.", 400);
-    const raw = await askJson({
+    const raw = await askJson(ai, {
       system: SYSTEM,
       prompt: cardsPrompt(ctx, 8),
       schema: object({ cards: arrayOf(object({ front: S, back: S })) }),
@@ -109,9 +109,9 @@ const tasks: Record<string, (body: Body) => Promise<unknown>> = {
     return { cards };
   },
 
-  async reflect(body) {
+  async reflect(body, ai) {
     const ctx = readContext(body.context);
-    const raw = await askJson({
+    const raw = await askJson(ai, {
       system: SYSTEM,
       prompt: reflectPrompt(ctx, str(body.lesson, 20_000), str(body.results, 6000)),
       schema: object({ wentWell: S, nextFocus: S, remember: S }),
@@ -122,11 +122,11 @@ const tasks: Record<string, (body: Body) => Promise<unknown>> = {
 
 export async function POST(req: NextRequest) {
   try {
-    await requireStudent(req);
+    const { uid } = await requireStudent(req);
     const body = (await req.json().catch(() => ({}))) as Body;
     const task = Object.hasOwn(tasks, String(body.task)) ? tasks[String(body.task)] : null;
     if (!task) throw new TutorError("Unknown request.", 400);
-    return NextResponse.json(await task(body));
+    return NextResponse.json(await task(body, await studentAI(uid)));
   } catch (err) {
     return errorResponse(err);
   }

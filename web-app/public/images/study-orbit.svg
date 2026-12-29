@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <defs>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#241b0a" opacity=".22"/></pattern>
+    <linearGradient id="sun" x2=".75" y2="1"><stop stop-color="#ffe69a"/><stop offset="1" stop-color="#efa409"/></linearGradient>
+    <path id="star" d="M0 -17 Q1 -1 15 0 Q1 1 0 17 Q-1 1 -15 0 Q-1 -1 0 -17Z"/>
+  </defs>
+  <rect width="320" height="200" fill="url(#grid)"/>
+  <circle cx="163" cy="99" r="85" fill="url(#sun)"/>
+  <g stroke="#201a10" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="162" cy="104" rx="142" ry="49" transform="rotate(-19 162 104)" stroke-dasharray="5 5"/>
+    <circle cx="275" cy="36" r="6" fill="#201a10"/>
+    <circle cx="39" cy="158" r="8" fill="white" stroke-width="2"/>
+    <g stroke-width="2.5" transform="rotate(-9 160 110)">
+      <path d="M58 74L148 92Q160 112 172 92L262 74L258 156L169 173Q158 184 148 173L61 154Z" fill="#201a10"/>
+      <path d="M61 66Q114 58 160 92Q202 59 259 66L251 147Q199 144 160 170Q119 144 69 146Z" fill="#ffefba"/>
+      <path d="M69 54Q116 49 160 86Q205 49 251 54L244 139Q201 132 160 166Q119 134 76 138Z" fill="#fffdf8"/>
+      <path d="M160 86V166M85 79Q113 78 141 98M86 94Q113 93 142 112M88 109Q110 108 124 117M181 125Q202 109 231 108" stroke-width="1.8"/>
+      <path d="M201 139V168L211 158L221 163V135Z" fill="#ffbd26"/>
+      <use href="#star" transform="translate(209 88) scale(.8)" fill="#ffbd26"/>
+    </g>
+    <use href="#star" transform="translate(148 44) scale(1.45)" fill="#fff" stroke-width="1.5"/>
+    <use href="#star" transform="translate(52 51) scale(.75)" fill="#201a10"/>
+    <use href="#star" transform="translate(277 139)" fill="#201a10"/>
+    <use href="#star" transform="translate(260 163) scale(.45)" fill="#fff" stroke-width="3"/>
+  </g>
+</svg>

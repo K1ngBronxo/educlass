@@ -2,10 +2,13 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import type { Interactions } from "@google/genai";
 
-const model = () => (process.env.GEMINI_MODEL || "gemini-helium").trim();
+import { bridge, trialStatus, unseal } from "./trial";
+import { trial } from "./db";
+
+export const model = () => (process.env.GEMINI_MODEL || "gemini-helium").trim();
 const key = () => (process.env.GEMINI_API_KEY || "").trim();
 
-export const aiReady = () => key().length > 0;
+export const aiReady = () => bridge || key().length > 0;
 
 export class TutorError extends Error {
   constructor(
@@ -27,10 +30,13 @@ export interface Turn {
   photos?: Photo[];
 }
 
-let client: GoogleGenAI | null = null;
-function ai(): GoogleGenAI {
+export async function studentAI(uid: string) {
   if (!aiReady()) throw new TutorError("The tutor is not switched on yet.", 503);
-  return (client ??= new GoogleGenAI({ apiKey: key() }));
+  if (!bridge) return new GoogleGenAI({ apiKey: key() });
+  const row = await trial(uid);
+  if (!row || trialStatus(row) !== "active")
+    throw new TutorError("Check your seven-day Gemini trial under You.", 403);
+  return new GoogleGenAI({ apiKey: unseal(uid, row.ciphertext) });
 }
 
 function toSteps(turns: Turn[]): Interactions.Step[] {
@@ -48,7 +54,7 @@ function toSteps(turns: Turn[]): Interactions.Step[] {
 
 function explain(err: unknown): TutorError {
   if (err instanceof TutorError) return err;
-  console.error("Gemini request failed:", err);
+
   const status = Number((err as { status?: unknown })?.status);
   if (status === 429) return new TutorError("The tutor is very busy. Try again in a minute.", 429);
   return new TutorError("The tutor could not answer just now. Try again.", 502);
@@ -57,9 +63,9 @@ function explain(err: unknown): TutorError {
 type Effort = "low" | "medium" | "high";
 
 /** Streams the reply as plain text chunks. Student data is not stored by the provider. */
-export async function streamReply(system: string, turns: Turn[], signal: AbortSignal) {
+export async function streamReply(ai: GoogleGenAI, system: string, turns: Turn[], signal: AbortSignal) {
   try {
-    const events = await ai().interactions.create(
+    const events = await ai.interactions.create(
       {
         model: model(),
         system_instruction: system,
@@ -77,7 +83,7 @@ export async function streamReply(system: string, turns: Turn[], signal: AbortSi
 }
 
 /** Asks for JSON that follows `schema` and returns it parsed. */
-export async function askJson(opts: {
+export async function askJson(ai: GoogleGenAI, opts: {
   system: string;
   prompt: string;
   schema: object;
@@ -85,7 +91,7 @@ export async function askJson(opts: {
   effort?: Effort;
 }): Promise<unknown> {
   try {
-    const res = await ai().interactions.create({
+    const res = await ai.interactions.create({
       model: model(),
       system_instruction: opts.system,
       input: toSteps([{ role: "student", text: opts.prompt, photos: opts.photos }]),

@@ -115,3 +115,35 @@ export const hit = mutation({
     return true;
   },
 });
+
+export const trial = query({
+  args: { secret: v.string(), uid: v.string() },
+  handler: async (ctx, { secret, uid }) => {
+    assertServer(secret);
+    const row = await ctx.db.query("trials").withIndex("by_uid", q => q.eq("uid", uid)).unique();
+    return row && { expires: row.expires, ciphertext: row.expires > Date.now() ? row.ciphertext : "" };
+  },
+});
+
+export const changeTrial = mutation({
+  args: { secret: v.string(), uid: v.string(), ciphertext: v.string() },
+  handler: async (ctx, { secret, uid, ciphertext }) => {
+    assertServer(secret);
+    const row = await ctx.db.query("trials").withIndex("by_uid", q => q.eq("uid", uid)).unique();
+    if (!ciphertext) {
+      if (row) await ctx.db.patch(row._id, { ciphertext: "" });
+      return true;
+    }
+    if (row) return false;
+    const expires = Date.now() + 7 * 86400000;
+    const id = await ctx.db.insert("trials", { uid, ciphertext, expires });
+    await ctx.scheduler.runAt(expires, internal.backend.eraseTrial, { id });
+    return true;
+  },
+});
+
+import { anyApi as internal, internalMutationGeneric } from "convex/server";
+export const eraseTrial = internalMutationGeneric({
+  args: { id: v.id("trials") },
+  handler: async (ctx, { id }) => { await ctx.db.patch(id, { ciphertext: "" }); },
+});

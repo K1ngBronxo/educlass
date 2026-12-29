@@ -1,7 +1,7 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { Check, SubjectIcon } from "@/components/icons";
+import { motion } from "framer-motion";
+import { Check } from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -9,33 +9,11 @@ import { DatePicker, daysAway } from "@/components/date-picker";
 import { Opening } from "@/components/landing/opening";
 import { StudyText } from "@/components/study-text";
 import { ThemeSwitch } from "@/components/theme-switch";
-import { Button, Choice, LinkButton, Wordmark } from "@/components/ui";
+import { Button, LinkButton, Wordmark } from "@/components/ui";
 import { daysToExam } from "@/lib/path";
 import { useProfile, useSession } from "@/lib/session";
 
-const EXAMPLES = [
-  {
-    id: "emaths",
-    subject: "Elective Maths",
-    said: "I can differentiate but I don't know what to do when they ask for turning points.",
-    reply:
-      "Good, then the hard part is already behind you. A turning point is where the curve stops going up and starts coming down, or the other way round. What do you think the gradient is at that exact spot?",
-  },
-  {
-    id: "chemistry",
-    subject: "Chemistry",
-    said: "The mole. I just memorise the formula and hope.",
-    reply:
-      "Let us drop the formula for now. When you buy a crate of eggs, you say \"one crate\" instead of counting to 30. A mole is the chemist's crate. So if a crate is 30 eggs, how many eggs are in 2.5 crates?",
-  },
-  {
-    id: "economics",
-    subject: "Economics",
-    said: "I mix up movement along the curve and a shift of the curve.",
-    reply:
-      "Many people do, and one question settles it. Think of waakye. If the seller raises the price, you buy less. If your pocket money goes up, you buy more at the same price. Which of those two changes has nothing to do with the price itself?",
-  },
-];
+import { Listen } from "@/components/landing/demo";
 
 const STEPS = [
   {
@@ -127,48 +105,6 @@ export default function LandingPage() {
         </div>
       </footer>
     </div>
-  );
-}
-
-function Listen() {
-  const [at, setAt] = useState(0);
-  const example = EXAMPLES[at];
-  return (
-    <section className="mx-auto max-w-6xl px-5 py-24 md:px-8 md:py-40">
-      <h2 className="max-w-[16ch] text-[clamp(2.4rem,5.4vw,4.8rem)] leading-none tracking-[-0.03em]">It starts by listening to you</h2>
-      <div className="mt-10 grid gap-10 md:mt-16 md:grid-cols-[260px_minmax(0,1fr)] md:gap-20">
-        <div>
-          <p className="mb-3 font-medium">Which one gives you trouble?</p>
-          <div className="flex flex-wrap gap-2 md:flex-col md:items-stretch">
-            {EXAMPLES.map((e, i) => (
-              <Choice key={e.subject} on={i === at} onClick={() => setAt(i)} className="md:text-left">
-                <span className="flex items-center gap-2.5">
-                  <SubjectIcon id={e.id} />
-                  {e.subject}
-                </span>
-              </Choice>
-            ))}
-          </div>
-        </div>
-        <div className="min-h-[340px] md:min-h-[300px]" aria-live="polite">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={at} exit={{ opacity: 0, transition: { duration: 0.12 } }} className="grid gap-6 text-[19px] md:text-[23px]">
-              <motion.p
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="max-w-[34ch] justify-self-end rounded-[28px] rounded-br-lg bg-ink px-6 py-4 text-bg"
-              >
-                {example.said}
-              </motion.p>
-              <motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.35, duration: 0.45 } }} className="max-w-[46ch]">
-                {example.reply}
-              </motion.p>
-              <p className="text-[15px] text-ink-2">An example of how a lesson opens.</p>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </div>
-    </section>
   );
 }
 

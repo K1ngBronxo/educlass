@@ -1,6 +1,7 @@
+import { bridge } from "@/lib/server/trial";
 import { NextRequest } from "next/server";
-import { aiReady, streamReply, Turn } from "@/lib/server/gemini";
-import { visualReply, visualsReady } from "@/lib/server/openui";
+import { studentAI, aiReady, streamReply, Turn } from "@/lib/server/gemini";
+import { visualInstructions, visualReply, visualsReady } from "@/lib/server/openui";
 import { tutorSystem } from "@/lib/server/prompts";
 import { errorResponse, readContext, readPhotos, requireStudent, str } from "@/lib/server/request";
 import type { Stage } from "@/lib/types";
@@ -20,8 +21,8 @@ async function withFirst(source: AsyncIterable<string>): Promise<AsyncIterable<s
   })();
 }
 
-async function* geminiText(system: string, turns: Turn[], signal: AbortSignal): AsyncGenerator<string> {
-  for await (const event of await streamReply(system, turns, signal)) {
+async function* geminiText(ai: Awaited<ReturnType<typeof studentAI>>, system: string, turns: Turn[], signal: AbortSignal): AsyncGenerator<string> {
+  for await (const event of await streamReply(ai, system, turns, signal)) {
     if (event.event_type === "error") throw new Error(JSON.stringify(event));
     if (event.event_type === "step.delta" && event.delta.type === "text" && event.delta.text) yield event.delta.text;
   }
@@ -30,7 +31,8 @@ async function* geminiText(system: string, turns: Turn[], signal: AbortSignal): 
 /** Streams the tutor's next message: OpenUI Lang in an open conversation, plain text in a lesson. */
 export async function POST(req: NextRequest) {
   try {
-    await requireStudent(req);
+    const { uid } = await requireStudent(req);
+    const ai = bridge ? await studentAI(uid) : null;
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const stage = STAGES.find((s) => s === body.stage);
     const history = (Array.isArray(body.messages) ? body.messages : []).slice(-40) as Record<string, unknown>[];
@@ -47,9 +49,12 @@ export async function POST(req: NextRequest) {
     }
 
     const context = readContext(body.context);
-    const plain = () => geminiText(tutorSystem(context, stage), turns, req.signal);
+    const plain = async function* () { yield* geminiText(ai ?? await studentAI(uid), tutorSystem(context, stage), turns, req.signal); };
     let pieces: AsyncIterable<string>;
-    if (!stage && visualsReady()) {
+    if (ai && !stage) {
+      const system = visualInstructions(tutorSystem(context, stage, true));
+      pieces = await withFirst(geminiText(ai, system, turns, req.signal));
+    } else if (!bridge && !stage && visualsReady()) {
       try {
         pieces = await withFirst(visualReply(tutorSystem(context, stage, true), turns, req.signal));
       } catch (err) {
@@ -70,7 +75,7 @@ export async function POST(req: NextRequest) {
           if (!sent) throw new Error("The model returned no text");
           controller.close();
         } catch (err) {
-          if (!req.signal.aborted) console.error("Tutor stream broke:", err);
+          if (!req.signal.aborted) console.error("Tutor stream broke");
           // Breaking the stream lets the client tell "finished" from "cut off".
           controller.error(err);
         }

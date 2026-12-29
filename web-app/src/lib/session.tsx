@@ -20,6 +20,7 @@ interface SessionState {
   session: Session | null;
   google: boolean;
   accounts: boolean;
+  bridge: boolean;
   ai: boolean;
   refresh: () => Promise<Session | null>;
   /** `erase` also deletes this student's work from the device, once the server has let go. */
@@ -108,13 +109,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     google: false,
     accounts: false,
     ai: true,
+    bridge: false,
   });
 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/auth/session", { cache: "no-store" });
       if (!res.ok) throw new Error("session");
-      const data = (await res.json()) as { session: Session | null; google: boolean; accounts: boolean; ai: boolean };
+      const data = (await res.json()) as { session: Session | null; google: boolean; accounts: boolean; bridge: boolean; ai: boolean };
       if (data.session) {
         localStorage.setItem(LAST, JSON.stringify(data.session));
         openFor(data.session);
