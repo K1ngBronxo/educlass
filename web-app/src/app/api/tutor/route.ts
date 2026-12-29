@@ -1,4 +1,4 @@
-import { bridge } from "@/lib/server/trial";
+import { isBridgeOn, isTrialExempt } from "@/lib/server/trial";
 import { NextRequest } from "next/server";
 import { studentAI, aiReady, streamReply, Turn } from "@/lib/server/gemini";
 import { visualInstructions, visualReply, visualsReady } from "@/lib/server/openui";
@@ -31,8 +31,9 @@ async function* geminiText(ai: Awaited<ReturnType<typeof studentAI>>, system: st
 /** Streams the tutor's next message: OpenUI Lang in an open conversation, plain text in a lesson. */
 export async function POST(req: NextRequest) {
   try {
-    const { uid } = await requireStudent(req);
-    const ai = bridge ? await studentAI(uid) : null;
+    const session = await requireStudent(req);
+    const trialRequired = isBridgeOn() && !isTrialExempt(session);
+    const ai = trialRequired ? await studentAI(session) : null;
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const stage = STAGES.find((s) => s === body.stage);
     const history = (Array.isArray(body.messages) ? body.messages : []).slice(-40) as Record<string, unknown>[];
@@ -49,12 +50,12 @@ export async function POST(req: NextRequest) {
     }
 
     const context = readContext(body.context);
-    const plain = async function* () { yield* geminiText(ai ?? await studentAI(uid), tutorSystem(context, stage), turns, req.signal); };
+    const plain = async function* () { yield* geminiText(ai ?? await studentAI(session), tutorSystem(context, stage), turns, req.signal); };
     let pieces: AsyncIterable<string>;
     if (ai && !stage) {
       const system = visualInstructions(tutorSystem(context, stage, true));
       pieces = await withFirst(geminiText(ai, system, turns, req.signal));
-    } else if (!bridge && !stage && visualsReady()) {
+    } else if (!trialRequired && !stage && visualsReady()) {
       try {
         pieces = await withFirst(visualReply(tutorSystem(context, stage, true), turns, req.signal));
       } catch (err) {

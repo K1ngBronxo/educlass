@@ -17,7 +17,8 @@ import { SchoolSearch } from "@/components/onboarding/school-search";
 import { SunSwitch } from "@/components/theme-switch";
 import { SunArc } from "@/components/onboarding/sun-arc";
 import { SubjectPicker } from "@/components/subject-picker";
-import { Button, Choice, IconButton, Mark, Meter, Problem, Sheet, TextArea, Thinking } from "@/components/ui";
+import { Button, Choice, IconButton, Mark, Meter, Problem, Sheet, TextArea, Thinking, Wordmark } from "@/components/ui";
+import { TrialCard } from "@/components/trial-card";
 import { LOGOS } from "@/data/logos";
 import { GRADES, gradeById, MINUTES, NEEDS, ROLES, STYLES, stressLevel, stressWord, studyTime, suggestMinutes, TIMES, WORRIES } from "@/lib/about";
 import { DAY, dayKey, daysToExam } from "@/lib/path";
@@ -60,7 +61,7 @@ const stepsFor = (role: Profile["role"]) => CHAPTERS.map((c) => (role === "teach
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { ready, session, offline, refresh } = useSession();
+  const { ready, session, offline, refresh, bridge, trialExempt, trialStatus } = useSession();
   const { onboarded } = useProfile();
   const [failed, setFailed] = useState("");
   const [inside, setInside] = useState(false);
@@ -95,6 +96,18 @@ export default function OnboardingPage() {
     return (
       <div className="grid min-h-dvh place-items-center p-5">
         {problem ? <Problem text={problem} onRetry={() => void (offline ? refresh() : start())} className="max-w-md" /> : <Mark className="size-9 animate-pulse" />}
+      </div>
+    );
+  }
+  if (bridge && !trialExempt && session?.provider === "google" && trialStatus === "new") {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <header className="mx-auto flex h-16 w-full max-w-5xl items-center px-5 md:px-8">
+          <Wordmark />
+        </header>
+        <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 pb-16">
+          <TrialCard forced />
+        </main>
       </div>
     );
   }

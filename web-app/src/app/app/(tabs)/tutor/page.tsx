@@ -3,15 +3,17 @@
 import { History, SquarePen } from "@/components/icons";
 import { useMemo, useState } from "react";
 import { Composer, Messages } from "@/components/chat";
+import { TrialCard } from "@/components/trial-card";
 import { Button, IconButton, Sheet } from "@/components/ui";
 import { useStudyClock, useTutor } from "@/lib/hooks";
-import { useProfile } from "@/lib/session";
+import { useProfile, useSession } from "@/lib/session";
 import { newId, useAll } from "@/lib/vault";
 
 export default function TutorPage() {
   const chats = useAll("chat");
   const topics = useAll("topic");
   const profile = useProfile();
+  const { bridge, trialExempt, trialStatus } = useSession();
   const sorted = useMemo(() => [...chats].sort((a, b) => b.createdAt - a.createdAt), [chats]);
   const [id, setId] = useState(() => newId());
   const [showPast, setShowPast] = useState(false);
@@ -25,6 +27,7 @@ export default function TutorPage() {
     return [...weak, ...recent].slice(0, 3);
   }, [topics]);
 
+  const locked = bridge && !trialExempt && trialStatus !== "active";
   const empty = messages.length === 0 && !busy;
   return (
     <div className="mx-auto max-w-3xl">
@@ -36,7 +39,7 @@ export default function TutorPage() {
               <History className="size-5" />
             </IconButton>
           )}
-          {!empty && (
+          {!empty && !locked && (
             <IconButton label="New conversation" onClick={() => setId(newId())}>
               <SquarePen className="size-5" />
             </IconButton>
@@ -44,7 +47,11 @@ export default function TutorPage() {
         </div>
       </div>
 
-      {empty ? (
+      {locked ? (
+        <div className="pt-2">
+          <TrialCard />
+        </div>
+      ) : empty ? (
         <div className="pt-6 pb-10 md:pt-14">
           <p className="max-w-[24ch] font-display text-[28px] leading-tight font-semibold md:text-[36px]">
             What are you stuck on, {profile.name}?
@@ -68,11 +75,13 @@ export default function TutorPage() {
         </div>
       )}
 
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] bg-bg px-4 pb-3 md:bottom-0 md:px-8 md:pb-6">
-        <div className="mx-auto max-w-3xl">
-          <Composer key={id} onSend={send} busy={busy} placeholder="Ask anything" />
+      {!locked && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] bg-bg px-4 pb-3 md:bottom-0 md:px-8 md:pb-6">
+          <div className="mx-auto max-w-3xl">
+            <Composer key={id} onSend={send} busy={busy} placeholder="Ask anything" />
+          </div>
         </div>
-      </div>
+      )}
 
       <Sheet open={showPast} onClose={() => setShowPast(false)} title="Past conversations">
         <ul className="-mx-3">

@@ -1,19 +1,27 @@
 "use client";
 import { Toolkit } from "@/components/tools";
+import { TrialCard } from "@/components/trial-card";
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Button, Mark } from "@/components/ui";
+import { Button, Mark, Wordmark } from "@/components/ui";
 import { useProfile, useSession } from "@/lib/session";
 import { hasInvite, keepInvite } from "@/lib/together";
 import { useSaveFailed } from "@/lib/vault";
 
 export default function AppGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { ready, session, offline, refresh } = useSession();
+  const { ready, session, offline, refresh, bridge, trialExempt, trialStatus } = useSession();
   const { onboarded } = useProfile();
   const saveFailed = useSaveFailed();
   const allowed = ready && session && onboarded;
+  const needsConsent = Boolean(
+    bridge &&
+      !trialExempt &&
+      session &&
+      session.provider !== "guest" &&
+      (trialStatus === "new" || trialStatus === "google_required"),
+  );
 
   useEffect(() => {
     if (!ready || offline) return;
@@ -36,6 +44,18 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
         ) : (
           <Mark className="size-9 animate-pulse" />
         )}
+      </div>
+    );
+  }
+  if (needsConsent) {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <header className="mx-auto flex h-16 w-full max-w-5xl items-center px-5 md:px-8">
+          <Wordmark />
+        </header>
+        <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 pb-16">
+          <TrialCard forced />
+        </main>
       </div>
     );
   }

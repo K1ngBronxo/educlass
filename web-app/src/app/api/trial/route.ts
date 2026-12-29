@@ -8,12 +8,14 @@ import {
   verifyPayload,
 } from "@/lib/auth-server";
 import { allow, changeTrial, dbReady, trial } from "@/lib/server/db";
-import { bridge, seal, trialStatus, unseal } from "@/lib/server/trial";
-import { projects, provision } from "@/lib/server/cloud";
+import { isBridgeOn, isTrialExempt, seal, trialStatus, unseal } from "@/lib/server/trial";
+import { autoProvision, projects, provision } from "@/lib/server/cloud";
 import { model } from "@/lib/server/gemini";
 
 export const maxDuration = 60;
 const path = "/api/trial";
+const RETURN_PATHS = new Set(["/app", "/app/you", "/app/tutor", "/onboarding"]);
+const safeReturn = (p: unknown) => (typeof p === "string" && RETURN_PATHS.has(p) ? p : "/app");
 const options = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
@@ -24,25 +26,28 @@ const options = {
 const json = (data: object, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const error = (message: string) => json({ error: message }, 400);
-type State = { uid: string; verifier: string; state: string; exp: number };
+type State = { uid: string; verifier: string; state: string; exp: number; returnTo?: string };
 
 async function handle(req: NextRequest) {
   const session = readVerifiedSession(req);
-  if (!bridge || !session || session.provider !== "google") return json({}, 403);
+  if (!isBridgeOn() || !session) return json({}, 403);
+  if (isTrialExempt(session)) return json({ status: "exempt" });
+  if (session.provider !== "google") return json({ status: "google_required" }, req.method === "GET" ? 200 : 403);
   const { uid } = session;
   const cfg = getGoogleOAuthConfig(req);
-  if (!dbReady || !cfg.configured || !process.env.NEXT_PUBLIC_SITE_URL || !process.env.AUTH_SECRET)
-    return error("Trial setup is unavailable. Contact Educlass.");
+  const setupReady = Boolean(dbReady && cfg.configured && process.env.NEXT_PUBLIC_SITE_URL && process.env.AUTH_SECRET);
   const redirect_uri = cfg.origin + path;
   const params = req.nextUrl.searchParams;
   if (req.method === "GET" && (params.has("code") || params.has("error"))) {
+    if (!setupReady) return error("Trial setup is unavailable. Contact Educlass.");
+    const stored = verifyPayload<State>(req.cookies.get("trial_state")?.value);
+    const target = safeReturn(stored?.returnTo);
     const finish = (result: string) => {
-      const res = NextResponse.redirect(cfg.origin + "/app/you?trial=" + result);
+      const res = NextResponse.redirect(cfg.origin + target + "?trial=" + result);
       res.cookies.set("trial_state", "", { ...options, maxAge: 0 });
       res.cookies.set("trial_access", "", { ...options, maxAge: 0 });
       return res;
     };
-    const stored = verifyPayload<State>(req.cookies.get("trial_state")?.value);
     if (
       !stored ||
       stored.uid !== uid ||
@@ -82,12 +87,13 @@ async function handle(req: NextRequest) {
       return finish("cancelled");
     }
   }
-  const row = await trial(uid);
+  const row = dbReady ? await trial(uid) : null;
   const status = trialStatus(row);
-  if (req.method === "GET") return json({ status, expires: row?.expires });
+  if (req.method === "GET") return json({ status, expires: row?.expires, configured: setupReady });
+  if (!setupReady) return error("Trial setup is unavailable. Contact Educlass.");
   if (req.headers.get("origin") !== cfg.origin || req.headers.get("content-type") !== "application/json")
     return json({}, 403);
-  const { action, number } = await req.json();
+  const { action, number, returnTo } = await req.json();
   if (action === "end") {
     await changeTrial(uid, "");
     return json({ status: "ended" });
@@ -110,13 +116,26 @@ async function handle(req: NextRequest) {
       code_challenge_method: "S256",
     }).toString();
     const res = json({ url: url.href });
-    res.cookies.set("trial_state", signPayload({ uid, verifier, state, exp: Date.now() + 300000 }), options);
+    res.cookies.set(
+      "trial_state",
+      signPayload({ uid, verifier, state, exp: Date.now() + 300000, returnTo: safeReturn(returnTo) }),
+      options,
+    );
     return res;
   }
   const cookie = req.cookies.get("trial_access")?.value;
   const grant = cookie && JSON.parse(unseal("oauth:" + uid, cookie));
   if (!grant || grant.exp <= Date.now()) return error("Approval expired. Connect Google again.");
   if (action === "list") return json({ projects: await projects(grant.token) });
+  if (action === "auto") {
+    const result = await autoProvision(grant.token, model(), (key) => changeTrial(uid, seal(uid, key)));
+    if (result.provisioned) {
+      const res = json({ status: "active", expires: (await trial(uid))?.expires });
+      res.cookies.set("trial_access", "", { ...options, maxAge: 0 });
+      return res;
+    }
+    return json({ status: "new", projects: result.projects, error: result.reason });
+  }
   if (action !== "create" || typeof number !== "string" || !/^\d+$/.test(number)) return error("Choose a project.");
   const ok = await provision(grant.token, number, model(), (key) => changeTrial(uid, seal(uid, key)));
   if (!ok)

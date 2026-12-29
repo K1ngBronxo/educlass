@@ -1,4 +1,4 @@
-import { bridge } from "@/lib/server/trial";
+import { isBridgeOn, isTrialExempt, trialStatus, type TrialState } from "@/lib/server/trial";
 import { NextRequest, NextResponse } from "next/server";
 import {
   attachSessionCookie,
@@ -8,7 +8,7 @@ import {
   readVerifiedSession,
   shouldRenew,
 } from "@/lib/auth-server";
-import { dbReady, stillOpen } from "@/lib/server/db";
+import { dbReady, stillOpen, trial } from "@/lib/server/db";
 import { isOwner } from "@/lib/server/owner";
 import { aiReady } from "@/lib/server/gemini";
 
@@ -21,6 +21,17 @@ export async function GET(req: NextRequest) {
   // Once a day, make sure the account behind this sign-in is still there. An unreachable database keeps people in.
   const gone = renew && session?.provider !== "guest" && !(await stillOpen(session!).catch(() => true));
   if (gone) session = null;
+
+  const bridgeOn = isBridgeOn();
+  const trialExempt = isTrialExempt(session);
+  let trialState: TrialState = "off";
+  if (bridgeOn && session) {
+    if (trialExempt) trialState = "exempt";
+    else if (session.provider !== "google") trialState = "google_required";
+    else if (dbReady) trialState = trialStatus(await trial(session.uid).catch(() => null));
+    else trialState = "new";
+  }
+
   const res = NextResponse.json({
     session: session && {
       uid: session.uid,
@@ -33,7 +44,9 @@ export async function GET(req: NextRequest) {
     accounts: dbReady,
     owner: isOwner(session),
     ai: aiReady(),
-    bridge,
+    bridge: bridgeOn,
+    trialExempt,
+    trialStatus: trialState,
   });
   if (gone) clearSessionCookie(res);
   if (session && renew) {

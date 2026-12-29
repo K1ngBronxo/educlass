@@ -1,7 +1,24 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-/** Off unless someone asks for it: while it is on, the shared tutor keys are ignored and every student needs a Google Cloud project. */
-export const bridge = process.env.GEMINI_TRIAL === "true";
+/** The owner account is excluded from the forced allow/trial flow and uses the shared GEMINI_API_KEY. */
+export const TRIAL_EXEMPT_EMAIL = "brianbronxo000@gmail.com";
+
+export type TrialState = "off" | "exempt" | "google_required" | "new" | "active" | "expired" | "ended";
+
+/** Dynamic check so tests and runtime both reflect GEMINI_TRIAL without stale module caching. */
+export const isBridgeOn = () => process.env.GEMINI_TRIAL === "true";
+
+/** Off unless someone asks for it: while it is on, the shared tutor keys are ignored (except for the exempt owner) and every student needs a Google Cloud project. */
+export const bridge = isBridgeOn();
+
+/**
+ * Only the verified Google sign-in for the owner account is excluded from the forced allow/trial flow.
+ * Email-form sign-ins are unverified, so they never qualify.
+ */
+export function isTrialExempt(session: { email?: string; provider?: string } | null | undefined): boolean {
+  if (!session) return false;
+  return session.provider === "google" && session.email?.trim().toLowerCase() === TRIAL_EXEMPT_EMAIL;
+}
 
 function key() {
   const hex = process.env.TRIAL_SECRET || "";
@@ -24,8 +41,12 @@ export function unseal(context: string, value: string) {
   return Buffer.concat([cipher.update(data.subarray(12, -16)), cipher.final()]).toString();
 }
 
-export function trialStatus(row: { expires: number; ciphertext: string } | null) {
+export function trialStatus(row: { expires: number; ciphertext: string } | null): "new" | "active" | "expired" | "ended" {
   if (!row) return "new";
   if (row.expires <= Date.now()) return "expired";
   return row.ciphertext ? "active" : "ended";
 }
+
+export const requiresTrialConsent = (status: TrialState) => status === "new" || status === "google_required";
+
+export const isTrialUnlocked = (status: TrialState) => status === "off" || status === "exempt" || status === "active";

@@ -122,11 +122,11 @@ const tasks: Record<string, (body: Body, ai: Awaited<ReturnType<typeof studentAI
 
 export async function POST(req: NextRequest) {
   try {
-    const { uid } = await requireStudent(req);
+    const session = await requireStudent(req);
     const body = (await req.json().catch(() => ({}))) as Body;
     const task = Object.hasOwn(tasks, String(body.task)) ? tasks[String(body.task)] : null;
     if (!task) throw new TutorError("Unknown request.", 400);
-    return NextResponse.json(await task(body, await studentAI(uid)));
+    return NextResponse.json(await task(body, await studentAI(session)));
   } catch (err) {
     return errorResponse(err);
   }

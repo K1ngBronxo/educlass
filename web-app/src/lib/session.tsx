@@ -14,6 +14,8 @@ export interface Session {
   provider: "google" | "email" | "guest";
 }
 
+export type TrialState = "off" | "exempt" | "google_required" | "new" | "active" | "expired" | "ended";
+
 interface SessionState {
   ready: boolean;
   /** The server could not be reached and nobody is signed in on this device */
@@ -22,6 +24,9 @@ interface SessionState {
   google: boolean;
   accounts: boolean;
   bridge: boolean;
+  /** Excluded from the forced allow/trial flow (owner account) */
+  trialExempt: boolean;
+  trialStatus: TrialState;
   /** Runs EduClass, so can check schools */
   owner?: boolean;
   ai: boolean;
@@ -116,6 +121,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     accounts: false,
     ai: true,
     bridge: false,
+    trialExempt: false,
+    trialStatus: "off" as TrialState,
     owner: false,
   });
 
@@ -126,7 +133,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/auth/session", { cache: "no-store" });
       if (!res.ok) throw new Error("session");
       reached.current = true;
-      const data = (await res.json()) as { session: Session | null; google: boolean; accounts: boolean; bridge: boolean; ai: boolean; owner: boolean };
+      const data = (await res.json()) as {
+        session: Session | null;
+        google: boolean;
+        accounts: boolean;
+        bridge: boolean;
+        trialExempt?: boolean;
+        trialStatus?: TrialState;
+        ai: boolean;
+        owner: boolean;
+      };
       if (data.session) {
         localStorage.setItem(LAST, JSON.stringify(data.session));
         openFor(data.session);
@@ -139,7 +155,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         localStorage.removeItem(LAST);
         vault.close();
       }
-      setState({ ready: true, offline: false, ...data });
+      setState({
+        ready: true,
+        offline: false,
+        ...data,
+        trialExempt: Boolean(data.trialExempt),
+        trialStatus: data.trialStatus ?? "off",
+      });
       return data.session;
     } catch {
       // No connection: carry on with whoever was last signed in here.

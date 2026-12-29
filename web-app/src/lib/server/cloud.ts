@@ -73,3 +73,49 @@ export async function provision(token: string, number: string, model: string, sa
     if (!saved) await google(token, keys + name, { method: "DELETE" }).catch(() => {});
   }
 }
+
+export interface CloudProject {
+  number: string;
+  id: string;
+}
+
+/**
+ * Lists the user's active Google Cloud projects and automatically provisions a Gemini-only key
+ * when there is a single project or a single eligible project (billing off + Gemini API enabled).
+ * Falls back to returning the candidate projects for selection when multiple projects are eligible.
+ */
+export async function autoProvision(
+  token: string,
+  model: string,
+  save: (key: string) => Promise<boolean>,
+): Promise<{ provisioned: true; project: CloudProject; projects: CloudProject[] } | { provisioned: false; projects: CloudProject[]; reason?: string }> {
+  const list: CloudProject[] = await projects(token);
+  if (!list.length) return { provisioned: false, projects: [] };
+
+  if (list.length === 1) {
+    const ok = await provision(token, list[0].number, model, save);
+    if (ok) return { provisioned: true, project: list[0], projects: list };
+    return {
+      provisioned: false,
+      projects: list,
+      reason: "Your Google Cloud project needs billing off and the Gemini API enabled before Educlass can create a key.",
+    };
+  }
+
+  const checked = await Promise.all(
+    list.slice(0, 10).map(async (p) => ((await eligible(token, p.number).catch(() => false)) ? p : null)),
+  );
+  const ready = checked.filter((p): p is CloudProject => p !== null);
+
+  if (ready.length === 1) {
+    const ok = await provision(token, ready[0].number, model, save);
+    if (ok) return { provisioned: true, project: ready[0], projects: list };
+    return {
+      provisioned: false,
+      projects: ready,
+      reason: "Could not verify a Gemini key in your project. Check key permissions and model access.",
+    };
+  }
+
+  return { provisioned: false, projects: ready.length > 1 ? ready : list };
+}

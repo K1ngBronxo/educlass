@@ -2,13 +2,13 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import type { Interactions } from "@google/genai";
 
-import { bridge, trialStatus, unseal } from "./trial";
-import { trial } from "./db";
+import { isBridgeOn, isTrialExempt, trialStatus, unseal } from "./trial";
+import { dbReady, trial } from "./db";
 
 export const model = () => (process.env.GEMINI_MODEL || "gemini-helium").trim();
 const key = () => (process.env.GEMINI_API_KEY || "").trim();
 
-export const aiReady = () => bridge || key().length > 0;
+export const aiReady = () => isBridgeOn() || key().length > 0;
 
 export class TutorError extends Error {
   constructor(
@@ -30,13 +30,21 @@ export interface Turn {
   photos?: Photo[];
 }
 
-export async function studentAI(uid: string) {
+export async function studentAI(session: { uid: string; email?: string; provider?: string }) {
   if (!aiReady()) throw new TutorError("The tutor is not switched on yet.", 503);
-  if (!bridge) return new GoogleGenAI({ apiKey: key() });
-  const row = await trial(uid);
+  if (!isBridgeOn() || isTrialExempt(session)) {
+    const apiKey = key();
+    if (!apiKey) throw new TutorError("The tutor is not switched on yet.", 503);
+    return new GoogleGenAI({ apiKey });
+  }
+  if (session.provider !== "google") {
+    throw new TutorError("Allow the tutor to use its best features with Google sign-in first.", 403);
+  }
+  if (!dbReady) throw new TutorError("Allow the tutor to use its best features before continuing.", 403);
+  const row = await trial(session.uid);
   if (!row || trialStatus(row) !== "active")
-    throw new TutorError("Check your seven-day Gemini trial under You.", 403);
-  return new GoogleGenAI({ apiKey: unseal(uid, row.ciphertext) });
+    throw new TutorError("Allow the tutor to use its best features before continuing.", 403);
+  return new GoogleGenAI({ apiKey: unseal(session.uid, row.ciphertext) });
 }
 
 function toSteps(turns: Turn[]): Interactions.Step[] {
