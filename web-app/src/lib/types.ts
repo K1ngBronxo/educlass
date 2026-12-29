@@ -37,8 +37,6 @@ export interface Profile {
   onboarded: boolean;
   /** A code from lib/avatar, empty until they make one */
   avatar: string;
-  /** Their own picture, small, seen only by them */
-  photo: string;
 }
 
 export interface Material {

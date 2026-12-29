@@ -1,12 +1,11 @@
 "use client";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { howToEarn, isEarned, type Look, type Part, PART_IDS, PARTS, readLook, writeLook } from "@/lib/avatar";
 import { saveProfile, useProfile, useSession } from "@/lib/session";
 import { call, useLive } from "@/lib/together";
 import { useAll } from "@/lib/vault";
 import { Face } from "./face";
-import { Camera } from "./icons";
-import { Button, Problem } from "./ui";
+import { Button } from "./ui";
 
 const TITLES: Record<Part, string> = {
   skin: "Skin", hair: "Hair", tint: "Hair colour", eyes: "Eyes", brows: "Brows", nose: "Nose", mouth: "Mouth",
@@ -16,66 +15,9 @@ const LISTS: Part[] = ["skin", "hair", "tint", "eyes", "brows", "nose", "mouth",
 
 /** The signed-in person's own face. */
 export function MyFace({ className }: { className?: string }) {
-  const { avatar, photo } = useProfile();
+  const { avatar } = useProfile();
   const { session } = useSession();
-  // eslint-disable-next-line @next/next/no-img-element -- a small picture kept in their own notes, not on a server
-  if (photo) return <img src={photo} alt="" className={`shrink-0 rounded-full object-cover ${className ?? "size-11"}`} />;
   return <Face code={avatar} seed={session?.uid ?? ""} className={className} />;
-}
-
-/** Cuts the middle square out and makes it small. Drawing it again also drops the place and time phones hide in photos. */
-async function smallPhoto(file: File): Promise<string> {
-  const picture = await createImageBitmap(file);
-  const side = Math.min(picture.width, picture.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 256;
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "#fff";
-  g.fillRect(0, 0, 256, 256);
-  g.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, 256, 256);
-  picture.close();
-  return canvas.toDataURL("image/jpeg", 0.82);
-}
-
-function OwnPhoto() {
-  const { photo } = useProfile();
-  const picker = useRef<HTMLInputElement>(null);
-  const [problem, warn] = useState("");
-  return (
-    <div className="mt-6 border-t border-line pt-5">
-      <h3 className="text-[19px]">Use your own photo</h3>
-      <p className="mt-1 text-[15px] text-ink-2">Only you see your photo. Friends, classes and leaderboards always see your avatar.</p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {photo && <MyFace className="size-14" />}
-        <Button look="soft" onClick={() => picker.current?.click()}>
-          <Camera className="size-5" /> {photo ? "Change photo" : "Choose a photo"}
-        </Button>
-        {photo && (
-          <Button look="plain" onClick={() => saveProfile({ photo: "" })}>
-            Remove photo
-          </Button>
-        )}
-      </div>
-      <input
-        ref={picker}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        aria-label="Your photo"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          warn("");
-          if (file)
-            smallPhoto(file).then(
-              (photo) => saveProfile({ photo }),
-              () => warn("We could not open that picture. Try a JPG or PNG."),
-            );
-        }}
-      />
-      {problem && <Problem text={problem} className="mt-3" />}
-    </div>
-  );
 }
 
 export function AvatarBuilder({ onDone }: { onDone: () => void }) {
@@ -165,7 +107,6 @@ export function AvatarBuilder({ onDone }: { onDone: () => void }) {
       <Button size="lg" className="mt-5 w-full" disabled={busy} onClick={() => void save()}>
         {busy ? "Saving" : "Save avatar"}
       </Button>
-      <OwnPhoto />
     </div>
   );
 }

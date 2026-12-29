@@ -58,7 +58,6 @@ export const BLANK_PROFILE: Profile = {
   notes: [],
   onboarded: false,
   avatar: "",
-  photo: "",
 };
 
 /** Before leaving to sign in, remember that this guest's work should follow them. */
@@ -209,5 +208,7 @@ export function useProfile(): Profile {
 }
 
 export function saveProfile(change: Partial<Profile>) {
-  vault.put("profile", "me", { ...BLANK_PROFILE, ...vault.get("profile", "me"), ...change });
+  const next: Profile & { photo?: string } = { ...BLANK_PROFILE, ...vault.get("profile", "me"), ...change };
+  delete next.photo; // people could once use their own picture, so clear any that was saved
+  vault.put("profile", "me", next);
 }

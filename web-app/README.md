@@ -99,7 +99,7 @@ Originals are kept in Convex File Storage (`convex/files.ts`). The browser asks 
 
 ## Avatars and themes
 
-`src/lib/avatar.ts` lists the parts and what unlocks them. `src/components/face.tsx` draws them. All of it is original vector art. The server checks that locked parts were earned. A person's own photo is stored with their private study records and is only ever shown to them.
+`src/lib/avatar.ts` lists the parts and what unlocks them. `src/components/face.tsx` draws them. All of it is original vector art. The server checks that locked parts were earned. People cannot use their own photo, on purpose: most users are under 18.
 
 Black, white and gold is the default look. The others in Themes only apply inside the app, never to the landing page or onboarding.
 
