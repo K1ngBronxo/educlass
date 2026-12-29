@@ -1,6 +1,7 @@
 "use client";
 
 import { FileText, Plus, SubjectIcon } from "@/components/icons";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -11,6 +12,8 @@ import { Button, Sheet } from "@/components/ui";
 import { useProfile } from "@/lib/session";
 import { mySubjects, subjectById } from "@/lib/subjects";
 import { useAll } from "@/lib/vault";
+
+const CurriculumLibrary=dynamic(()=>import("@/components/curriculum-library"));
 
 export default function LibraryPage() {
   return (
@@ -26,8 +29,9 @@ function Library() {
   const topics = useAll("topic");
   const profile = useProfile();
   const { subjects } = profile;
-  const [view, setView] = useState<"notes" | "videos" | "books">("notes");
-  const [adding, setAdding] = useState(useSearchParams().get("add") === "1");
+  const params=useSearchParams();
+  const [view, setView] = useState<"notes" | "videos" | "books" | "curriculum">(params.get("tab")==="curriculum"?"curriculum":"notes");
+  const [adding, setAdding] = useState(params.get("add") === "1");
 
   const bySubject = new Map<string, typeof materials>();
   for (const m of [...materials].sort((a, b) => b.createdAt - a.createdAt)) {
@@ -49,13 +53,15 @@ function Library() {
         label="Library"
         value={view}
         onChange={setView}
-        className="mt-5"
+        className="mt-5 [&_button]:px-1 max-sm:[&_button]:text-sm"
         options={[
-          { id: "notes", name: "My notes" },
+          { id: "notes", name: "Notes" },
+          {id:"curriculum",name:"Curriculum"},
           { id: "videos", name: "Videos" },
           { id: "books", name: "Books" },
         ]}
       />
+      {view==="curriculum" && <CurriculumLibrary/>}
       {view === "videos" && (
         <div className="mt-7">
           <Videos topics={topics} />
@@ -67,6 +73,10 @@ function Library() {
         </div>
       )}
       <div hidden={view !== "notes"}>
+        <button className="press mt-6 flex w-full items-center justify-between gap-4 rounded-3xl bg-wash p-5 text-left" onClick={()=>setView("curriculum")}>
+          <span><strong className="block text-lg">Ghana curriculum</strong><span className="text-sm text-ink-2">Find learner books and sections for your year</span></span>
+          <FileText className="size-7 shrink-0"/>
+        </button>
         {materials.length === 0 && (
           <div className="mt-7">
             <p className="mb-7 max-w-[52ch] text-[18px] text-ink-2">

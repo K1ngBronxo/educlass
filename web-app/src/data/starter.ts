@@ -11,7 +11,7 @@ export interface StarterPack {
 /** Short notes written for EduClass, for students who have nothing to upload yet. */
 export const STARTER_PACKS: StarterPack[] = [
   {
-    id: "robotics", subjectId: "robotics", alsoFor: ["engineering_design", "computing"],
+    id: "robotics", subjectId: "robotics", alsoFor: ["engineering_design", "engineering", "computing"],
     title: "Design a line-following robot",
     sections: [
       {heading: "Sense, decide, act", paragraphs: [
@@ -848,6 +848,8 @@ export const STARTER_PACKS: StarterPack[] = [
     "title": "Elements and Principles of Design",
     "alsoFor": [
       "gka",
+      "art_foundation",
+      "art_studio",
       "t_graphic"
     ],
     "sections": [
@@ -1016,6 +1018,7 @@ export const STARTER_PACKS: StarterPack[] = [
   {
     "id": "agric",
     "subjectId": "agric",
+    "alsoFor": ["agriculture"],
     "title": "Soil and Plant Spacing",
     "sections": [
       {

@@ -53,7 +53,7 @@ export function Books({ mine }: { mine: string[] }) {
   return (
     <div>
       <p className="mb-5 max-w-[56ch] text-[18px] text-ink-2">
-        Free textbooks from OpenStax at Rice University. They were written for American schools and colleges, so let your syllabus decide which chapters to read. The files are large.
+        Supplementary textbooks from OpenStax. For Ghana’s learner materials, open Curriculum.
       </p>
       <Field label="Find a book or subject" hideLabel placeholder="Find a book or subject" type="search" value={find} onChange={(e) => setFind(e.target.value)} maxLength={80} />
       {subjects.map((s) => (

@@ -86,6 +86,9 @@ export default function MaterialPage() {
         </Button>
       )}
       <FilePreview file={original ? (material.file ?? null) : null} onClose={() => setOriginal(false)} />
+      {material.curriculumPath && /^20\d\d\/\d\d\/[a-z0-9_.()-]{1,200}\.pdf$/i.test(material.curriculumPath) && (
+        <a className="mt-4 inline-block text-sm font-semibold underline" href={"https://curriculumresources.edu.gh/wp-content/uploads/"+material.curriculumPath} target="_blank" rel="noreferrer">View Ministry PDF ↗</a>
+      )}
       {material.notice && <Problem text={material.notice} className="mt-5" />}
 
       {material.text && <section className="mt-8">

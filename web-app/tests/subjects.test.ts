@@ -51,7 +51,8 @@ test("the kind of school comes from what they picked, then the school's name", (
 test("SHS students are not offered institute trades", () => {
   assert.ok(offeredSubjects(me("General Science")).every((s) => !s.trade));
   assert.ok(offeredSubjects(me("Cosmetology")).some((s) => s.trade));
-  assert.equal(offeredSubjects(me("")).length, SUBJECTS.length);
+  assert.ok(offeredSubjects(me("")).some(s=>s.trade));
+  assert.ok(!offeredSubjects(me("")).some(s=>s.id==="woodwork"));
 });
 
 test("videos for a trade are not searched as WASSCE lessons", () => {

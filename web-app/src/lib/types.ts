@@ -46,6 +46,7 @@ export interface Material {
   from: "pdf" | "photo" | "note" | "starter";
   topicsReady: boolean;
   /** Shown when only part of a file could be read */
+  curriculumPath?: string;
   notice?: string;
   /** The original, kept in this person's own file space */
   file?: { id: string; name: string; kind: string; size: number };
