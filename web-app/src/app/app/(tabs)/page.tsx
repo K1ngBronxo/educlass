@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button, LinkButton, Problem, Thinking } from "@/components/ui";
 import { useStudyPath } from "@/lib/hooks";
 import { DAY, dayKey, daysToExam, Step } from "@/lib/path";
+import { TIMES } from "@/lib/about";
 import { useProfile } from "@/lib/session";
 import { subjectById } from "@/lib/subjects";
 import { problemText, startPath } from "@/lib/tutor";
@@ -44,12 +45,13 @@ export default function TodayPage() {
 
       <aside className="order-first flex gap-8 md:order-none md:flex-col md:pt-9">
         {exam !== null && (
-          <div>
+          <div className="shrink-0">
             <p className="font-display text-[34px] leading-none font-semibold md:text-[56px]">{exam}</p>
             <p className="mt-1 text-[15px] text-ink-2">{exam === 1 ? "day" : "days"} to your exam</p>
+            {profile.goal && <p className="text-[15px] text-ink-2">Aiming for {profile.goal}</p>}
           </div>
         )}
-        <Week byDay={byDay} now={now} goal={profile.minutesPerDay} minutesToday={minutesToday} streak={streak} />
+        <Week byDay={byDay} now={now} goal={profile.minutesPerDay} minutesToday={minutesToday} streak={streak} time={TIMES.find((t) => t.id === profile.studyTime)?.hours} />
       </aside>
     </div>
   );
@@ -123,12 +125,14 @@ function Week({
   goal,
   minutesToday,
   streak,
+  time,
 }: {
   byDay: Record<string, { seconds: number }>;
   now: number;
   goal: number;
   minutesToday: number;
   streak: number;
+  time?: string;
 }) {
   const monday = new Date(now);
   monday.setHours(12, 0, 0, 0);
@@ -162,6 +166,7 @@ function Week({
       <p className="mt-2 text-[15px] text-ink-2">
         {minutesToday} of {goal} min today
         {streak > 1 && `, ${streak} days in a row`}
+        {time && <span className="block">Best time, {time}</span>}
       </p>
     </div>
   );

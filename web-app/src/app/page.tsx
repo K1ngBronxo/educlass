@@ -83,7 +83,7 @@ const STEPS = [
 export default function LandingPage() {
   const { session } = useSession();
   const { onboarded } = useProfile();
-  const startHref = session ? "/app" : "/auth";
+  const startHref = session && onboarded ? "/app" : "/onboarding";
   const [past, setPast] = useState(false);
   const main = useRef<HTMLElement>(null);
 
@@ -103,8 +103,8 @@ export default function LandingPage() {
           <Link href="/" aria-label="EduClass home" className="rounded-full bg-bg py-1.5 pr-3">
             <Wordmark />
           </Link>
-          <LinkButton href={startHref} look="soft">
-            {session && onboarded ? "Open EduClass" : "Sign in"}
+          <LinkButton href={session ? startHref : "/auth"} look="soft">
+            {session && onboarded ? "Open EduClass" : session ? "Carry on" : "Sign in"}
           </LinkButton>
         </div>
       </header>

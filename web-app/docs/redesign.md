@@ -10,7 +10,7 @@ One loop: **EduClass learns about you, you bring your notes, it builds a path to
 
 | Screen | Job |
 | --- | --- |
-| Onboarding | One question at a time: name, class, subjects, how each feels, exam date, what is hardest, your notes |
+| Onboarding | No sign-up first. Four short chapters, one question at a time, while a study plan sheet fills in beside them. The account comes last, when the plan is ready |
 | Today | One next thing to do, with the reason it was chosen, then the rest of the path |
 | Lesson | Four stages: talk about what you know, learn it, try it, check it |
 | Tutor | Open questions and photos of problems |
@@ -26,6 +26,15 @@ One loop: **EduClass learns about you, you bring your notes, it builds a path to
 - The order of the path is calculated (`src/lib/path.ts`), not guessed by the model. The model teaches, writes questions and reads notes.
 - Pure white and pure black, in light and dark. Greys do the rest. The only colour is a quiet green or red on a marked answer.
 - Motion uses transform and opacity only, and respects reduced motion.
+
+## Onboarding
+
+- `src/app/onboarding/page.tsx` holds the steps; the controls are in `src/components/onboarding`. A quiet guest session starts on arrival so answers and notes save.
+- Every answer is used: by the tutor's instructions (`src/lib/server/prompts.ts`), the path, or the Today page. "Where did you hear about us" is the one exception; it is only stored.
+- Parents answer about their child. Teachers get a shorter set and are spoken to as colleagues.
+- Schools are in `src/data/schools.json`, taken from the 2020 CSSPS school selection register (public and private). Schools opened since then may be missing, so any name can be typed in.
+- No ratings, testimonials or promised results until there are real ones.
+- Sounds are made in the browser (`src/lib/sound.ts`) and can be switched off.
 
 ## Data
 

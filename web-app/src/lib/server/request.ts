@@ -2,6 +2,7 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { getClientIp, readVerifiedSession, VerifiedSession } from "@/lib/auth-server";
 import { subjectById } from "@/lib/subjects";
+import { GRADES, NEEDS, ROLES, STYLES, WORRIES } from "@/lib/about";
 import type { Feeling, TutorContext } from "@/lib/types";
 import { allow } from "./db";
 import { Photo, TutorError } from "./gemini";
@@ -29,6 +30,10 @@ type Loose = Record<string, unknown>;
 const obj = (v: unknown): Loose => (v && typeof v === "object" && !Array.isArray(v) ? (v as Loose) : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
+const oneOf = <T extends string>(v: unknown, all: readonly { id: T }[]) => all.find((x) => x.id === v)?.id;
+const within = (v: unknown, min: number, max: number) =>
+  typeof v === "number" && v >= min && v <= max ? Math.round(v) : null;
+
 export function readContext(raw: unknown): TutorContext {
   const c = obj(raw);
   const p = obj(c.profile);
@@ -45,6 +50,13 @@ export function readContext(raw: unknown): TutorContext {
   return {
     profile: {
       name: str(p.name, 60),
+      role: oneOf(p.role, ROLES) ?? "student",
+      age: within(p.age, 8, 99),
+      need: oneOf(p.need, NEEDS) ?? "",
+      stress: within(p.stress, 0, 100),
+      worry: oneOf(p.worry, WORRIES) ?? "",
+      goal: oneOf(p.goal, GRADES) ?? "",
+      style: oneOf(p.style, STYLES) ?? "clear",
       form: str(p.form, 20) || "SHS",
       programme: str(p.programme, 40),
       subjects,

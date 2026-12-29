@@ -47,6 +47,13 @@ export function contextFor(topicId?: string): TutorContext {
   const ctx: TutorContext = {
     profile: {
       name: p.name,
+      role: p.role,
+      age: p.age,
+      need: p.need,
+      stress: p.stress,
+      worry: p.worry,
+      goal: p.goal,
+      style: p.style,
       form: p.form,
       programme: p.programme,
       subjects: p.subjects,

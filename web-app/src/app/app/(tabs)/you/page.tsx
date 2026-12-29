@@ -4,9 +4,12 @@ import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SubjectPicker } from "@/components/subject-picker";
+import { SchoolSearch } from "@/components/onboarding/school-search";
+import { TutorPage } from "@/components/onboarding/people";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { Button, Choice, Field, IconButton, LinkButton, Meter, Problem, SelectField, Sheet, TextArea } from "@/components/ui";
 import { carryWorkToAccount, saveProfile, useProfile, useSession } from "@/lib/session";
+import { GRADES, STYLES, TIMES } from "@/lib/about";
 import { FORMS, PROGRAMMES, subjectById } from "@/lib/subjects";
 import { useAll } from "@/lib/vault";
 
@@ -58,7 +61,7 @@ export default function YouPage() {
             <li key={s.id}>
               <div className="flex items-baseline justify-between gap-4">
                 <span className="text-[17px] font-medium">{subjectById(s.id).name}</span>
-                <span className="text-[15px] text-ink-2">{s.total ? `${s.secure} of ${s.total} topics secure` : "No topics yet"}</span>
+                <span className="text-[15px] text-ink-2">{s.total ? `${s.secure} of ${s.total} ${s.total === 1 ? "topic" : "topics"} secure` : "No topics yet"}</span>
               </div>
               <Meter value={s.total ? s.secure / s.total : 0} label={`${subjectById(s.id).name}, topics secure`} className="mt-2" />
             </li>
@@ -91,6 +94,27 @@ export default function YouPage() {
         ) : (
           <p className="mt-4 text-ink-2">Nothing from lessons yet. This fills in as you learn.</p>
         )}
+      </section>
+
+      <section>
+        <h2 className="text-[26px]">Your tutor</h2>
+        <div className="mt-4 grid grid-cols-3 gap-2" role="group" aria-label="Your tutor">
+          {STYLES.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-pressed={profile.style === s.id}
+              onClick={() => saveProfile({ style: s.id })}
+              className={`press grid content-start justify-items-center rounded-3xl border px-3 pt-5 pb-4 text-center ${profile.style === s.id ? "border-ink ring-1 ring-ink" : "border-line text-ink-2 hover:bg-wash"}`}
+            >
+              <span className="block w-16 md:w-20">
+                <TutorPage who={s.id} />
+              </span>
+              <span className="mt-3 font-display text-[20px] font-semibold">{s.name}</span>
+              <span className="text-[14px] leading-snug">{s.line}</span>
+            </button>
+          ))}
+        </div>
       </section>
 
       <section>
@@ -150,26 +174,47 @@ function EditDetails({ onDone }: { onDone: () => void }) {
       className="grid gap-5"
       onSubmit={(e) => {
         e.preventDefault();
-        const { name, school, form, programme, subjects, examDate, minutesPerDay, struggles } = p;
-        saveProfile({ name: name.trim(), school: school.trim(), form, programme, subjects, examDate, minutesPerDay, struggles: struggles.trim() });
+        const { name, school, form, programme, subjects, examDate, minutesPerDay, struggles, goal, studyTime } = p;
+        saveProfile({ name: name.trim(), school: school.trim(), form, programme, subjects, examDate, minutesPerDay, struggles: struggles.trim(), goal, studyTime });
         onDone();
       }}
     >
       <Field label="Name" required maxLength={60} value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} />
-      <Field label="School" maxLength={100} value={p.school} onChange={(e) => setP({ ...p, school: e.target.value })} />
+      <div>
+        <p className="mb-1.5 text-[15px] font-medium">School</p>
+        <SchoolSearch value={p.school} onPick={(school) => setP({ ...p, school })} />
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <SelectField label="Form" value={p.form} onChange={(e) => setP({ ...p, form: e.target.value })}>
-          {FORMS.map((f) => (
+          <option value="">Not set</option>
+          {[...FORMS, "Private candidate"].map((f) => (
             <option key={f}>{f}</option>
           ))}
         </SelectField>
         <SelectField label="Programme" value={p.programme} onChange={(e) => setP({ ...p, programme: e.target.value })}>
+          <option value="">Not set</option>
           {PROGRAMMES.map((x) => (
             <option key={x.name}>{x.name}</option>
           ))}
         </SelectField>
       </div>
       <Field label="Exam date" type="date" value={p.examDate} onChange={(e) => setP({ ...p, examDate: e.target.value })} />
+      <div className="grid grid-cols-2 gap-3">
+        <SelectField label="Aiming for" value={p.goal} onChange={(e) => setP({ ...p, goal: e.target.value })}>
+          <option value="">Not set</option>
+          {[...GRADES].reverse().map((g) => (
+            <option key={g.id}>{g.id}</option>
+          ))}
+        </SelectField>
+        <SelectField label="Best time" value={p.studyTime} onChange={(e) => setP({ ...p, studyTime: e.target.value as typeof p.studyTime })}>
+          <option value="">Not set</option>
+          {TIMES.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </SelectField>
+      </div>
       <fieldset>
         <legend className="mb-1.5 text-[15px] font-medium">Minutes a day</legend>
         <div className="grid grid-cols-4 gap-2">

@@ -32,6 +32,15 @@ const ADOPT = "educlass:adopt";
 
 export const BLANK_PROFILE: Profile = {
   name: "",
+  role: "student",
+  heardFrom: "",
+  age: null,
+  need: "",
+  stress: null,
+  worry: "",
+  goal: "",
+  studyTime: "",
+  style: "clear",
   school: "",
   form: "",
   programme: "",

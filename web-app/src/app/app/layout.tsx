@@ -15,7 +15,7 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!ready || offline) return;
-    if (!session) router.replace("/auth");
+    if (!session) router.replace("/onboarding");
     else if (!onboarded) router.replace("/onboarding");
   }, [ready, offline, session, onboarded, router]);
 

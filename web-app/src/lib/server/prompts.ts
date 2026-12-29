@@ -1,5 +1,6 @@
 import "server-only";
-import type { Stage, TutorContext } from "@/lib/types";
+import type { Need, Stage, Style, TutorContext, Worry } from "@/lib/types";
+import { gradeById, stressWord } from "@/lib/about";
 import { subjectById } from "@/lib/subjects";
 
 const VOICE = `You are the EduClass tutor. You teach Senior High School students in Ghana who are preparing for the WASSCE.
@@ -33,15 +34,44 @@ Give one problem at the right level, based on what you just taught, and let the 
 
 const READY = `When the student has done enough in this stage, end that message with the exact text [[ready]] on its own line. Never mention it. Do not add it before they have replied at least once in this stage.`;
 
+const STYLE: Record<Style, string> = {
+  calm: `MANNER: Ama. Calm and patient. Go slowly, make each step small, and let them take their time.`,
+  clear: `MANNER: Kofi. Clear and to the point. Say the idea in as few plain words as you can and get to the working quickly.`,
+  lively: `MANNER: Esi. Upbeat and playful. Light, warm and curious, with a little humour. Never silly, and never at the student's expense.`,
+};
+
+const NEED: Record<Need, string> = {
+  test: "They have a school test or exam coming up.",
+  grades: "They want better grades at school.",
+  wassce: "They are preparing for the WASSCE.",
+};
+
+const WORRY: Record<Worry, string> = {
+  unknown: "They worry about not knowing what will come up. Say plainly which ideas matter most.",
+  much: "They worry there is too much to cover. Keep each session to one thing and tell them when it is enough.",
+  apply: "They understand ideas but struggle to use them. Move to worked problems early.",
+  forget: "They forget things quickly. Link new ideas to old ones and ask them to recall before you explain.",
+  panic: "They panic in exams. Keep the tone steady, and teach them what to do first when a question looks strange.",
+};
+
 function studentBlock(ctx: TutorContext): string {
   const p = ctx.profile;
+  if (p.role === "teacher") {
+    return `ABOUT THE PERSON
+${p.name || "A teacher"} teaches SHS students and is not a student. Speak to them as a colleague. Skip questions about what they already know and help them prepare: clear explanations, worked examples, and mistakes students usually make.
+Subjects: ${p.subjects.map((id) => subjectById(id).name).join(", ")}.`;
+  }
   const lines = [
-    `Name: ${p.name || "not given"}. ${p.form}, ${p.programme}.`,
+    `Name: ${p.name || "not given"}${p.age ? `, age ${p.age}` : ""}. ${p.form}${p.programme ? `, ${p.programme}` : ""}.`,
     `Subjects: ${p.subjects
       .map((id) => `${subjectById(id).name}${p.feelings[id] ? ` (feels ${p.feelings[id]})` : ""}`)
       .join(", ")}.`,
   ];
   if (p.examDate) lines.push(`Exam date: ${p.examDate}. Today: ${new Date().toISOString().slice(0, 10)}.`);
+  if (p.need) lines.push(NEED[p.need]);
+  if (p.goal) lines.push(`Aiming for ${p.goal} (${gradeById(p.goal).name}).`);
+  if (p.stress !== null) lines.push(`How they feel about the exam: ${stressWord(p.stress).toLowerCase()}. Do not mention this unless they do.`);
+  if (p.worry) lines.push(WORRY[p.worry]);
   if (p.struggles) lines.push(`In their own words, what is hardest: "${p.struggles}"`);
   if (p.notes.length) lines.push(`What you have noticed in earlier lessons:\n- ${p.notes.join("\n- ")}`);
   return `ABOUT THE STUDENT\n${lines.join("\n")}`;
@@ -65,7 +95,7 @@ export function tutorSystem(ctx: TutorContext, stage?: Stage): string {
   const mode = stage
     ? `${STAGES[stage]}\n${stage === "check" ? "" : READY}`
     : `The student has opened a free conversation. Help with whatever they bring. If they send a problem, work through it with them step by step and check in after each step, unless they ask to see the full solution. If the message is vague, ask one question to find out what they need.`;
-  return [VOICE, studentBlock(ctx), topicBlock(ctx), materialBlock(ctx), mode].filter(Boolean).join("\n\n");
+  return [VOICE, STYLE[ctx.profile.style], studentBlock(ctx), topicBlock(ctx), materialBlock(ctx), mode].filter(Boolean).join("\n\n");
 }
 
 export const topicsPrompt = (title: string, subject: string, text: string) =>

@@ -1,8 +1,27 @@
 export type Feeling = "hard" | "okay" | "good";
 export type Stage = "talk" | "learn" | "try" | "check";
 
+export type Role = "student" | "parent" | "teacher" | "other";
+export type Need = "test" | "grades" | "wassce";
+export type Worry = "unknown" | "much" | "apply" | "forget" | "panic";
+export type Style = "calm" | "clear" | "lively";
+export type StudyTime = "dawn" | "morning" | "midday" | "afternoon" | "evening" | "night";
+
 export interface Profile {
   name: string;
+  /** Who is setting this up. A parent answers for their child, so `name` is the child. */
+  role: Role;
+  heardFrom: string;
+  /** Null when they would rather not say, or when it does not apply */
+  age: number | null;
+  need: Need | "";
+  /** 0 calm to 100 panicking, null until they answer */
+  stress: number | null;
+  worry: Worry | "";
+  /** The WASSCE grade they are aiming for */
+  goal: string;
+  studyTime: StudyTime | "";
+  style: Style;
   school: string;
   form: string;
   programme: string;
@@ -94,7 +113,20 @@ export interface Activity {
 export interface TutorContext {
   profile: Pick<
     Profile,
-    "name" | "form" | "programme" | "subjects" | "feelings" | "examDate" | "struggles"
+    | "name"
+    | "role"
+    | "age"
+    | "need"
+    | "stress"
+    | "worry"
+    | "goal"
+    | "style"
+    | "form"
+    | "programme"
+    | "subjects"
+    | "feelings"
+    | "examDate"
+    | "struggles"
   > & { notes: string[] };
   topic?: {
     title: string;

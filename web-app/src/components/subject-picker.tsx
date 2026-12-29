@@ -9,12 +9,15 @@ export function SubjectPicker({
   programme,
   value,
   onChange,
+  startOpen = false,
 }: {
   programme: string;
   value: string[];
   onChange: (subjects: string[]) => void;
+  /** Show every subject from the start */
+  startOpen?: boolean;
 }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(startOpen);
   const likely = [...CORE, ...(PROGRAMMES.find((p) => p.name === programme)?.electives ?? [])];
   const shown = all
     ? [...likely, ...SUBJECTS.map((s) => s.id).filter((id) => !likely.includes(id))]
