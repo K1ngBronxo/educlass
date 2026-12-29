@@ -4,6 +4,7 @@ const LETTER: Record<string, CodeKind> = { F: "friend", G: "group", S: "school",
 
 /** One box takes every code: F- is a person, G- is a group, S- is a school, P- links a parent, six digits is a live quiz. */
 export function readCode(raw: string): { kind: CodeKind; code: string } | null {
+  if(/^@[a-z][a-z0-9_.]{2,18}[a-z0-9]$/i.test(raw.trim()))return {kind:"friend",code:raw.trim().toLowerCase()};
   const text = raw.trim().toUpperCase().replace(/[\s-]+/g, "");
   if (/^\d{6}$/.test(text)) return { kind: "quiz", code: text };
   const match = /^([FGSP])([A-HJKMNP-Z2-9]{8})$/.exec(text);

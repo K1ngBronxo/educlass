@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+const Room=dynamic(()=>import("@/components/room"));
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -16,7 +18,7 @@ import { subjectById, offeredSubjects } from "@/lib/subjects";
 import { call, useLive, type Group } from "@/lib/together";
 import { problemText } from "@/lib/tutor";
 
-type View = "work" | "board" | "chat" | "classes" | "people";
+type View = "room" | "work" | "board" | "chat" | "classes" | "people";
 
 export default function GroupPage() {
   const {session}=useSession();
@@ -25,7 +27,7 @@ export default function GroupPage() {
   const [view, setView] = useState<View>("board");
   useLayoutEffect(() => {
     const params=new URLSearchParams(location.search);
-    setView(params.has("invite")?"people":params.has("work")?"work":"board");
+    setView(params.has("room")?"room":params.has("invite")?"people":params.has("work")?"work":"board");
   }, [id]);
 
   if (!data || problem || data.id !== id) {
@@ -72,13 +74,14 @@ export default function GroupPage() {
           onChange={setView}
           className="mx-auto mt-3 [&_button]:px-1"
           options={[
-            { id: "board", name: "Board" },
+            { id: "board", name: "Board" },{id:"room",name:"Room"},
             { id: "chat", name: "Chat" },
             { id: "classes", name: data.classes.some((c) => c.live) ? "Live" : "Classes" },
             { id: "people", name: "People" },
           ]}
         />
       </header>
+      {view==="room"&&<Room key={id} group={data}/>}
       {data.teacher && view==="work" && <Classwork key={id} group={data}/>}
       {(view === "board" || (view==="work" && !data.teacher)) && <StudyBoard key={id} group={data} />}
       {view === "chat" && <Chat group={data} refresh={refresh} />}

@@ -123,6 +123,7 @@ function Overview({ group, all, look, start, open }: { group: Group; all: Study;
           ))}
         </div>
       </div>
+        <Link href="/app/studio/teacher" className="block rounded-2xl bg-wash p-4 font-semibold">Teacher assistant ↗</Link>
       {!group.school && (
         <Link href="/app/school" className="press flex items-center gap-3 rounded-2xl border border-line p-4 text-[15px] hover:bg-wash">
           <span className="flex-1">

@@ -54,10 +54,10 @@ export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quiz
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <Field
-            label={quizOnly ? "Quiz code" : "Got a code?"}
+            label={quizOnly ? "Quiz code" : "Invite code or @username"}
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder={quizOnly ? "Six numbers" : "Class, group, quiz or family"}
+            placeholder={quizOnly ? "Six numbers" : "@username or code"}
             inputMode={quizOnly ? "numeric" : "text"}
             autoCapitalize="characters"
             autoComplete="off"
@@ -66,7 +66,7 @@ export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quiz
           />
         </div>
         <Button type="submit" className="min-h-13" disabled={busy || !code.trim()}>
-          Join
+          {code.startsWith("@")?"Request":"Join"}
         </Button>
       </div>
       {!quizOnly && readCode(code)?.kind === "group" && (

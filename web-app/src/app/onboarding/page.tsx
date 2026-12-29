@@ -1,4 +1,5 @@
 "use client";
+import {Username} from "@/components/connect";
 
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Calendar, FileText, MessageCircle, MoreHorizontal, ROLE_ICONS, School as SchoolIcon, SubjectIcon, Users, Volume2, VolumeX } from "@/components/icons";
@@ -317,7 +318,7 @@ function Steps() {
             placeholder="First name"
             className="w-full border-b-2 border-edge bg-transparent pb-3 font-display text-[44px] font-semibold tracking-[-0.03em] placeholder:text-ink-3/50 focus:border-ink focus:outline-none md:text-[68px]"
           />
-          {cta("Continue", !name.trim())}
+          <Username name={name} compact/>{cta("Continue", !name.trim())}
         </>
       ),
     },

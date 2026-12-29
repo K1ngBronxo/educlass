@@ -6,7 +6,7 @@ import { Button, Field, Problem, Thinking } from "./ui";
 import { newId, vault } from "@/lib/vault";
 import { portal, root, titleOf, type Resource } from "@/lib/curriculum";
 
-export default function Reader({ item }: { item: Resource }) {
+export default function Reader({ item,initialPage=1 }: { item: Resource;initialPage?:number }) {
   const router = useRouter();
   const [pdf, ready] = useState<PDFDocumentProxy | null>(null);
   const [page, turn] = useState(1),
@@ -14,6 +14,7 @@ export default function Reader({ item }: { item: Resource }) {
     [issue, warn] = useState(""),
     [busy, wait] = useState(false);
   const [source, setSource] = useState(item.paths[0]);
+  useEffect(()=>{if(pdf)turn(Math.max(1,Math.min(initialPage,pdf.numPages)))},[initialPage,pdf]);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let disposed = false,

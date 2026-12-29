@@ -82,7 +82,7 @@ export function callTogether(
   kind: "query" | "mutation",
   name: string,
   args: Record<string, unknown>,
-  on: "together" | "files" | "schools" | "family" | "account" = "together",
+  on: "together" | "files" | "schools" | "family" | "campus" | "connect" | "account" = "together",
 ): Promise<unknown> {
   const fn = anyApi[on][name];
   return kind === "query" ? db().query(fn, { secret, ...args }) : db().mutation(fn, { secret, ...args });

@@ -74,6 +74,7 @@ export const arrived = query({
       .query("files")
       .withIndex("by_storage", (q) => q.eq("storage", id))
       .first();
+    if(await ctx.db.query("direct").withIndex("storage",q=>q.eq("media",id)).first())return null;
     return used ? null : { size: meta.size, url: await ctx.storage.getUrl(id) };
   },
 });
@@ -98,7 +99,7 @@ export const keep = mutation({
         .query("files")
         .withIndex("by_storage", (q) => q.eq("storage", id))
         .first());
-    if (!id || !meta || used) throw stop("That upload did not finish. Try again.");
+    if (!id || !meta || used || await ctx.db.query("direct").withIndex("storage",q=>q.eq("media",id)).first()) throw stop("That upload did not finish. Try again.");
     const old = replace ? await mine(ctx, uid, replace) : null;
     const place = await room(ctx, uid, group, meta.size, old);
     const file = { storage: id, name, kind, size: meta.size, at: Date.now() };

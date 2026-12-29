@@ -10,6 +10,8 @@ function hub() {
   const t = convexTest(schema, {
     "./_generated/api.js": async () => ({}),
     "./together.ts": () => import("../convex/together"),
+    "./campus.ts":()=>import("../convex/campus"),
+    "./connect.ts":()=>import("../convex/connect"),
     "./files.ts": () => import("../convex/files"),
     "./schools.ts": () => import("../convex/schools"),
     "./family.ts": () => import("../convex/family"),
@@ -363,4 +365,90 @@ test("deleting an account removes everything and leaves everyone else alone", as
   assert.equal((await h.query("teacher", "coursework", { group })).items[0].results.length, 1);
   assert.equal((await h.query("other", "group", { group })).messages.length, 1);
   assert.ok((await h.query("learner", "account.closedAt")) > 0);
+});
+
+async function friends(){
+ const h=hub();
+ for(const uid of ["a","b","c"]){
+ await h.mutate(uid,"hello",{name:uid,code:"code"+uid});
+ await h.mutate(uid,"backend.push",{changes:[{key:"profile:me",data:JSON.stringify({role:"student",age:16}),updatedAt:1,deleted:false}]});
+ }
+ await h.mutate("b","connect.claimTag",{handle:"@StudyPal"});
+ await h.mutate("a","askFriend",{code:"@studypal"});
+ await assert.rejects(h.query("a","connect.thread",{other:"b",before:0}));
+ await h.mutate("b","answerFriend",{other:"a",answer:"yes"});
+ return h
+}
+test("unique usernames, age checks, reports, blocking and paginated study messages",async()=>{
+const h=await friends();
+await assert.rejects(h.mutate("a","connect.claimTag",{handle:"StudyPal"}));
+const post={other:"b",subject:"biology",text:"What is a cell?"};
+await assert.rejects(h.mutate("c","connect.sendDirect",post));
+await assert.rejects(h.mutate("a","connect.sendDirect",{...post,text:"x".repeat(1001)}));
+for(let i=0;i<22;i++)await h.mutate("a","connect.sendDirect",post);
+const feed=await h.query("b","connect.thread",{other:"a",before:0});
+assert.equal(feed.rows.length,20);assert.ok(feed.more);
+assert.equal((await h.query("b","connect.thread",{other:"a",before:feed.rows[0].at})).rows.length,2);
+await h.mutate("b","connect.flagDirect",{message:feed.rows[0].id});
+await assert.rejects(h.query("b","connect.flags",{owner:false}));
+assert.equal((await h.query("admin","connect.flags",{owner:true})).length,1);
+await h.mutate("b","backend.push",{changes:[{key:"profile:me",data:JSON.stringify({age:22,role:"student"}),updatedAt:2,deleted:false}]});
+await assert.rejects(h.mutate("a","connect.sendDirect",post));
+await h.mutate("b","answerFriend",{other:"a",answer:"block"});
+await assert.rejects(h.query("a","connect.thread",{other:"b",before:0}));
+});
+test("media stays private, then expiry frees both the blob and its database row",async()=>{
+const h=await friends();
+const media=await h.t.run(ctx=>(ctx as any).storage.store(new Blob(["image fixture"],{type:"image/jpeg"})));
+await h.mutate("a","connect.sendDirect",{other:"b",text:"Explain this diagram",subject:"biology",media,mime:"image/jpeg"});
+const row=(await h.query("b","connect.thread",{other:"a",before:0})).rows[0];
+await assert.rejects(h.query("c","connect.mediaLink",{message:row.id}));
+assert.ok(await h.query("b","connect.mediaLink",{message:row.id}));
+assert.equal(await h.query("c","files.arrived",{storage:media}),null);
+await h.mutate("a","files.discard",{storage:media});
+assert.equal(await stored(h),1);
+await h.t.run(async ctx=>{
+const msg=await ctx.db.query("direct").unique();
+assert.ok(msg?.expires && Math.abs(msg.expires-Date.now()-7*86400000)<5000);
+assert.equal((await ctx.db.query("chatSpace").unique())?.bytes,13);
+await ctx.db.patch(msg._id,{expires:Date.now()-1000});
+});
+await assert.rejects(h.query("b","connect.mediaLink",{message:row.id}));
+await h.t.mutation(anyApi.connect.expire,{});
+assert.equal(await stored(h),0);
+assert.equal(await h.t.run(ctx=>ctx.db.query("direct").unique()),null);
+assert.equal((await h.t.run(ctx=>ctx.db.query("chatSpace").unique()))?.bytes,0);
+});
+test("room changes cannot overwrite concurrent edits and public posts require review",async()=>{
+const h=await friends();
+const group=await h.mutate("a","makeGroup",{code:"room",name:"Maths",people:[],parent:null});
+await assert.rejects(h.query("c","connect.room",{group}));
+await h.mutate("b","joinGroup",{code:"room"});
+const edit={group,revision:0,notes:"Sets",drawing:"M1 2L3 4",minutes:25,book:"",page:1};
+await h.mutate("a","connect.updateRoom",edit);
+await assert.rejects(h.mutate("b","connect.updateRoom",edit));
+assert.equal((await h.query("b","connect.room",{group})).notes,"Sets");
+await h.mutate("b","campus.contribute",{scope:"Ghana",subject:"biology",kind:"Question",text:"How do cells grow?",reply:""});
+assert.equal((await h.query("a","campus.campus",{scope:"Ghana",owner:false})).rows.length,0);
+const id=(await h.query("admin","campus.campus",{scope:"Review",owner:true})).rows[0].id;
+await assert.rejects(h.mutate("b","campus.bulletinAction",{owner:false,id,op:"approve"}));
+await h.mutate("admin","campus.bulletinAction",{owner:true,id,op:"approve"});
+assert.equal((await h.query("a","campus.campus",{scope:"Ghana",owner:false})).rows.length,1)
+})
+test("chat photo and shared byte caps reject excess media without blocking text",async()=>{
+const h=await friends();
+const blob=(n:number)=>h.t.run(ctx=>(ctx as any).storage.store(new Blob([new Uint8Array(n)],{type:"image/jpeg"})));
+const input={other:"b",text:"Review this diagram",subject:"biology"};
+const oversized=await blob(300001);
+await assert.rejects(h.mutate("a","connect.sendDirect",{...input,media:oversized,mime:"image/jpeg"}));
+await h.t.run(ctx=>ctx.db.insert("chatSpace",{bytes:256000000}));
+const photo=await blob(15);
+await assert.rejects(h.mutate("a","connect.sendDirect",{...input,media:photo,mime:"image/jpeg"}));
+await h.mutate("a","connect.sendDirect",input);
+const feed=await h.query("b","connect.thread",{other:"a",before:0});
+assert.equal((await h.query("b","home")).friends[0].unread,true);
+await h.mutate("b","connect.markRead",{other:"a",latest:feed.rows[0].id});
+assert.equal((await h.query("b","home")).friends[0].unread,false);
+await h.mutate("b","answerFriend",{other:"a",answer:"block"});
+await assert.rejects(h.query("a","connect.thread",{other:"b",before:0}));
 });

@@ -25,6 +25,7 @@ export default function PracticePage() {
     return (
       <div className="max-w-xl">
         <h1 className="text-[34px] md:text-[44px]">Practice</h1>
+      <Link href="/app/studio" className="my-4 block rounded-2xl bg-wash p-4 font-semibold">Study studio · Timed exams and revision ↗</Link>
         <p className="mt-3 mb-7 text-[18px] text-ink-2">
           You only practise what you have started learning. Finish your first lesson and its questions will be waiting here.
         </p>
@@ -40,8 +41,9 @@ export default function PracticePage() {
   return (
     <div className="max-w-3xl">
       <h1 className="text-[34px] md:text-[44px]">Practice</h1>
+      <Link href="/app/studio" className="my-4 block rounded-2xl bg-wash p-4 font-semibold">Study studio · Timed exams and revision ↗</Link>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <Pile icon={Repair} n={missed} href="/app/practice/mistakes" title="Questions you missed" none="Nothing left to fix" action="Try them again" />
+        <Pile icon={Repair} n={missed} href="/app/studio/mistakes" title="Questions you missed" none="Nothing left to fix" action="Try them again" />
         <Pile icon={Cards} n={due} href="/app/practice/cards" title="Cards to go over" none="No cards due" action="Go through them" />
       </div>
       <ArenaLink/>

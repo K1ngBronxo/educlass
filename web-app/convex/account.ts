@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { childrenOf, dropFile, person, takeOut, who } from "./common";
+import { removeDirect,childrenOf, dropFile, person, takeOut, who } from "./common";
 import { assertServer, mutation, query } from "./shared";
 import { schoolDelta } from "./together";
 
@@ -34,6 +34,15 @@ export const erase = mutation({
     if (shut) await ctx.db.patch(shut._id, { at: Date.now() });
     else await ctx.db.insert("closed", { uid, at: Date.now() });
 
+    for(const key of ["from","to"] as const){
+ const rows=await ctx.db.query("direct").withIndex(key,q=>q.eq(key,uid)).take(60);
+ for(const row of rows){await removeDirect(ctx,row)}
+ if(rows.length)return false;
+ }
+ for(const r of await ctx.db.query("rooms").withIndex("editor",q=>q.eq("editor",uid)).take(100))await ctx.db.delete(r._id);
+    const posts=await ctx.db.query("bulletins").withIndex("uid",q=>q.eq("uid",uid)).take(100);
+for(const post of posts)await ctx.db.delete(post._id);
+if(posts.length)return false;
     const place = await ctx.db
       .query("members")
       .withIndex("by_uid", (q) => q.eq("uid", uid))

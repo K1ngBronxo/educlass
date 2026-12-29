@@ -43,6 +43,11 @@ export default function LiveQuizPage() {
         title,
         questions: questions.map(({ prompt, options, answer, explanation }) => ({ prompt, options, answer, explanation })),
       });
+      const group=new URLSearchParams(location.search).get("group");
+      if(group&&confirm("Share this quiz code with the room’s group chat?")){
+        try{await call("say",{group,text:"Live quiz · "+title+" · Enter "+code+" under Together to join."})}
+        catch{alert("Could not share automatically. Share the quiz code with your group.")}
+      }
       router.push(`/app/quiz/${code}`);
     } catch (err) {
       setProblem(problemText(err));

@@ -1,4 +1,5 @@
 "use client";
+import {Username} from "@/components/connect";
 import { TrialCard } from "@/components/trial-card";
 
 import { SubjectIcon, X } from "@/components/icons";
@@ -120,7 +121,7 @@ export default function YouPage() {
       <Themes/>
 
       <section>
-        <h2 className="text-[26px]">Your account</h2>
+        <h2 className="text-[26px]">Your account</h2><Username/>
         <p className="mt-1 mb-5 max-w-[56ch] text-ink-2">
           {guest
             ? "You are using EduClass without an account. Your work is on this device only."

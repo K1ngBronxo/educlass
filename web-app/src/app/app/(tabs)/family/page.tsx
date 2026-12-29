@@ -200,9 +200,20 @@ function Links() {
 function ChildReport({ id }: { id: string }) {
   const { data, problem } = useLive<Report>("childReport", { id }, 60_000);
   if (!data) return problem ? <Problem text={problem} /> : <Thinking label="Getting marks" />;
+  const now=Date.now(),week=7*86400000;
+const work=data.classes.flatMap(c=>c.work);
+const turned=work.filter(w=>w.at>=now-week&&w.at<=now);
+const due=work.filter(w=>!w.at&&w.due>now&&w.due<=now+week).sort((a,b)=>a.due-b.due);
+const late=work.filter(w=>w.missing&&w.due>=now-week);
+const marks=turned.flatMap(w=>w.score===null?[]:[w.score]);
   if (!data.classes.length) return <p className="text-ink-2">{data.name} has not joined a teacher’s class yet.</p>;
   return (
     <div className="grid gap-8">
+      <section className="grid gap-2 rounded-3xl bg-wash p-5"><h2 className="text-2xl">Last seven days</h2>
+<p>{turned.length} submitted · {late.length} overdue this week{marks.length?" · "+Math.round(marks.reduce((a,b)=>a+b,0)/marks.length)+"% average":""}</p>
+<p>{late.length?"Help plan a catch-up session for "+late[0].title+".":marks.some(x=>x<60)?"Review a difficult question together and ask the teacher for feedback.":"Ask your child to teach you one thing they learned."}</p>
+<strong>Due in the next seven days · {due.length}</strong>{due.map((w,i)=><p key={i}>{w.title} · {new Date(w.due).toLocaleDateString()}</p>)}
+</section>
       {data.classes.map((c, i) => {
         const marks = c.work.flatMap((w) => (w.score === null ? [] : [w.score]));
         const missing = c.work.filter((w) => w.missing).length;

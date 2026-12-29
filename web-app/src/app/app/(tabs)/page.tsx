@@ -1,4 +1,5 @@
 "use client";
+import {Username} from "@/components/connect";
 import { Card } from "@/components/shadcn/card";
 import { Progress } from "@/components/shadcn/progress";
 import { TrialCard } from "@/components/trial-card";
@@ -39,7 +40,8 @@ export default function TodayPage() {
             <ArrowRight className="size-6" />
           </Link>
         )}
-        <TrialCard home />
+        <TrialCard home /><Username compact/>
+        <Link className="press mb-5 flex items-center justify-between rounded-3xl bg-wash p-4" href="/app/studio"><span><strong className="block text-xl">Study studio</strong><span className="text-sm text-ink-2">Coach, exams, scans and more</span></span><ArrowRight className="size-5"/></Link>
         <p className="text-[16px] text-ink-2">
           {new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
         </p>

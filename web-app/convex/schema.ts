@@ -2,6 +2,19 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  bulletins: defineTable({
+    uid: v.string(),
+    scope: v.string(),
+    kind: v.string(),
+    subject: v.string(),
+    text: v.string(),
+    question: v.string(),
+    approved: v.boolean(),
+    likes: v.array(v.string()),
+  })
+    .index("board", ["scope", "approved"])
+    .index("state", ["approved"])
+    .index("uid", ["uid"]),
   trials: defineTable({ uid: v.string(), ciphertext: v.string(), expires: v.number() })
     .index("by_uid", ["uid"])
     .index("by_expiry", ["expires"]),
@@ -26,12 +39,55 @@ export default defineSchema({
     .index("by_uid_synced", ["uid", "syncedAt"]),
 
   // What other students can see of someone: a first name and a code to share. Never an email.
-  people: defineTable({ avatar: v.optional(v.string()), subjects: v.optional(v.array(v.string())), uid: v.string(), name: v.string(), code: v.string() })
+  chatSpace: defineTable({ bytes: v.number() }),
+  direct: defineTable({
+    bytes: v.optional(v.number()),
+    from: v.string(),
+    to: v.string(),
+    pair: v.string(),
+    subject: v.string(),
+    text: v.string(),
+    media: v.optional(v.id("_storage")),
+    mime: v.optional(v.string()),
+    expires: v.number(),
+    reported: v.optional(v.boolean()),
+  })
+    .index("pair", ["pair"])
+    .index("from", ["from"])
+    .index("to", ["to"])
+    .index("storage", ["media"])
+    .index("expiry", ["expires"])
+    .index("reports", ["reported"]),
+  rooms: defineTable({
+    group: v.id("groups"),
+    revision: v.number(),
+    until: v.number(),
+    notes: v.string(),
+    page: v.number(),
+    book: v.string(),
+    drawing: v.string(),
+    editor: v.string(),
+  })
+    .index("by_group", ["group"])
+    .index("editor", ["editor"]),
+  people: defineTable({
+    chatUsage: v.optional(v.object({ start: v.number(), count: v.number(), files: v.number(), bytes: v.number() })),
+    handle: v.optional(v.string()),
+    suspended: v.optional(v.boolean()),
+    avatar: v.optional(v.string()),
+    subjects: v.optional(v.array(v.string())),
+    uid: v.string(),
+    name: v.string(),
+    code: v.string(),
+  })
     .index("by_uid", ["uid"])
+    .index("by_handle", ["handle"])
     .index("by_code", ["code"]),
 
   // "asked" waits for `to` to accept. "blocked" means `from` never wants to hear from `to`.
   links: defineTable({
+    unreadFor: v.optional(v.string()),
+    unreadUntil: v.optional(v.number()),
     from: v.string(),
     to: v.string(),
     state: v.union(v.literal("asked"), v.literal("friends"), v.literal("blocked")),

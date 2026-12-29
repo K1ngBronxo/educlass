@@ -8,6 +8,7 @@ import type { Activity, Attempt, Best, Card, Chat, Material, Profile, Topic } fr
  * synced in the background, so the app works on a poor connection.
  */
 export interface Kinds {
+  paper: import("./studio").Paper;
   profile: Profile;
   material: Material;
   topic: Topic;

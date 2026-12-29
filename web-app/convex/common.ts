@@ -81,12 +81,13 @@ export async function freeStorage(ctx: Write, storage: GenericId<"_storage">) {
     .query("files")
     .withIndex("by_storage", (q) => q.eq("storage", storage))
     .first();
+  if(!used && await ctx.db.query("direct").withIndex("storage",q=>q.eq("media",storage)).first())return;
   if (!used && (await ctx.db.system.get("_storage", storage))) await ctx.storage.delete(storage);
 }
 
 /** Everything in a group. */
 export async function eraseGroup(ctx: Write, id: GroupId) {
-  for (const table of ["messages", "classes", "enrolments", "tasks", "returns", "scripts"] as const) {
+  for (const table of ["rooms","messages", "classes", "enrolments", "tasks", "returns", "scripts"] as const) {
     for (const row of await ctx.db
       .query(table)
       .withIndex("by_group", (q) => q.eq("group", id))
@@ -119,4 +120,20 @@ export async function takeOut(ctx: Write, group: GroupId, uid: string) {
     const next = (others.length ? others : left).reduce((a, b) => (a._creationTime < b._creationTime ? a : b));
     await ctx.db.patch(next._id, { admin: true });
   }
+}
+
+// A single transactional counter bounds chat storage across the whole deployment.
+// Private library and classroom files are accounted for independently.
+export async function chatSpace(ctx:Write,change:number){
+ const meter=await ctx.db.query("chatSpace").unique();
+ const bytes=Math.max(0,(meter?.bytes??0)+change);
+ if(bytes>256_000_000)throw stop("Study media storage is full. Send text or try again later.");
+ if(meter)await ctx.db.patch(meter._id,{bytes});else await ctx.db.insert("chatSpace",{bytes})
+}
+export async function removeDirect(ctx:Write,row:{_id:GenericId<"direct">;media?:GenericId<"_storage">;bytes?:number}){
+ if(row.media){
+ if(await ctx.db.system.get("_storage",row.media))await ctx.storage.delete(row.media);
+ await chatSpace(ctx,-(row.bytes??0));
+ }
+ await ctx.db.delete(row._id)
 }

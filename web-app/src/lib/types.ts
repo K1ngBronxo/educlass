@@ -54,6 +54,7 @@ export interface Material {
 }
 
 export interface Topic {
+  curriculumYear?:number;
   title: string;
   summary: string;
   subjectId: string;
@@ -96,6 +97,7 @@ export interface Question {
 }
 
 export interface Attempt extends Question {
+  reviewAt?:number; reviewLevel?:number;
   topicId: string;
   chosen: number;
   at: number;

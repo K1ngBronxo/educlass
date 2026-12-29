@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { TutorProblem, problemText } from "./tutor";
 
 export interface Person {
+ handle?:string;unread?:boolean;
   uid: string;
   name: string;
   avatar: string;
@@ -20,6 +21,7 @@ export interface ClassRow {
   link: string;
 }
 export interface Home {
+ handle?:string;
   subjects: string[];
   code: string;
   friends: (Person & { shared: string[] })[];

@@ -22,7 +22,7 @@ type Body = Record<string, unknown>;
 type Args = Record<string, unknown>;
 interface Action {
   /** The file in convex/ it lives in, when that is not together.ts */
-  on?: "files" | "schools" | "family";
+  on?: "files" | "schools" | "family" | "campus" | "connect";
   kind: "query" | "mutation";
   args: (b: Body) => Args;
   /** Uses allowed in ten minutes */
@@ -61,6 +61,19 @@ const taskWords = (b: Body) => {
 const NAMES: Record<string, string> = { files: "list", fileChange: "change", fileDrop: "drop", fileSave: "save" };
 
 const ACTIONS: Record<string, Action> = {
+  campus:{on:"campus",kind:"query",owner:true,args:b=>({scope:str(b.scope,160)})},
+  contribute:{on:"campus",kind:"mutation",limit:5,args:b=>({scope:str(b.scope,160),subject:subjectById(id(b.subject)).id,kind:id(b.kind),text:str(b.text,800),reply:id(b.reply)})},
+  bulletinAction:{on:"campus",kind:"mutation",owner:true,limit:60,args:b=>({op:id(b.op),id:id(b.id)})},
+  myTag:{on:"connect",kind:"query",args:()=>({}),owner:true},
+  claimTag:{on:"connect",kind:"mutation",args:b=>({handle:str(b.handle,40)}),limit:6},
+  markRead:{on:"connect",kind:"mutation",args:b=>({other:id(b.other),latest:id(b.latest)})},
+  thread:{on:"connect",kind:"query",args:b=>({other:id(b.other),before:Number(b.before)||0})},
+  sendDirect:{on:"connect",kind:"mutation",args:b=>({other:id(b.other),text:str(b.text,1001),subject:id(b.subject)}),limit:40},
+  flagDirect:{on:"connect",kind:"mutation",args:b=>({message:id(b.message)}),limit:20},
+  flags:{on:"connect",kind:"query",owner:true,args:()=>({})},
+  resolveFlag:{on:"connect",kind:"mutation",owner:true,args:b=>({message:id(b.message),suspend:b.suspend===true})},
+  room:{on:"connect",kind:"query",args:b=>({group:id(b.group)})},
+  updateRoom:{on:"connect",kind:"mutation",limit:120,args:b=>({group:id(b.group),revision:Number(b.revision),notes:str(b.notes,4000),minutes:Number(b.minutes)||0,book:id(b.book),page:Number(b.page)||1,drawing:str(b.drawing,30000)})},
   review: { kind: "query", args: (b) => ({ group: id(b.group), submission: id(b.submission) }) },
   coursework: { kind: "query", args: (b) => ({ group: id(b.group) }) },
   enrol: {
@@ -191,7 +204,7 @@ const ACTIONS: Record<string, Action> = {
   },
   hello: { kind: "mutation", args: (b) => ({ name: name(b), code: code("F"), avatar: str(b.avatar, 20) || undefined }) },
   home: { kind: "query", args: () => ({}) },
-  askFriend: { kind: "mutation", limit: 15, args: (b) => ({ code: given(b, "friend") }) },
+  askFriend: { kind: "mutation", limit: 15, args: (b) => ({ code: str(b.code,40).startsWith("@")?str(b.code,40):given(b, "friend") }) },
   answerFriend: {
     kind: "mutation",
     args: (b) => ({ other: id(b.other), answer: b.answer === "yes" || b.answer === "block" ? b.answer : "remove" }),
@@ -312,6 +325,7 @@ export async function together(session: VerifiedSession, body: Body): Promise<un
   const guest = session.provider === "guest";
   const key = String(body.action);
   const action = Object.hasOwn(ACTIONS, key) ? ACTIONS[key] : null;
+  if (process.env.NEXT_PUBLIC_DISABLE_STUDY_CHAT==="true" && ["thread","markRead","sendDirect"].includes(key))throw new TutorError("Study chat is paused.",403);
   if (!action) throw new TutorError("Unknown request.", 400);
   if (guest && !action.guest) throw new TutorError("Sign in to use groups and friends.", 403);
   const args = { ...action.args(body), ...(action.owner ? { owner: isOwner(session) } : {}) };

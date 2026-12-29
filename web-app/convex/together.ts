@@ -120,6 +120,8 @@ export const home = query({
       const p = await person(ctx, other);
       return {
         uid: other,
+        unread:friend&&[...sent,...got].some(l=>l.unreadFor===uid&&(l.unreadUntil??0)>Date.now()&&(l.from===other||l.to===other)),
+        handle:p?.handle??"",
         name: p?.name ?? "Someone",
         avatar: p?.avatar ?? "",
         shared: friend ? (p?.subjects ?? []).filter((s) => me?.subjects?.includes(s)) : [],
@@ -153,6 +155,7 @@ export const home = query({
       for (const c of await classesOf(ctx, g._id, m.admin)) classes.push({ ...c, groupName: g.name });
     }
     return {
+      handle:me?.handle??"",
       code: me?.code ?? "",
       subjects: me?.subjects ?? [],
       friends: await Promise.all(
@@ -173,7 +176,7 @@ export const askFriend = mutation({
   args: { ...who, code: v.string() },
   handler: async (ctx, { secret, uid, code }) => {
     assertServer(secret);
-    const other = await ctx.db
+    const other = code.startsWith("@")?await ctx.db.query("people").withIndex("by_handle",q=>q.eq("handle",code.slice(1).toLowerCase())).unique():await ctx.db
       .query("people")
       .withIndex("by_code", (q) => q.eq("code", code))
       .unique();

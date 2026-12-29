@@ -1,4 +1,5 @@
 "use client";
+import {Username,Direct,InviteQR} from "@/components/connect";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -102,6 +103,7 @@ function Everyone() {
   return (
     <>
       <div className="mt-6 max-w-lg">{start !== null && <CodeBox start={start} onDone={() => void refresh()} />}</div>
+      <Link className="mt-5 block rounded-2xl bg-wash p-4 font-semibold" href="/app/community">Communities & school announcements ↗</Link>
       {problem && <Problem text={problem} className="mt-5" />}
 
       {data.asks.length > 0 && (
@@ -177,7 +179,7 @@ function Everyone() {
 
       <section className="mt-12">
         <h2 className="text-[22px]">Friends</h2>
-        <p className="mt-1 mb-4 text-ink-2">Only people you give this code to can ask to be your friend.</p>
+        <p className="mt-1 mb-4 text-ink-2">Share your code or exact username to connect. Accept only people you know.</p>{data.handle?<strong>@{data.handle}</strong>:<Username compact/>}<InviteQR code={data.code}/>
         <Button look="soft" className="mb-4" onClick={() => showMatches(true)}>
           Match subjects with friends
         </Button>
@@ -208,7 +210,7 @@ function Everyone() {
                     <small className="block text-sm text-ink-2">{p.shared.map((s) => subjectById(s).name).join(" · ")}</small>
                   )}
                 </span>
-                <IconButton label={`More about ${p.name}`} onClick={() => setPerson(p)}>
+                {role==="student"&&<Direct friend={p}/>}<IconButton label={`More about ${p.name}`} onClick={() => setPerson(p)}>
                   <MoreHorizontal className="size-6" />
                 </IconButton>
               </li>
