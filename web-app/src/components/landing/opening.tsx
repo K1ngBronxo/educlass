@@ -79,7 +79,7 @@ function Sheet({ index, progress, tall, still }: { index: number; progress: Moti
       ) : (
         <>
           <span className="font-display text-[1.45em] leading-[1.05] font-semibold">Exam day</span>
-          <span className="font-display text-[2.6em] leading-none font-semibold tracking-tight">Ready.</span>
+          <span className="self-end font-display text-[2.6em] leading-none font-semibold tracking-tight">Ready.</span>
         </>
       )}
     </motion.div>
