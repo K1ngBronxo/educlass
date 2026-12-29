@@ -36,6 +36,7 @@ One loop: **EduClass learns about you, you bring your notes, it builds a path to
 - Schools are in `src/data/schools.json`, taken from the 2020 CSSPS school selection register (public and private). Schools opened since then may be missing, so any name can be typed in.
 - No ratings, testimonials or promised results until there are real ones.
 - Dates are chosen with `src/components/date-picker.tsx`, never the browser's own date box: a desk calendar page that tears off, a month to swipe with the study days in gold, and a zoom out to twelve months.
+- Light and dark are changed by sliding (`src/components/theme-switch.tsx`). The new mode opens in a circle from the button (`src/lib/reveal.ts`) and follows the finger both ways. Never animate the colour variables: that repaints the whole page on every frame.
 - Sounds are made in the browser (`src/lib/sound.ts`) and can be switched off.
 
 ## Visual replies

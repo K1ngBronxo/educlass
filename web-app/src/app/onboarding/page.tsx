@@ -13,17 +13,16 @@ import { MinuteDial, SlideToCommit } from "@/components/onboarding/commit";
 import { MoodPage, TutorPage } from "@/components/onboarding/people";
 import { PlanSheet, planLines } from "@/components/onboarding/plan-sheet";
 import { SchoolSearch } from "@/components/onboarding/school-search";
-import { GlassModeSwitch } from "@/components/theme-switch";
+import { SunSwitch } from "@/components/theme-switch";
 import { SunArc } from "@/components/onboarding/sun-arc";
 import { SubjectPicker } from "@/components/subject-picker";
-import { Button, Choice, Field, IconButton, Mark, Meter, Problem, Sheet, TextArea, Thinking } from "@/components/ui";
+import { Button, Choice, IconButton, Mark, Meter, Problem, Sheet, TextArea, Thinking } from "@/components/ui";
 import { LOGOS } from "@/data/logos";
 import { GRADES, gradeById, MINUTES, NEEDS, ROLES, STYLES, stressLevel, stressWord, studyTime, suggestMinutes, TIMES, WORRIES } from "@/lib/about";
 import { DAY, dayKey, daysToExam } from "@/lib/path";
 import { saveProfile, useProfile, useSession } from "@/lib/session";
 import { setSound, tap, tick, useSound } from "@/lib/sound";
 import { FORMS, PROGRAMMES, subjectById } from "@/lib/subjects";
-import { setTheme, useTheme } from "@/lib/theme";
 import { problemText, startPath } from "@/lib/tutor";
 import type { Feeling, Need, Profile } from "@/lib/types";
 import { useAll } from "@/lib/vault";
@@ -726,7 +725,14 @@ function Steps() {
         );
       })(),
     },
-    look: { submit: next, body: <Look heading={heading("Light or dark?", "Dark is easier on your eyes at night.")} foot={cta()} /> },
+    look: { submit: next, body: (
+        <>
+          {heading("Light or dark?", "Slide the sun across. Dark is easier on your eyes at night.")}
+          <SunSwitch />
+          {cta()}
+        </>
+      ),
+    },
     notes: {
       body: (
         <>
@@ -956,37 +962,6 @@ function GoalDial({ goal, onChange }: { goal: string; onChange: (id: string) => 
         ))}
       </div>
     </div>
-  );
-}
-
-function Look({ heading, foot }: { heading: React.ReactNode; foot: React.ReactNode }) {
-  const theme = useTheme();
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const read = () => setDark(document.documentElement.dataset.theme === "dark");
-    read();
-    const seen = new MutationObserver(read);
-    seen.observe(document.documentElement, { attributeFilter: ["data-theme"] });
-    return () => seen.disconnect();
-  }, []);
-  return (
-    <>
-      {heading}
-      <GlassModeSwitch dark={dark} onToggle={() => { tick(true); setTheme(dark ? "light" : "dark"); }} />
-      <p className="mt-6 text-center font-display text-[30px] font-semibold" aria-hidden="true">
-        {dark ? "Dark" : "Light"}
-      </p>
-      <label className="mx-auto mt-6 flex min-h-14 w-full max-w-sm cursor-pointer items-center justify-between gap-4 rounded-2xl bg-wash px-5 text-[17px] font-medium">
-        Match my device
-        <input
-          type="checkbox"
-          checked={theme === "system"}
-          onChange={(e) => { tap(); setTheme(e.target.checked ? "system" : dark ? "dark" : "light"); }}
-          className="size-6 accent-(--ink)"
-        />
-      </label>
-      {foot}
-    </>
   );
 }
 

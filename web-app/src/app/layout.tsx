@@ -23,8 +23,8 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
-// Runs before first paint so a dark mode student never sees a white flash.
-const THEME = `(function(){try{var t=localStorage.getItem("educlass:theme");var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?"#000000":"#ffffff"}catch(e){}})()`;
+// Runs before first paint so a dark mode student never sees a white flash, and again if the device changes mode.
+const THEME = `(function(){var q=matchMedia("(prefers-color-scheme: dark)");function f(){try{var t=localStorage.getItem("educlass:theme");var d=t==="dark"||(t!=="light"&&q.matches);document.documentElement.dataset.theme=d?"dark":"light";var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?"#000000":"#ffffff"}catch(e){}}f();q.addEventListener("change",f)})()`;
 const WORKER = `if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -3,7 +3,8 @@
 
 /* Black, white and gold. Gold is for small things: the inside of an icon, progress, the one line to remember.
    It never carries text or meaning alone. Green and red only mark an answer right or wrong. */
-:root {
+:root,
+[data-theme="light"] {
   color-scheme: light;
   --bg: #ffffff;
   --wash: #f4f4f4;
@@ -22,7 +23,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 18px 40px -18px rgb(0 0 0 / 0.28);
 }
 
-:root[data-theme="dark"] {
+[data-theme="dark"] {
   color-scheme: dark;
   --bg: #000000;
   --wash: #111111;
@@ -285,15 +286,36 @@
   animation: nudge 160ms var(--ease-out);
 }
 
-/* Interpolate the shared palette without overriding individual control transitions. */
-@property --bg { syntax: "<color>"; inherits: true; initial-value: white; }
-@property --wash { syntax: "<color>"; inherits: true; initial-value: #f4f4f4; }
-@property --ink { syntax: "<color>"; inherits: true; initial-value: black; }
-@property --ink-2 { syntax: "<color>"; inherits: true; initial-value: #484848; }
-@property --line { syntax: "<color>"; inherits: true; initial-value: #e2e2e2; }
-
-@media (prefers-reduced-motion: no-preference) {
-  :root {
-    transition: --bg 380ms, --wash 380ms, --ink 380ms, --ink-2 380ms, --line 380ms;
-  }
+/* Changing between light and dark. Colours change in one go; lib/reveal.ts decides how much of the new mode is showing. */
+[data-flip] *,
+[data-flip] *::before,
+[data-flip] *::after {
+  transition: none !important;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(appearance) {
+  z-index: 1;
+}
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(appearance) {
+  display: none;
+}
+.shade {
+  clip-path: circle(0);
+}
+:root:not([data-theme="dark"]) .shade[data-theme="light"],
+:root[data-theme="dark"] .shade[data-theme="dark"] {
+  clip-path: none;
+}
+[data-theme="dark"] .by-day,
+:root:not([data-theme="dark"]) .by-night {
+  display: none;
 }
