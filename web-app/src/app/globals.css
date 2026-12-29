@@ -284,3 +284,16 @@
 .nudge {
   animation: nudge 160ms var(--ease-out);
 }
+
+/* Interpolate the shared palette without overriding individual control transitions. */
+@property --bg { syntax: "<color>"; inherits: true; initial-value: white; }
+@property --wash { syntax: "<color>"; inherits: true; initial-value: #f4f4f4; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: black; }
+@property --ink-2 { syntax: "<color>"; inherits: true; initial-value: #484848; }
+@property --line { syntax: "<color>"; inherits: true; initial-value: #e2e2e2; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    transition: --bg 380ms, --wash 380ms, --ink 380ms, --ink-2 380ms, --line 380ms;
+  }
+}

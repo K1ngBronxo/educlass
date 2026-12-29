@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Calendar, FileText, MessageCircle, MoreHorizontal, Moon, ROLE_ICONS, School as SchoolIcon, SubjectIcon, Sun, Users, Volume2, VolumeX } from "@/components/icons";
+import { ArrowLeft, Calendar, FileText, MessageCircle, MoreHorizontal, ROLE_ICONS, School as SchoolIcon, SubjectIcon, Users, Volume2, VolumeX } from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { MinuteDial, SlideToCommit } from "@/components/onboarding/commit";
 import { MoodPage, TutorPage } from "@/components/onboarding/people";
 import { PlanSheet, planLines } from "@/components/onboarding/plan-sheet";
 import { SchoolSearch } from "@/components/onboarding/school-search";
+import { GlassModeSwitch } from "@/components/theme-switch";
 import { SunArc } from "@/components/onboarding/sun-arc";
 import { SubjectPicker } from "@/components/subject-picker";
 import { Button, Choice, Field, IconButton, Mark, Meter, Problem, Sheet, TextArea, Thinking } from "@/components/ui";
@@ -971,24 +972,7 @@ function Look({ heading, foot }: { heading: React.ReactNode; foot: React.ReactNo
   return (
     <>
       {heading}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={dark}
-        aria-label="Dark mode"
-        onClick={() => { tick(true); setTheme(dark ? "light" : "dark"); }}
-        className={`mx-auto mt-4 flex h-[132px] w-full max-w-[290px] items-center rounded-full bg-wash p-2.5 ring-1 ring-edge ${dark ? "justify-end" : "justify-start"}`}
-      >
-        <motion.span
-          layout
-          transition={{ type: "spring", stiffness: 260, damping: 24 }}
-          className="grid size-28 place-items-center rounded-full bg-ink text-bg"
-        >
-          <motion.span key={String(dark)} initial={{ rotate: -70, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }}>
-            {dark ? <Moon className="size-12" /> : <Sun className="size-12" />}
-          </motion.span>
-        </motion.span>
-      </button>
+      <GlassModeSwitch dark={dark} onToggle={() => { tick(true); setTheme(dark ? "light" : "dark"); }} />
       <p className="mt-6 text-center font-display text-[30px] font-semibold" aria-hidden="true">
         {dark ? "Dark" : "Light"}
       </p>
