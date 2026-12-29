@@ -68,3 +68,11 @@ Convex holds one authenticated, encrypted key per Google user outside study sync
 ## Schools, programmes and starter notes
 
 `src/lib/subjects.ts` holds both kinds of school: SHS/SHTS and technical institutes, each with its own forms, programmes and subjects. A person's subjects are the ones they chose plus everything on their programme (`mySubjects`). Starter notes and books in the Library show only those. To add starter notes, add a pack to `src/data/starter.ts`; use `alsoFor` when another subject teaches the same thing.
+
+## Together study board
+
+A signed-in teacher can open My classrooms on Today, create a subject group and share the G-code from People. Students and parents enter it in Together. Invite links grant ordinary group access to anyone holding them. Only admins see the code and can replace it. Removing someone rotates the main code and removes them from subgroups. Teacher and parent labels are self-declared. They never grant access to another account's private study records.
+
+The board shows the latest 30 discussions with up to 30 replies each. Members can review excerpts before publishing and save shared notes to their libraries. Reports hide content for the reporter and flag it for group admins. Friend matching shares only mutually selected subjects with accepted friends.
+
+Deploy the updated Convex schema, including the messages.by_board index, and functions with the web build. Run `npm test` for the in-memory Convex access tests and `npx tsc -p convex` for backend types.

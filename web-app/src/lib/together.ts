@@ -19,21 +19,24 @@ export interface ClassRow {
   link: string;
 }
 export interface Home {
+  subjects: string[];
   code: string;
-  friends: Person[];
+  friends: (Person & { shared: string[] })[];
   asks: Person[];
   waiting: Person[];
-  groups: { id: string; name: string; parent: string | null; members: number; lastAt: number }[];
+  groups: { subjectId: string; teacher: string; id: string; name: string; parent: string | null; members: number; lastAt: number }[];
   classes: ClassRow[];
 }
 export interface Group {
+  subjectId: string;
+  teacher: string;
   id: string;
   name: string;
   code: string;
   admin: boolean;
   parent: { id: string; name: string } | null;
   subs: { id: string; name: string }[];
-  members: (Person & { admin: boolean })[];
+  members: (Person & { admin: boolean; parentRole: boolean })[];
   others: Person[];
   classes: ClassRow[];
   messages: { id: string; uid: string; name: string; text: string; at: number; reported: boolean }[];

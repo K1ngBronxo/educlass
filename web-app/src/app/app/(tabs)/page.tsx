@@ -30,6 +30,15 @@ export default function TodayPage() {
   return (
     <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_260px] md:gap-16">
       <div className="min-w-0">
+        {profile.role === "teacher" && (
+          <Link href="/app/together" className="press mb-6 flex items-center gap-4 rounded-3xl border border-line bg-linear-to-br from-gold-wash to-wash p-5">
+            <span className="flex-1">
+              <strong className="block font-display text-xl">My classrooms</strong>
+              Create a class, share an invite code or manage your students.
+            </span>
+            <ArrowRight className="size-6" />
+          </Link>
+        )}
         <TrialCard home />
         <p className="text-[16px] text-ink-2">
           {new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}

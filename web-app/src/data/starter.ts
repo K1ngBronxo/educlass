@@ -11,6 +11,24 @@ export interface StarterPack {
 /** Short notes written for EduClass, for students who have nothing to upload yet. */
 export const STARTER_PACKS: StarterPack[] = [
   {
+    id: "robotics", subjectId: "robotics", alsoFor: ["engineering_design", "computing"],
+    title: "Design a line-following robot",
+    sections: [
+      {heading: "Sense, decide, act", paragraphs: [
+        "A robot follows dark tape on a pale floor. Its light sensors measure reflected light. The controller compares those readings with a threshold, then adjusts the two wheel motors.",
+        "Measure both surfaces first. Recheck the threshold when the lighting changes."
+      ], workedExample: "Suppose tape reads 20 and floor reads 80. The midpoint (20 + 80) ÷ 2 = 50 is a starting threshold. A reading of 32 is on the darker side."},
+      {heading: "Test the steering rule", paragraphs: [
+        "Put two sensors side by side. If only the left sensor detects tape, slow the left wheel to turn left. Reverse the rule for the right sensor. Stop if the robot loses the line.",
+        "Keep the same track and lighting while changing speed. Count how often the robot leaves the tape over five runs at each speed."
+      ], workedExample: "At low speed the robot finishes four of five runs. At high speed it finishes two. The observed completion rates are 80% and 40%. Repeat before choosing a final speed."}
+    ],
+    cards: [
+      {front:"What converts a light measurement into a steering decision?",back:"The controller compares sensor readings with a threshold and applies the steering rule."},
+      {front:"Why control lighting during a speed test?",back:"Lighting changes sensor readings and could affect the result independently of speed."}
+    ]
+  },
+  {
     "id": "emaths",
     "subjectId": "emaths",
     "title": "Differentiation & Turning Points",

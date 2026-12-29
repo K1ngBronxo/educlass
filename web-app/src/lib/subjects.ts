@@ -28,6 +28,9 @@ export const SUBJECTS: Subject[] = [
   s("fin_accounting", "Financial Accounting"),
   s("cost_accounting", "Cost Accounting"),
   s("business", "Business Management"),
+  s("robotics", "Robotics"),
+  s("computing", "Computer Science"),
+  s("engineering_design", "Engineering Design"),
   s("ict", "ICT"),
   s("graphic", "Graphic Design"),
   s("gka", "General Knowledge in Art"),
@@ -90,6 +93,7 @@ export interface Programme {
 }
 
 const PROGRAMMES: Programme[] = [
+  { name: "STEM", electives: ["emaths", "physics", "chemistry", "biology", "computing", "robotics", "engineering_design"] },
   { name: "General Science", electives: ["emaths", "physics", "chemistry", "biology"] },
   { name: "General Arts", electives: ["literature", "government", "economics", "geography", "history", "crs"] },
   { name: "Business", electives: ["fin_accounting", "cost_accounting", "business", "economics"] },
@@ -112,8 +116,8 @@ const TRADES: Programme[] = [
 ];
 
 export const SCHOOL_KINDS: Record<SchoolKind, { name: string; note: string; forms: string[]; programmes: Programme[] }> = {
-  shs: { name: "SHS or SHTS", note: "Senior high schools", forms: ["SHS 1", "SHS 2", "SHS 3", "Private candidate"], programmes: PROGRAMMES },
-  institute: { name: "Technical institute", note: "Technical and vocational schools", forms: ["Year 1", "Year 2", "Year 3", "Private candidate"], programmes: TRADES },
+  shs: { name: "SHS, SHTS or STEM", note: "Senior high and STEM schools", forms: ["SHS 1", "SHS 2", "SHS 3", "Private candidate"], programmes: PROGRAMMES },
+  institute: { name: "TVET", note: "Technical and vocational institutes", forms: ["Year 1", "Year 2", "Year 3", "Private candidate"], programmes: TRADES },
 };
 export const KINDS = Object.keys(SCHOOL_KINDS) as SchoolKind[];
 
@@ -121,7 +125,7 @@ export const KINDS = Object.keys(SCHOOL_KINDS) as SchoolKind[];
 export function kindOf({ form, programme, school = "" }: { form: string; programme: string; school?: string }): SchoolKind {
   if (programme) return TRADES.some((p) => p.name === programme) ? "institute" : "shs";
   if (form && form !== "Private candidate") return form.startsWith("Year") ? "institute" : "shs";
-  const trade = /technical|vocation|\bvoc\b|\btech\b|gratis|community development|training (cent|school|institute)/i.test(school);
+  const trade = /\btvet\b|technical|vocation|\bvoc\b|\btech\b|gratis|community development|training (cent|school|institute)/i.test(school);
   return trade && !/senior|secondary|\bsh[ts]?s\b/i.test(school) ? "institute" : "shs";
 }
 

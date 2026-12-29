@@ -44,6 +44,43 @@ const ACTIONS: Record<string, Action> = {
     kind: "mutation",
     args: (b) => ({ other: id(b.other), answer: b.answer === "yes" || b.answer === "block" ? b.answer : "remove" }),
   },
+  matchSubjects: {
+    kind: "mutation",
+    limit: 30,
+    args: (b) => ({
+      subjects: (Array.isArray(b.subjects) ? b.subjects : [])
+        .slice(0, 30)
+        .map(id)
+        .filter((s) => s && subjectById(s).id === s),
+    }),
+  },
+  rotateCode: { kind: "mutation", limit: 15, args: (b) => ({ group: id(b.group), code: code("G") }) },
+  board: { kind: "query", args: (b) => ({ group: id(b.group) }) },
+  publish: {
+    kind: "mutation",
+    limit: 50,
+    args: (b) => {
+      const kind = b.kind;
+      if (kind !== "question" && kind !== "answer" && kind !== "note" && kind !== "resource")
+        throw new TutorError("Choose a post type.", 400);
+      const text = need(str(b.text, 6000), "Write something first.");
+      if (kind === "resource") {
+        let url;
+        try {
+          url = new URL(text);
+        } catch {}
+        if (!url || url.protocol !== "https:" || url.username || url.password || /\s/.test(text))
+          throw new TutorError("Paste a secure https:// link.", 400);
+      }
+      return {
+        group: id(b.group),
+        kind,
+        title: kind === "answer" ? "" : need(str(b.title, 100), "Add a title."),
+        text,
+        thread: id(b.thread),
+      };
+    },
+  },
   makeGroup: {
     kind: "mutation",
     limit: 15,
@@ -51,11 +88,13 @@ const ACTIONS: Record<string, Action> = {
       name: need(str(b.title, 50), "Give the group a name."),
       code: code("G"),
       parent: id(b.parent) || null,
+      subjectId: b.subjectId ? subjectById(id(b.subjectId)).id : "",
+      teacher: b.teacher === true,
       people: (Array.isArray(b.people) ? b.people : []).slice(0, 200).map(id).filter(Boolean),
     }),
   },
   putInSubgroup: { kind: "mutation", args: (b) => ({ group: id(b.group), person: id(b.person) }) },
-  joinGroup: { kind: "mutation", limit: 15, args: (b) => ({ code: given(b, "group") }) },
+  joinGroup: { kind: "mutation", limit: 15, args: (b) => ({ code: given(b, "group"), parentRole: b.parentRole === true }) },
   leave: { kind: "mutation", args: (b) => ({ group: id(b.group), person: id(b.person), code: code("G") }) },
   makeAdmin: { kind: "mutation", args: (b) => ({ group: id(b.group), person: id(b.person) }) },
   group: { kind: "query", args: (b) => ({ group: id(b.group) }) },
@@ -67,7 +106,8 @@ const ACTIONS: Record<string, Action> = {
     args: (b) => {
       const at = Number(b.at);
       const now = Date.now();
-      if (!Number.isFinite(at) || at < now - 3_600_000 || at > now + 400 * 86_400_000) throw new TutorError("Choose a date and time that is still to come.", 400);
+      if (!Number.isFinite(at) || at < now - 3_600_000 || at > now + 400 * 86_400_000)
+        throw new TutorError("Choose a date and time that is still to come.", 400);
       return {
         group: id(b.group),
         subjectId: subjectById(id(b.subjectId)).id,
@@ -93,7 +133,11 @@ const ACTIONS: Record<string, Action> = {
   answerQuiz: {
     kind: "mutation",
     guest: true,
-    args: (b) => ({ code: given(b, "quiz"), turn: Math.floor(Number(b.turn)) || 0, chosen: Math.max(0, Math.min(3, Math.floor(Number(b.chosen)) || 0)) }),
+    args: (b) => ({
+      code: given(b, "quiz"),
+      turn: Math.floor(Number(b.turn)) || 0,
+      chosen: Math.max(0, Math.min(3, Math.floor(Number(b.chosen)) || 0)),
+    }),
   },
   nextQuestion: { kind: "mutation", guest: true, args: (b) => ({ code: given(b, "quiz"), turn: Math.floor(Number(b.turn)) || 0 }) },
 };

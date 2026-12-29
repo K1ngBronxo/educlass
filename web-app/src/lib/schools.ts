@@ -21,6 +21,8 @@ const SAME: Record<string, string[]> = {
   sec: ["senior high", "secondary"],
   secondary: ["senior high", "secondary"],
   tech: ["technical"],
+  tvet: ["technical institute", "vocational", "technical training"],
+  stem: ["science technology engineering"],
   presec: ["presby boys"],
   presbyterian: ["presby"],
   augusco: ["st augustines college"],

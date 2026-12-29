@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
 import { AccountForm } from "@/components/account-form";
 import { ClassList } from "@/components/class-list";
 import { CodeBox } from "@/components/code-box";
 import { ArrowRight, Check, Group, MoreHorizontal, Plus, X } from "@/components/icons";
 import { Invite } from "@/components/invite";
-import { Button, Field, IconButton, Problem, Sheet, Thinking } from "@/components/ui";
+import { Button, Field, SelectField, IconButton, Problem, Sheet, Thinking } from "@/components/ui";
 import { useProfile, useSession } from "@/lib/session";
 import { call, keepInvite, takeInvite, useLive, type Home, type Person } from "@/lib/together";
 import { problemText } from "@/lib/tutor";
@@ -18,6 +19,7 @@ export default function TogetherPage() {
   return (
     <div className="max-w-3xl">
       <h1 className="text-[34px] md:text-[44px]">Together</h1>
+      <p className="mt-2 text-ink-2">Your collaboration hub for study groups, questions and shared notes.</p>
       {!accounts ? (
         <div className="mt-3 max-w-xl">
           <p className="text-[18px] text-ink-2">
@@ -41,14 +43,20 @@ function SignIn({ possible }: { possible: boolean }) {
   }, []);
   return (
     <div className="mt-3 max-w-md">
-      <p className="mb-7 text-[18px] text-ink-2">Join study groups, add friends and go to live classes. You need an account so your friends know it is you.</p>
+      <p className="mb-7 text-[18px] text-ink-2">
+        Join study groups, add friends and go to live classes. You need an account so your friends know it is you.
+      </p>
       {possible && <AccountForm start="signup" onDone={() => {}} />}
     </div>
   );
 }
 
 function Everyone() {
-  const { name } = useProfile();
+  const profile = useProfile();
+  const { role } = profile;
+  const name = role === "parent" ? "Parent" : profile.name;
+  const [filter, choose] = useState("");
+  const [matches, showMatches] = useState(false);
   const [known, setKnown] = useState(false);
   const [start, setStart] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
@@ -79,9 +87,14 @@ function Everyone() {
 
   if (!data) {
     const text = problem || stuck;
-    return <div className="mt-8">{text ? <Problem text={text} onRetry={() => location.reload()} /> : <Thinking label="Finding your groups" />}</div>;
+    return (
+      <div className="mt-8">
+        {text ? <Problem text={text} onRetry={() => location.reload()} /> : <Thinking label="Finding your groups" />}
+      </div>
+    );
   }
   const main = data.groups.filter((g) => !g.parent);
+  const groups = data.groups.filter((g) => !filter || g.subjectId === filter);
   const names = new Map(main.map((g) => [g.id, g.name]));
 
   return (
@@ -117,20 +130,31 @@ function Everyone() {
 
       <section className="mt-10">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[22px]">Groups</h2>
+          <h2 className="text-[22px]">{role === "teacher" ? "My classrooms" : "Study groups"}</h2>
           <Button look="soft" onClick={() => setMaking(true)}>
-            <Plus className="size-5" /> New group
+            <Plus className="size-5" /> {role === "teacher" ? "Create class" : "New group"}
           </Button>
         </div>
-        {data.groups.length ? (
+        {data.groups.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {["", ...new Set(data.groups.map((g) => g.subjectId).filter(Boolean))].map((s) => (
+              <Button key={s} aria-pressed={filter === s} look={filter === s ? "solid" : "soft"} onClick={() => choose(s)}>
+                {s ? subjectById(s).name : "All"}
+              </Button>
+            ))}
+          </div>
+        )}
+        {groups.length ? (
           <ul className="mt-3 divide-y divide-line border-y border-line">
-            {data.groups.map((g) => (
+            {groups.map((g) => (
               <li key={g.id}>
                 <Link href={`/app/together/${g.id}`} className="group flex items-center gap-4 py-4">
                   <Group className="size-7 shrink-0" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[18px] font-semibold underline-offset-4 group-hover:underline">{g.name}</span>
                     <span className="block text-[15px] text-ink-2">
+                      {g.subjectId && subjectById(g.subjectId).name + " · "}
+                      {g.teacher && "Teacher " + g.teacher + " · "}
                       {g.parent && `In ${names.get(g.parent) ?? "a group"}. `}
                       {g.members} {g.members === 1 ? "person" : "people"}
                     </span>
@@ -141,19 +165,44 @@ function Everyone() {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 max-w-[52ch] text-ink-2">Start one for your class or your study partners. You can chat and set class times in it.</p>
+          <p className="mt-2 max-w-[52ch] text-ink-2">
+            Start one for your class or your study partners. You can chat and set class times in it.
+          </p>
         )}
       </section>
 
       <section className="mt-12">
         <h2 className="text-[22px]">Friends</h2>
         <p className="mt-1 mb-4 text-ink-2">Only people you give this code to can ask to be your friend.</p>
+        <Button look="soft" className="mb-4" onClick={() => showMatches(true)}>
+          Match subjects with friends
+        </Button>
+        <Sheet open={matches} onClose={() => showMatches(false)} title="Find study partners">
+          <p className="mb-4 text-ink-2">
+            Choose subjects to match with accepted friends. Each friend sees only the subjects you both select. Clear your choices to stop
+            sharing.
+          </p>
+          {matches && (
+            <SubjectMatches
+              initial={data.subjects ?? []}
+              done={() => {
+                showMatches(false);
+                void refresh();
+              }}
+            />
+          )}
+        </Sheet>
         <Invite code={data.code} text={`${name} wants to study with you on EduClass.`} />
         {(data.friends.length > 0 || data.waiting.length > 0) && (
           <ul className="mt-4 divide-y divide-line border-y border-line">
             {data.friends.map((p) => (
               <li key={p.uid} className="flex min-h-15 items-center gap-3 py-1">
-                <span className="min-w-0 flex-1 truncate text-[18px] font-medium">{p.name}</span>
+                <span className="min-w-0 flex-1 truncate text-[18px] font-medium">
+                  {p.name}
+                  {!!p.shared?.length && (
+                    <small className="block text-sm text-ink-2">{p.shared.map((s) => subjectById(s).name).join(" · ")}</small>
+                  )}
+                </span>
                 <IconButton label={`More about ${p.name}`} onClick={() => setPerson(p)}>
                   <MoreHorizontal className="size-6" />
                 </IconButton>
@@ -172,7 +221,7 @@ function Everyone() {
         )}
       </section>
 
-      <Sheet open={making} onClose={() => setMaking(false)} title="New group">
+      <Sheet open={making} onClose={() => setMaking(false)} title={role === "teacher" ? "Create a classroom" : "New study group"}>
         <NewGroup />
       </Sheet>
       <Sheet open={person !== null} onClose={() => setPerson(null)} title={person?.name ?? ""}>
@@ -188,7 +237,33 @@ function Everyone() {
   );
 }
 
+function SubjectMatches({ initial, done }: { initial: string[]; done: () => void }) {
+  const profile = useProfile();
+  const [chosen, set] = useState(initial);
+  const [problem, warn] = useState("");
+  return (
+    <div className="grid gap-3">
+      {[...new Set([...mySubjects(profile), ...initial])].map((s) => (
+        <label key={s} className="flex items-center gap-3">
+          <input
+            type="checkbox"
+            checked={chosen.includes(s)}
+            onChange={(e) => set(e.target.checked ? [...chosen, s] : chosen.filter((id) => id !== s))}
+          />
+          {subjectById(s).name}
+        </label>
+      ))}
+      {problem && <Problem text={problem} />}
+      <Button onClick={() => void call("matchSubjects", { subjects: chosen }).then(done, (e) => warn(problemText(e)))}>Save choices</Button>
+    </div>
+  );
+}
+
 function NewGroup() {
+  const profile = useProfile();
+  const subjects = offeredSubjects(profile);
+  const [subjectId, setSubject] = useState(subjects[0]?.id ?? "");
+  const [teacher, setTeacher] = useState(profile.role === "teacher");
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -197,7 +272,7 @@ function NewGroup() {
     setBusy(true);
     setProblem("");
     try {
-      location.assign(`/app/together/${await call<string>("makeGroup", { title })}`);
+      location.assign(`/app/together/${await call<string>("makeGroup", { title, teacher, subjectId })}?invite=1`);
     } catch (err) {
       setProblem(problemText(err));
       setBusy(false);
@@ -205,10 +280,31 @@ function NewGroup() {
   }
   return (
     <form onSubmit={(e) => void make(e)} className="grid gap-4">
-      <Field label="Name" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="3 Science 2 Chemistry" maxLength={50} autoFocus />
+      <SelectField label="Subject" value={subjectId} onChange={(e) => setSubject(e.target.value)}>
+        {subjects.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </SelectField>
+      <label className="flex items-center gap-3">
+        <input type="checkbox" checked={teacher} onChange={(e) => setTeacher(e.target.checked)} /> I teach this class
+      </label>
+      <p className="text-sm text-ink-2">
+        Share the code with students or parents you trust. Members see the roster, board, chat and classes. Teacher and parent roles are
+        self-declared.
+      </p>
+      <Field
+        label="Group or topic"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="3 Science 2 Chemistry"
+        maxLength={50}
+        autoFocus
+      />
       {problem && <Problem text={problem} />}
       <Button type="submit" size="lg" disabled={busy || !title.trim()}>
-        Make the group
+        Create and get invite code
       </Button>
     </form>
   );

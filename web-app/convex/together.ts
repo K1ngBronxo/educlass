@@ -58,7 +58,12 @@ async function classesOf(ctx: Read, group: GroupId, admin: boolean) {
   const now = Date.now();
   const rows = await ctx.db
     .query("classes")
-    .withIndex("by_group", (q) => q.eq("group", group).eq("over", false).gte("at", now - 24 * HOUR))
+    .withIndex("by_group", (q) =>
+      q
+        .eq("group", group)
+        .eq("over", false)
+        .gte("at", now - 24 * HOUR),
+    )
     .take(50);
   return Promise.all(
     rows
@@ -89,6 +94,15 @@ export const hello = mutation({
   },
 });
 
+export const matchSubjects = mutation({
+  args: { ...who, subjects: v.array(v.string()) },
+  handler: async (ctx, { secret, uid, subjects }) => {
+    assertServer(secret);
+    const row = await person(ctx, uid);
+    if (row) await ctx.db.patch(row._id, { subjects: [...new Set(subjects)] });
+  },
+});
+
 export const home = query({
   args: who,
   handler: async (ctx, { secret, uid }) => {
@@ -102,7 +116,10 @@ export const home = query({
       .query("links")
       .withIndex("by_to", (q) => q.eq("to", uid))
       .take(300);
-    const label = async (other: string) => ({ uid: other, name: await nameOf(ctx, other) });
+    const label = async (other: string, friend = false) => {
+      const p = await person(ctx, other);
+      return { uid: other, name: p?.name ?? "Someone", shared: friend ? (p?.subjects ?? []).filter((s) => me?.subjects?.includes(s)) : [] };
+    };
     const mine = await ctx.db
       .query("members")
       .withIndex("by_uid", (q) => q.eq("uid", uid))
@@ -120,6 +137,8 @@ export const home = query({
       groups.push({
         id: g._id,
         name: g.name,
+        subjectId: g.subjectId ?? "",
+        teacher: g.teacher ? await nameOf(ctx, g.teacher) : "",
         parent: g.parent,
         members: (await membersOf(ctx, g._id)).length,
         lastAt: last?._creationTime ?? g._creationTime,
@@ -128,8 +147,11 @@ export const home = query({
     }
     return {
       code: me?.code ?? "",
+      subjects: me?.subjects ?? [],
       friends: await Promise.all(
-        [...sent.filter((l) => l.state === "friends").map((l) => l.to), ...got.filter((l) => l.state === "friends").map((l) => l.from)].map(label),
+        [...sent.filter((l) => l.state === "friends").map((l) => l.to), ...got.filter((l) => l.state === "friends").map((l) => l.from)].map(
+          (other) => label(other, true),
+        ),
       ),
       asks: await Promise.all(got.filter((l) => l.state === "asked").map((l) => label(l.from))),
       waiting: await Promise.all(sent.filter((l) => l.state === "asked").map((l) => label(l.to))),
@@ -182,8 +204,16 @@ export const answerFriend = mutation({
 });
 
 export const makeGroup = mutation({
-  args: { ...who, name: v.string(), code: v.string(), parent: v.union(v.string(), v.null()), people: v.array(v.string()) },
-  handler: async (ctx, { secret, uid, name, code, parent, people }) => {
+  args: {
+    ...who,
+    subjectId: v.optional(v.string()),
+    teacher: v.optional(v.boolean()),
+    name: v.string(),
+    code: v.string(),
+    parent: v.union(v.string(), v.null()),
+    people: v.array(v.string()),
+  },
+  handler: async (ctx, { secret, uid, name, code, parent, people, subjectId, teacher }) => {
     assertServer(secret);
     const mine = await ctx.db
       .query("members")
@@ -196,12 +226,14 @@ export const makeGroup = mutation({
       if (group.parent) throw stop("A sub-group cannot have its own sub-groups.");
       if ((await childrenOf(ctx, group._id)).length >= 30) throw stop("This group has as many sub-groups as it can hold.");
       parentId = group._id;
+      subjectId = group.subjectId;
     }
-    const id = await ctx.db.insert("groups", { name, code, parent: parentId });
+    const id = await ctx.db.insert("groups", { name, code, parent: parentId, subjectId, teacher: teacher && !parentId ? uid : undefined });
     await ctx.db.insert("members", { group: id, uid, admin: true });
     // Only people who are already in the main group can be put in a sub-group.
     for (const p of new Set(people)) {
-      if (parentId && p !== uid && (await membership(ctx, parentId, p))) await ctx.db.insert("members", { group: id, uid: p, admin: false });
+      if (parentId && p !== uid && (await membership(ctx, parentId, p)))
+        await ctx.db.insert("members", { group: id, uid: p, admin: false });
     }
     return id;
   },
@@ -218,9 +250,19 @@ export const putInSubgroup = mutation({
   },
 });
 
+export const rotateCode = mutation({
+  args: { ...who, group: v.string(), code: v.string() },
+  handler: async (ctx, { secret, uid, group, code }) => {
+    assertServer(secret);
+    const { group: g } = await enter(ctx, group, uid, true);
+    if (g.parent) throw stop("Use the main group code.");
+    await ctx.db.patch(g._id, { code });
+  },
+});
+
 export const joinGroup = mutation({
-  args: { ...who, code: v.string() },
-  handler: async (ctx, { secret, uid, code }) => {
+  args: { ...who, code: v.string(), parentRole: v.optional(v.boolean()) },
+  handler: async (ctx, { secret, uid, code, parentRole }) => {
     assertServer(secret);
     const g = await ctx.db
       .query("groups")
@@ -228,8 +270,13 @@ export const joinGroup = mutation({
       .unique();
     if (!g || g.parent) throw stop("That code does not match a group. Ask for a new one.");
     if (!(await membership(ctx, g._id, uid))) {
+      const mine = await ctx.db
+        .query("members")
+        .withIndex("by_uid", (q) => q.eq("uid", uid))
+        .take(MAX_GROUPS);
+      if (mine.length >= MAX_GROUPS) throw stop("Leave a group before joining another.");
       if ((await membersOf(ctx, g._id)).length >= MAX_MEMBERS) throw stop("This group is full.");
-      await ctx.db.insert("members", { group: g._id, uid, admin: false });
+      await ctx.db.insert("members", { group: g._id, uid, admin: false, parentRole });
     }
     return g._id;
   },
@@ -266,6 +313,10 @@ export const leave = mutation({
     assertServer(secret);
     const removing = p !== uid;
     const { group } = await enter(ctx, id, uid, removing);
+    if (group.teacher === p) {
+      if (removing) throw stop("Only the teacher can leave their own class.");
+      await ctx.db.patch(group._id, { teacher: undefined, code });
+    }
     if (removing && !group.parent) await ctx.db.patch(group._id, { code });
     for (const child of await childrenOf(ctx, group._id)) await takeOut(ctx, child._id, p);
     await takeOut(ctx, group._id, p);
@@ -302,19 +353,28 @@ export const group = query({
     );
     const messages = await ctx.db
       .query("messages")
-      .withIndex("by_group", (q) => q.eq("group", g._id))
+      .withIndex("by_board", (q) => q.eq("group", g._id).eq("board", undefined))
       .order("desc")
       .take(80);
     const subs = [];
     for (const c of await childrenOf(ctx, g._id)) if (await membership(ctx, c._id, uid)) subs.push({ id: c._id, name: c.name });
     const parent = g.parent && (await ctx.db.get(g.parent));
     const people = async (gid: GroupId) =>
-      Promise.all((await membersOf(ctx, gid)).map(async (m) => ({ uid: m.uid, name: await name(m.uid), admin: m.admin })));
+      Promise.all(
+        (await membersOf(ctx, gid)).map(async (m) => ({
+          uid: m.uid,
+          name: await name(m.uid),
+          admin: m.admin,
+          parentRole: m.parentRole ?? false,
+        })),
+      );
     const members = await people(g._id);
     return {
       id: g._id,
       name: g.name,
-      code: g.parent ? "" : g.code,
+      code: g.parent || !me.admin ? "" : g.code,
+      subjectId: g.subjectId ?? "",
+      teacher: g.teacher ?? "",
       admin: me.admin,
       parent: parent && { id: parent._id, name: parent.name },
       subs,
@@ -357,8 +417,12 @@ export const dropMessage = mutation({
     const row = id && (await ctx.db.get(id));
     if (!row) return;
     const { me } = await enter(ctx, row.group, uid);
-    if (row.uid === uid || me.admin) await ctx.db.delete(row._id);
-    else if (!row.reports.includes(uid)) await ctx.db.patch(row._id, { reports: [...row.reports, uid] });
+    if (row.uid === uid || me.admin) {
+      if (row.board && !row.thread) {
+        for (const reply of await threadRows(ctx, row.group, row._id)) await ctx.db.delete(reply._id);
+      }
+      await ctx.db.delete(row._id);
+    } else if (!row.reports.includes(uid)) await ctx.db.patch(row._id, { reports: [...row.reports, uid] });
   },
 });
 
@@ -491,5 +555,77 @@ export const nextQuestion = mutation({
     if (q.over || q.turn !== turn) return;
     if (turn + 1 >= (JSON.parse(q.questions) as Ask[]).length) await ctx.db.patch(q._id, { over: true });
     else await ctx.db.patch(q._id, { turn: turn + 1, since: Date.now() });
+  },
+});
+
+const threadRows = (ctx: Read, group: GroupId, thread: GenericId<"messages">) =>
+  ctx.db
+    .query("messages")
+    .withIndex("by_board", (q) => q.eq("group", group).eq("board", true).eq("thread", thread))
+    .take(30);
+
+export const publish = mutation({
+  args: {
+    ...who,
+    group: v.string(),
+    kind: v.union(v.literal("question"), v.literal("note"), v.literal("resource"), v.literal("answer")),
+    thread: v.string(),
+    title: v.string(),
+    text: v.string(),
+  },
+  handler: async (ctx, { secret, uid, group, kind, thread, title, text }) => {
+    assertServer(secret);
+    const { group: g } = await enter(ctx, group, uid);
+    const root = kind === "answer" ? ctx.db.normalizeId("messages", thread) : null;
+    if (kind === "answer") {
+      const post = root && (await ctx.db.get(root));
+      if (!root || !post?.board || post.group !== g._id || post.thread) throw stop("That discussion is unavailable.");
+      if ((await threadRows(ctx, g._id, root)).length >= 30) throw stop("Start a new discussion after 30 replies.");
+    }
+    return ctx.db.insert("messages", { uid, group: g._id, board: true, thread: root ?? undefined, title, text, kind, reports: [] });
+  },
+});
+
+export const board = query({
+  args: { ...who, group: v.string() },
+  handler: async (ctx, { secret, uid, group }) => {
+    assertServer(secret);
+    const { group: g, me } = await enter(ctx, group, uid);
+    const blocked = new Set(
+      (
+        await ctx.db
+          .query("links")
+          .withIndex("by_from", (q) => q.eq("from", uid))
+          .take(300)
+      )
+        .filter((l) => l.state === "blocked")
+        .map((l) => l.to),
+    );
+    const names = new Map<string, string>();
+    type Row = Awaited<ReturnType<typeof threadRows>>[number];
+    const visible = (m: Row) => !blocked.has(m.uid) && !m.reports.includes(uid);
+    const show = async (m: Row) => {
+      if (!names.has(m.uid)) names.set(m.uid, await nameOf(ctx, m.uid));
+      return {
+        id: m._id,
+        name: names.get(m.uid)!,
+        mine: m.uid === uid,
+        teacher: g.teacher === m.uid,
+        reported: me.admin && m.reports.length > 0,
+        at: m._creationTime,
+        text: m.text,
+      };
+    };
+    const roots = await ctx.db
+      .query("messages")
+      .withIndex("by_board", (q) => q.eq("group", g._id).eq("board", true).eq("thread", undefined))
+      .order("desc")
+      .take(30);
+    const result = [];
+    for (const post of roots.filter(visible)) {
+      const replies = (await threadRows(ctx, g._id, post._id)).filter(visible);
+      result.push({ ...(await show(post)), title: post.title, kind: post.kind, replies: await Promise.all(replies.map(show)) });
+    }
+    return result;
   },
 });

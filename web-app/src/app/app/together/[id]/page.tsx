@@ -3,24 +3,28 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
+import { StudyBoard } from "@/components/study-board";
 import { ClassList } from "@/components/class-list";
 import { ArrowLeft, Group as GroupIcon, MoreHorizontal, Plus, Send } from "@/components/icons";
 import { Invite } from "@/components/invite";
 import { Segments } from "@/components/segments";
 import { Button, Choice, Field, IconButton, LinkButton, Problem, SelectField, Sheet, Thinking } from "@/components/ui";
 import { useProfile, useSession } from "@/lib/session";
-import { offeredSubjects } from "@/lib/subjects";
+import { subjectById, offeredSubjects } from "@/lib/subjects";
 import { call, useLive, type Group } from "@/lib/together";
 import { problemText } from "@/lib/tutor";
 
-type View = "chat" | "classes" | "people";
+type View = "board" | "chat" | "classes" | "people";
 
 export default function GroupPage() {
   const { id } = useParams<{ id: string }>();
   const { data, problem, refresh } = useLive<Group>("group", { group: id }, 3500);
-  const [view, setView] = useState<View>("chat");
+  const [view, setView] = useState<View>("board");
+  useLayoutEffect(() => {
+    if (new URLSearchParams(location.search).has("invite")) setView("people");
+  }, [id]);
 
-  if (!data) {
+  if (!data || problem || data.id !== id) {
     return (
       <div className="grid min-h-dvh place-items-center p-6">
         {problem ? (
@@ -47,6 +51,12 @@ export default function GroupPage() {
           </Link>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[20px]">{data.name}</h1>
+            {data.subjectId && (
+              <p className="truncate text-sm text-ink-2">
+                {subjectById(data.subjectId).name}
+                {data.teacher && " · Teacher " + data.members.find((m) => m.uid === data.teacher)?.name}
+              </p>
+            )}
             {data.parent && <p className="truncate text-[14px] text-ink-2">In {data.parent.name}</p>}
           </div>
         </div>
@@ -54,14 +64,16 @@ export default function GroupPage() {
           label="Group"
           value={view}
           onChange={setView}
-          className="mx-auto mt-3"
+          className="mx-auto mt-3 [&_button]:px-1"
           options={[
+            { id: "board", name: "Board" },
             { id: "chat", name: "Chat" },
-            { id: "classes", name: data.classes.some((c) => c.live) ? "Live class" : "Classes" },
+            { id: "classes", name: data.classes.some((c) => c.live) ? "Live" : "Classes" },
             { id: "people", name: "People" },
           ]}
         />
       </header>
+      {view === "board" && <StudyBoard key={id} group={data} />}
       {view === "chat" && <Chat group={data} refresh={refresh} />}
       {view === "classes" && <Classes group={data} refresh={refresh} />}
       {view === "people" && <People group={data} refresh={refresh} />}
@@ -170,7 +182,9 @@ function Chat({ group, refresh }: { group: Group; refresh: () => Promise<void> }
       <Sheet open={open !== null} onClose={() => setOpen(null)} title={canRemove ? "Remove this message?" : "Report this message?"}>
         <p className="mb-5 line-clamp-4 rounded-2xl bg-wash px-4 py-3 wrap-anywhere">{open?.text}</p>
         <p className="mb-6 text-ink-2">
-          {canRemove ? "It goes for everyone in the group." : "It goes from your chat, and the group's admins are asked to look at it. They do not see who reported it."}
+          {canRemove
+            ? "It goes for everyone in the group."
+            : "It goes from your chat, and the group's admins are asked to look at it. They do not see who reported it."}
         </p>
         <div className="flex gap-2">
           <Button onClick={() => void drop()}>{canRemove ? "Remove" : "Report"}</Button>
@@ -190,7 +204,9 @@ function Classes({ group, refresh }: { group: Group; refresh: () => Promise<void
       {group.classes.length ? (
         <ClassList classes={group.classes} admin={group.admin} onChange={() => void refresh()} />
       ) : (
-        <p className="pt-6 text-center text-ink-2">{group.admin ? "Set a time and everyone in the group will see it." : "No classes yet. They show here when an admin sets one."}</p>
+        <p className="pt-6 text-center text-ink-2">
+          {group.admin ? "Set a time and everyone in the group will see it." : "No classes yet. They show here when an admin sets one."}
+        </p>
       )}
       {group.admin && (
         <Button size="lg" className="mt-5 w-full" onClick={() => setMaking(true)}>
@@ -199,6 +215,7 @@ function Classes({ group, refresh }: { group: Group; refresh: () => Promise<void
       )}
       <Sheet open={making} onClose={() => setMaking(false)} title="Set a class">
         <NewClass
+          initialSubject={group.subjectId}
           group={group.id}
           onDone={() => {
             setMaking(false);
@@ -210,9 +227,9 @@ function Classes({ group, refresh }: { group: Group; refresh: () => Promise<void
   );
 }
 
-function NewClass({ group, onDone }: { group: string; onDone: () => void }) {
+function NewClass({ group, initialSubject, onDone }: { group: string; initialSubject: string; onDone: () => void }) {
   const subjects = offeredSubjects(useProfile());
-  const [subjectId, setSubject] = useState(subjects[0].id);
+  const [subjectId, setSubject] = useState(subjects.some((s) => s.id === initialSubject) ? initialSubject : subjects[0].id);
   const [title, setTitle] = useState("");
   const [day, setDay] = useState("");
   const [time, setTime] = useState("");
@@ -233,7 +250,13 @@ function NewClass({ group, onDone }: { group: string; onDone: () => void }) {
   }
   return (
     <form onSubmit={(e) => void make(e)} className="grid gap-4">
-      <Field label="What is it about?" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Balancing equations" maxLength={80} />
+      <Field
+        label="What is it about?"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="Balancing equations"
+        maxLength={80}
+      />
       <SelectField label="Subject" value={subjectId} onChange={(e) => setSubject(e.target.value)}>
         {subjects.map((s) => (
           <option key={s.id} value={s.id}>
@@ -246,8 +269,18 @@ function NewClass({ group, onDone }: { group: string; onDone: () => void }) {
         <Field label="Time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
       </div>
       <div>
-        <Field label="Class link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="meet.google.com/..." inputMode="url" autoCapitalize="none" maxLength={400} />
-        <p className="mt-2 text-[15px] text-ink-2">From Google Meet, Zoom or Microsoft Teams. Students only see it once you start the class.</p>
+        <Field
+          label="Class link"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          placeholder="meet.google.com/..."
+          inputMode="url"
+          autoCapitalize="none"
+          maxLength={400}
+        />
+        <p className="mt-2 text-[15px] text-ink-2">
+          From Google Meet, Zoom or Microsoft Teams. Students only see it once you start the class.
+        </p>
       </div>
       {problem && <Problem text={problem} />}
       <Button type="submit" size="lg" disabled={busy || !title.trim() || !day || !time || !link.trim()}>
@@ -282,7 +315,23 @@ function People({ group, refresh }: { group: Group; refresh: () => Promise<void>
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3 pb-10">
       {problem && <Problem text={problem} className="mb-4" />}
-      {group.code && <Invite code={group.code} text={`Join ${group.name} on EduClass.`} />}
+      {group.code && (
+        <>
+          <h2 className="mb-2 text-xl">{group.teacher ? "Class" : "Group"} invite code</h2>
+          <Invite code={group.code} text={`Join ${group.name} on EduClass.`} />
+          <p className="mt-2 text-sm text-ink-2">
+            Anyone with this code can join. Share privately with students and parents. Replacing the code expires all old links.
+          </p>
+          <Button
+            look="plain"
+            onClick={() => {
+              if (confirm("Replace this code and expire existing invite links?")) void act("rotateCode", "");
+            }}
+          >
+            Replace code
+          </Button>
+        </>
+      )}
 
       {!group.parent && (group.admin || group.subs.length > 0) && (
         <section className="mt-8">
@@ -298,7 +347,10 @@ function People({ group, refresh }: { group: Group; refresh: () => Promise<void>
             <ul className="mt-2 divide-y divide-line border-y border-line">
               {group.subs.map((s) => (
                 <li key={s.id}>
-                  <Link href={`/app/together/${s.id}`} className="flex min-h-15 items-center gap-3 font-medium underline-offset-4 hover:underline">
+                  <Link
+                    href={`/app/together/${s.id}`}
+                    className="flex min-h-15 items-center gap-3 font-medium underline-offset-4 hover:underline"
+                  >
                     <GroupIcon className="size-6" /> {s.name}
                   </Link>
                 </li>
@@ -311,6 +363,7 @@ function People({ group, refresh }: { group: Group; refresh: () => Promise<void>
       )}
 
       <section className="mt-8">
+        <p className="mb-2 text-sm text-ink-2">Teacher and parent labels are self-declared. Only admins can manage membership.</p>
         <h2 className="text-[20px]">
           {group.members.length} {group.members.length === 1 ? "person" : "people"}
         </h2>
@@ -321,8 +374,10 @@ function People({ group, refresh }: { group: Group; refresh: () => Promise<void>
                 {m.name}
                 {m.uid === session?.uid && " (you)"}
               </span>
-              {m.admin && <span className="text-[15px] text-ink-2">Admin</span>}
-              {group.admin && m.uid !== session?.uid && (
+              <span className="text-sm text-ink-2">
+                {m.uid === group.teacher ? "Teacher" : m.admin ? "Admin" : m.parentRole ? "Parent" : group.teacher ? "Student" : "Member"}
+              </span>
+              {group.admin && m.uid !== session?.uid && m.uid !== group.teacher && (
                 <IconButton label={`Change ${m.name}`} onClick={() => setOpen(m)}>
                   <MoreHorizontal className="size-6" />
                 </IconButton>
@@ -351,7 +406,8 @@ function People({ group, refresh }: { group: Group; refresh: () => Promise<void>
 
       <Sheet open={open !== null} onClose={() => setOpen(null)} title={open?.name ?? ""}>
         <p className="mb-6 text-ink-2">
-          Admins can set classes, remove messages and choose who is here.{!group.parent && " Removing someone also changes the invite code."}
+          Admins can set classes, remove messages and choose who is here.
+          {!group.parent && " Removing someone also changes the invite code."}
         </p>
         <div className="flex flex-wrap gap-2">
           {!open?.admin && (
@@ -364,7 +420,11 @@ function People({ group, refresh }: { group: Group; refresh: () => Promise<void>
       </Sheet>
       <Sheet open={leaving} onClose={() => setLeaving(false)} title={`Leave ${group.name}?`}>
         <p className="mb-6 text-ink-2">
-          {group.members.length === 1 ? "You are the last one here, so the group and its messages will be deleted." : "You will need a new invite to come back."}
+          {group.members.length === 1
+            ? "You are the last one here, so the group and its messages will be deleted."
+            : group.teacher === session?.uid
+              ? "This class will become a study group. If there is no other admin, the longest-standing member will take over."
+              : "You will need a new invite to come back."}
         </p>
         <div className="flex gap-2">
           <Button onClick={() => session && void act("leave", session.uid)}>Leave</Button>
@@ -407,7 +467,11 @@ function NewSubgroup({ group }: { group: Group }) {
           <legend className="mb-2 text-[15px] font-medium">Who is in it?</legend>
           <div className="flex flex-wrap gap-2">
             {others.map((m) => (
-              <Choice key={m.uid} on={people.includes(m.uid)} onClick={() => setPeople((p) => (p.includes(m.uid) ? p.filter((x) => x !== m.uid) : [...p, m.uid]))}>
+              <Choice
+                key={m.uid}
+                on={people.includes(m.uid)}
+                onClick={() => setPeople((p) => (p.includes(m.uid) ? p.filter((x) => x !== m.uid) : [...p, m.uid]))}
+              >
                 {m.name}
               </Choice>
             ))}

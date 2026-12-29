@@ -2,7 +2,9 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
-  trials: defineTable({ uid: v.string(), ciphertext: v.string(), expires: v.number() }).index("by_uid", ["uid"]).index("by_expiry", ["expires"]),
+  trials: defineTable({ uid: v.string(), ciphertext: v.string(), expires: v.number() })
+    .index("by_uid", ["uid"])
+    .index("by_expiry", ["expires"]),
   // Email accounts. Google accounts are verified by Google and need no row here.
   accounts: defineTable({
     email: v.string(),
@@ -24,7 +26,7 @@ export default defineSchema({
     .index("by_uid_synced", ["uid", "syncedAt"]),
 
   // What other students can see of someone: a first name and a code to share. Never an email.
-  people: defineTable({ uid: v.string(), name: v.string(), code: v.string() })
+  people: defineTable({ subjects: v.optional(v.array(v.string())), uid: v.string(), name: v.string(), code: v.string() })
     .index("by_uid", ["uid"])
     .index("by_code", ["code"]),
 
@@ -38,16 +40,30 @@ export default defineSchema({
     .index("by_to", ["to", "from"]),
 
   // A sub-group has a parent and no code of its own: only its admins put people in.
-  groups: defineTable({ name: v.string(), code: v.string(), parent: v.union(v.id("groups"), v.null()) })
+  groups: defineTable({
+    subjectId: v.optional(v.string()),
+    teacher: v.optional(v.string()),
+    name: v.string(),
+    code: v.string(),
+    parent: v.union(v.id("groups"), v.null()),
+  })
     .index("by_code", ["code"])
     .index("by_parent", ["parent"]),
-  members: defineTable({ group: v.id("groups"), uid: v.string(), admin: v.boolean() })
+  members: defineTable({ parentRole: v.optional(v.boolean()), group: v.id("groups"), uid: v.string(), admin: v.boolean() })
     .index("by_group", ["group", "uid"])
     .index("by_uid", ["uid"]),
-  messages: defineTable({ group: v.id("groups"), uid: v.string(), text: v.string(), reports: v.array(v.string()) }).index(
-    "by_group",
-    ["group"],
-  ),
+  messages: defineTable({
+    kind: v.optional(v.union(v.literal("question"), v.literal("note"), v.literal("resource"), v.literal("answer"))),
+    title: v.optional(v.string()),
+    thread: v.optional(v.id("messages")),
+    board: v.optional(v.boolean()),
+    group: v.id("groups"),
+    uid: v.string(),
+    text: v.string(),
+    reports: v.array(v.string()),
+  })
+    .index("by_group", ["group"])
+    .index("by_board", ["group", "board", "thread"]),
 
   classes: defineTable({
     group: v.id("groups"),

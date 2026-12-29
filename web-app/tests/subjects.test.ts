@@ -57,3 +57,10 @@ test("SHS students are not offered institute trades", () => {
 test("videos for a trade are not searched as WASSCE lessons", () => {
   assert.equal(new URL(videoSearch("Porosity", "Welding and Fabrication", true)).searchParams.get("search_query"), "Porosity Welding and Fabrication lesson");
 });
+
+test("STEM and TVET lead to appropriate subjects and library resources",()=>{
+ assert.ok(courseSubjects("STEM").includes("robotics"));
+ assert.ok(startersFor(["computing"]).some(p=>p.pack.id==="robotics"));
+ assert.equal(kindOf({form:"",programme:"",school:"A TVET College"}),"institute");
+ assert.ok(courseSubjects("Welding and Fabrication").includes("t_welding"));
+});

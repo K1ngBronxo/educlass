@@ -11,7 +11,8 @@ import { Button, Field, Problem } from "./ui";
 /** One place for every code: a friend, a group or a live quiz. */
 export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quizOnly?: boolean; onDone?: () => void }) {
   const router = useRouter();
-  const { name } = useProfile();
+  const { name, role } = useProfile();
+  const [parentRole, setParentRole] = useState(role === "parent");
   const [code, setCode] = useState(start);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -31,7 +32,7 @@ export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quiz
         await call("joinQuiz", { code: read.code, name });
         return router.push(`/app/quiz/${read.code}`);
       }
-      if (read.kind === "group") return router.push(`/app/together/${await call<string>("joinGroup", { code: read.code })}`);
+      if (read.kind === "group") return router.push(`/app/together/${await call<string>("joinGroup", { code: read.code, parentRole })}`);
       const other = await call<{ name: string; friends: boolean }>("askFriend", { code: read.code });
       setSaid(other.friends ? `You and ${other.name} are friends.` : `We asked ${other.name}. You will be friends when they accept.`);
       setCode("");
@@ -51,7 +52,7 @@ export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quiz
             label={quizOnly ? "Quiz code" : "Got a code?"}
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder={quizOnly ? "Six numbers" : "Friend, group or quiz"}
+            placeholder={quizOnly ? "Six numbers" : "Class, group or quiz"}
             inputMode={quizOnly ? "numeric" : "text"}
             autoCapitalize="characters"
             autoComplete="off"
@@ -63,6 +64,12 @@ export function CodeBox({ start = "", quizOnly, onDone }: { start?: string; quiz
           Join
         </Button>
       </div>
+      {!quizOnly && readCode(code)?.kind === "group" && (
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={parentRole} onChange={(e) => setParentRole(e.target.checked)} /> Join as a parent with member
+          access
+        </label>
+      )}
       <div aria-live="polite">{said && <p className="mt-3 text-ink-2">{said}</p>}</div>
       {problem && <Problem text={problem} className="mt-3" />}
     </form>
