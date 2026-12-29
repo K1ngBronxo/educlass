@@ -10,36 +10,42 @@ import { ArrowRight, Bulb, Flame, Moon, Puzzle, School, Sun, Trophy } from "./ic
 import { Button, Sheet } from "./ui";
 import { ThemeSwitch } from "./theme-switch";
 
-const palettes = [
-  ["academy", "Academy", "#173D70", "#347FE5", "#F5B942", "#EAF2FC"],
-  ["grove", "Grove", "#12483f", "#228473", "#f3b965", "#e4f5ed"],
-  ["classic", "Classic", "#101010", "#555", "#f6b42c", "#f4f4f4"],
+const THEMES = [
+  { id: "classic", name: "Classic", line: "Black, white and gold", page: "#ffffff", bar: "#000000", soft: "#e9e9e9", dot: "#f6b42c" },
+  { id: "academy", name: "Academy", line: "School blue", page: "#ffffff", bar: "#173D70", soft: "#d4e5fb", dot: "#F5B942" },
+  { id: "grove", name: "Grove", line: "Leaf green", page: "#ffffff", bar: "#12483F", soft: "#c7e8db", dot: "#F3B965" },
 ];
+/** Classic is what everyone starts with. The others are only ever someone's own choice. */
 export function Themes() {
-  const [palette, pick] = useState("");
-  useEffect(() => pick(document.documentElement.dataset.palette || "academy"), []);
+  const [chosen, choose] = useState("classic");
+  useEffect(() => choose(document.documentElement.dataset.palette || "classic"), []);
   return (
     <section>
       <h2 className="text-[26px]">Themes</h2>
-      <p className="mt-1 text-ink-2">Choose colours for this device.</p>
-      <div className="my-5 grid grid-cols-3 gap-2">
-        {palettes.map(([id, title, ...colors]) => (
+      <p className="mt-1 text-ink-2">Choose how EduClass looks on this device.</p>
+      <div className="my-5 grid grid-cols-3 gap-2" role="group" aria-label="Theme">
+        {THEMES.map((t) => (
           <button
-            key={id}
-            aria-pressed={id === palette}
-            className="press rounded-2xl border border-line p-2 text-sm font-semibold aria-pressed:ring-2 aria-pressed:ring-ink"
+            key={t.id}
+            type="button"
+            aria-pressed={t.id === chosen}
+            className={`press grid content-start rounded-3xl border p-2 pb-3 text-left ${t.id === chosen ? "border-ink ring-1 ring-ink" : "border-line hover:bg-wash"}`}
             onClick={() => {
-              document.documentElement.dataset.palette = id;
-              pick(id);
-              localStorage.setItem("educlass:palette", id);
+              document.documentElement.dataset.palette = t.id;
+              localStorage.setItem("educlass:colours", t.id);
+              choose(t.id);
             }}
           >
-            <span className="mb-2 flex h-12 overflow-hidden rounded-xl">
-              {colors.map((c) => (
-                <span className="flex-1" key={c} style={{ background: c }} />
-              ))}
+            <span aria-hidden="true" className="grid gap-1.5 rounded-2xl border border-line p-3" style={{ background: t.page }}>
+              <span className="h-2 w-2/3 rounded-full" style={{ background: t.bar }} />
+              <span className="h-2 rounded-full" style={{ background: t.soft }} />
+              <span className="mt-1 flex items-center justify-between">
+                <span className="h-4 w-1/2 rounded-full" style={{ background: t.bar }} />
+                <span className="size-3 rounded-full" style={{ background: t.dot }} />
+              </span>
             </span>
-            {title}
+            <span className="mt-2.5 block px-1 font-display text-[18px] font-semibold">{t.name}</span>
+            <span className="block px-1 text-[14px] leading-snug text-ink-2">{t.line}</span>
           </button>
         ))}
       </div>
@@ -53,7 +59,7 @@ export function Emblem({ icon, large = false }: { icon: number; large?: boolean 
   return (
     <span
       className={
-        "inline-grid shrink-0 place-items-center rounded-full border-2 border-white text-[#142d48] shadow-sm " +
+        "inline-grid shrink-0 place-items-center rounded-full border-2 border-white text-black shadow-sm " +
         (large ? "size-20" : "size-11")
       }
       style={{ background: ["#fff0c6", "#dcdcff", "#ffd4c6", "#c9f3ee", "#d8edff", "#e8f4b8"][icon] }}

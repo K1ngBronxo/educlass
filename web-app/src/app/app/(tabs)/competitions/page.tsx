@@ -329,8 +329,8 @@ function Standings({ rows }: { rows: Row[] }) {
               </p>
               <p className="mb-2 text-xs">{r.xp} XP</p>
               <div
-                className="grid place-items-center rounded-t-2xl text-3xl font-bold text-[#173D70]"
-                style={{ height: [102, 76, 56][i], background: ["#F5B942", "#dae9fb", "#e9b38a"][rank(r) - 1] }}
+                className="grid place-items-center rounded-t-2xl text-3xl font-bold text-black"
+                style={{ height: [102, 76, 56][i], background: ["#f6b42c", "#e4e4e4", "#e9b38a"][rank(r) - 1] }}
               >
                 {rank(r)}
               </div>
