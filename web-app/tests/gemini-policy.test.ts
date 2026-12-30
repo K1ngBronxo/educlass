@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GEMINI_MODEL, isQuickTurn, rateLimitInfo, thinkingLevelFor } from "../src/lib/server/gemini-policy.ts";
 
-test("Gemini model is locked to gemini-helium", () => {
-  assert.equal(GEMINI_MODEL, "gemini-helium");
+test("Gemini model is locked to gemini-flash-latest", () => {
+  assert.equal(GEMINI_MODEL, "gemini-flash-latest");
 });
 
 test("quick turns skip thinking (minimal) while complex problems use low thinking", () => {

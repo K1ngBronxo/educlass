@@ -113,11 +113,11 @@ test("autoProvision creates and saves key automatically when one eligible projec
       return Response.json({});
     }
     assert.equal(new Headers(init.headers).get("x-goog-api-key"), "AIzaAutoKey");
-    return Response.json({ name: "models/gemini-helium" }, { status: 200 });
+    return Response.json({ name: "models/gemini-flash-latest" }, { status: 200 });
   });
 
   let storedKey = "";
-  const res = await autoProvision("token", "gemini-helium", async (key) => {
+  const res = await autoProvision("token", "gemini-flash-latest", async (key) => {
     storedKey = key;
     return true;
   });
@@ -144,7 +144,7 @@ test("autoProvision returns candidate list when multiple eligible projects exist
     return Response.json({});
   });
 
-  const res = await autoProvision("token", "gemini-helium", async () => true);
+  const res = await autoProvision("token", "gemini-flash-latest", async () => true);
   assert.equal(res.provisioned, false);
   assert.equal(created, false);
   assert.equal(res.projects.length, 2);
@@ -172,7 +172,7 @@ test("autoProvision rolls back key when live Gemini verification fails", async (
   });
 
   let saved = false;
-  const res = await autoProvision("token", "gemini-helium", async () => {
+  const res = await autoProvision("token", "gemini-flash-latest", async () => {
     saved = true;
     return true;
   });
@@ -207,7 +207,7 @@ test("autoProvision surfaces disabled Google Cloud API in CloudError", async (t)
     ),
   );
   await assert.rejects(
-    () => autoProvision("token", "gemini-helium", async () => true),
+    () => autoProvision("token", "gemini-flash-latest", async () => true),
     (err: unknown) =>
       err instanceof CloudError &&
       err.reason === "SERVICE_DISABLED" &&

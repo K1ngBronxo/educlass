@@ -1,5 +1,5 @@
-/** Always use Gemini Helium for fast, consistent tutor and study responses. */
-export const GEMINI_MODEL = "gemini-helium";
+/** Follow Google’s rolling Flash alias for all tutor, study and key verification requests. */
+export const GEMINI_MODEL = "gemini-flash-latest";
 
 export type Effort = "minimal" | "low" | "medium" | "high";
 

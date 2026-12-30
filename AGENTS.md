@@ -55,8 +55,8 @@ Whenever building or optimizing CPU-bound, latency-sensitive, high-frequency, or
 ---
 
 ## General EduClass Conventions
-- **Web App**: `web-app/` (Next.js 16 + React 19 + Convex + Gemini Helium).
-- **AI Model Policy**: Keep `GEMINI_MODEL = "gemini-helium"` and existing quick-turn rules (`tests/gemini-policy.test.ts` enforces this).
+- **Web App**: `web-app/` (Next.js 16 + React 19 + Convex + Gemini Flash).
+- **AI Model Policy**: Keep `GEMINI_MODEL = "gemini-flash-latest"` and existing quick-turn rules (`tests/gemini-policy.test.ts` enforces this).
 - **AI UX**: Every non-chat AI task uses `AIProgressBar` (`src/components/ai-progress.tsx`); AI chats (`chat.tsx`, `visual-reply.tsx`, `tutor/page.tsx`) use gradual typing (`GradualStudyText`) with no progress bar.
 - **Session Saver**: Long-running AI generations run in `src/lib/background-jobs.ts` so users can switch tabs without losing progress.
 - **Keep-Warm Pings**: `/api/warmup` and `GET` handlers on `/api/ai`, `/api/exams`, `/api/tutor` must remain strictly **zero Gemini API quota**.

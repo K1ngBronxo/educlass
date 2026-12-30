@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 /**
  * Reveals AI text smoothly instead of popping chunks in like a copy-paste dump.
  * - While `active` is true (streaming or fresh non-streaming reveal), advances smoothly on rAF.
- * - Automatically speeds up when buffered text grows large so fast Gemini Helium streams never feel sluggish.
+ * - Automatically speeds up when buffered text grows large so fast Gemini Flash streams never feel sluggish.
  * - Respects `prefers-reduced-motion: reduce`.
  */
 export function useGradualText(target: string, active: boolean, options?: { startEmpty?: boolean }): {

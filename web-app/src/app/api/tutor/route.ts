@@ -25,7 +25,7 @@ export async function GET() {
   return Response.json({ ok: true, warm: true }, { headers: { "Cache-Control": "no-store" } });
 }
 
-/** Streams the tutor's next message directly on Gemini Helium: OpenUI Lang in an open conversation, plain text in a lesson. */
+/** Streams the tutor's next message directly on Gemini Flash: OpenUI Lang in an open conversation, plain text in a lesson. */
 export async function POST(req: NextRequest) {
   try {
     const session = await requireStudent(req);

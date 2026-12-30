@@ -49,7 +49,7 @@ export const STAGE_STEPS: Record<AITaskKind, string[]> = {
     "Shuffling cards & starting…",
   ],
   studio: [
-    "Connecting to Gemini Helium…",
+    "Connecting to Gemini Flash…",
     "Tailoring response to your subjects…",
     "Formatting clear study output…",
   ],
