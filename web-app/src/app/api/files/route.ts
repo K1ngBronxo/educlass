@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ConvexError } from "convex/values";
 import { assertSameOrigin, readVerifiedSession } from "@/lib/auth-server";
-import { FILE_KINDS, fileName, kindFromName, looksRight, MAX_UPLOAD } from "@/lib/file-kinds";
+import { FILE_KINDS, fileName, kindFromName, looksRight, MAX_UPLOAD, TOO_BIG } from "@/lib/file-kinds";
 import { allow, callTogether, dbReady, stillOpen } from "@/lib/server/db";
 import { TutorError } from "@/lib/server/gemini";
 import { errorResponse, str } from "@/lib/server/request";
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     if (body.step === "start") {
       const size = Number(body.size);
       if (!Number.isSafeInteger(size) || size < 1) throw new TutorError("That file is empty.", 400);
-      if (size > MAX_UPLOAD) throw new TutorError("That file is over 20 MB. Try a smaller one.", 413);
+      if (size > MAX_UPLOAD) throw new TutorError(TOO_BIG, 413);
       if (!(await allow(`upload:${uid}`, 40, 600_000)))
         throw new TutorError("That is a lot of files in a short time. Wait ten minutes, then try again.", 429);
       const url = await callTogether("mutation", "slot", { uid, group, size, replace }, "files");

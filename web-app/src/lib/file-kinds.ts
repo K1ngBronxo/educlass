@@ -24,7 +24,8 @@ export const FILE_KINDS: Record<string, FileKind> = {
   md: { name: "Text", mime: "text/plain", view: "text" },
   csv: { name: "Table", mime: "text/csv", view: "text" },
 };
-export const MAX_UPLOAD = 20 * 1024 * 1024;
+export const MAX_UPLOAD = 5 * 1024 * 1024;
+export const TOO_BIG = "That file is over 5 MB. Try a smaller one.";
 export const UPLOAD_ACCEPT = [...Object.keys(FILE_KINDS).map((k) => `.${k}`), ".jpeg"].join(",");
 
 export function kindFromName(name: string): string {

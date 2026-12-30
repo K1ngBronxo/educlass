@@ -1,6 +1,6 @@
 "use client";
 
-import { FILE_KINDS, fileName, kindFromName, MAX_UPLOAD } from "./file-kinds";
+import { FILE_KINDS, fileName, kindFromName, MAX_UPLOAD, TOO_BIG } from "./file-kinds";
 import { TutorProblem } from "./problem";
 
 export interface StoredFile {
@@ -47,7 +47,7 @@ export async function upload(
   const name = fileName(file.name);
   const kind = kindFromName(name);
   if (!kind) throw new TutorProblem("Use a PDF, Word, PowerPoint, Excel, photo or text file.");
-  if (file.size > MAX_UPLOAD) throw new TutorProblem("That file is over 20 MB. Try a smaller one.");
+  if (file.size > MAX_UPLOAD) throw new TutorProblem(TOO_BIG);
   if (!file.size) throw new TutorProblem("That file is empty.");
   const { url } = await ask<{ url: string }>({ step: "start", name, size: file.size, group, replace }, signal);
   const storage = await new Promise<string>((done, fail) => {

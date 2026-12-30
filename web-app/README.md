@@ -88,7 +88,7 @@ A teacher opens Together, creates a classroom and lands on five views: Overview,
 
 Originals are kept in Convex File Storage (`convex/files.ts`). The browser asks `api/files` for a one-time upload address, sends the file there, then asks the server to check it. A file is only visible after its first bytes match its type. Downloads go through `api/files/[id]`, which checks access every time. The storage address is never given out.
 
-- 20 MB per file, 300 MB per class, 100 MB per person. Convex plans have their own storage and bandwidth limits.
+- 5 MB per file, 50 MB per class, 100 MB per person. Convex plans have their own storage and bandwidth limits.
 - In a teacher's class only admins add files. In a study group any student member can.
 - A daily job removes uploads that were started and never finished.
 

@@ -105,7 +105,7 @@ export function ClassFiles({ group, subjectId }: { group: string; subjectId: str
             <FileUp className="size-8 shrink-0" />
             <span>
               <span className="block font-display text-[19px] font-semibold">Add files{folder && ` to ${folder}`}</span>
-              <span className="block text-[15px] text-ink-2">PDF, Word, PowerPoint, Excel, photos or text, up to 20 MB each</span>
+              <span className="block text-[15px] text-ink-2">PDF, Word, PowerPoint, Excel, photos or text, up to 5 MB each</span>
             </span>
           </button>
           <p className="mt-2 text-[14px] text-ink-2">

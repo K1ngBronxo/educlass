@@ -208,13 +208,24 @@ const put = (h: ReturnType<typeof hub>, text: string) =>
 const stored = (h: ReturnType<typeof hub>) =>
   h.t.run(async (ctx) => (await (ctx as unknown as { db: { system: { query: (t: string) => { collect: () => Promise<unknown[]> } } } }).db.system.query("_storage").collect()).length);
 
+test("files: a class holds 50 MB", async () => {
+  const h = hub();
+  const group = await klass(h);
+  const MB = 1024 * 1024;
+  const id = await h.mutate("teacher", "files.keep", { group, name: "A.pdf", kind: "pdf", folder: "", replace: "", storage: await put(h, "one") });
+  await h.t.run((ctx) => (ctx as unknown as { db: { patch: (id: string, v: object) => Promise<void> } }).db.patch(id, { size: 47 * MB }));
+  await h.mutate("teacher", "files.slot", { group, size: 3 * MB, replace: "" });
+  await assert.rejects(h.mutate("teacher", "files.slot", { group, size: 3 * MB + 1, replace: "" }), /used all its file space/);
+});
+
 test("files: teachers add, members open, outsiders cannot, and bytes go with the last copy", async () => {
   const h = hub();
   const group = await klass(h);
   const file = { group, name: "Cells.pdf", kind: "pdf", folder: "Week 1", replace: "" };
   await assert.rejects(h.mutate("learner", "files.slot", { group, size: 10, replace: "" }));
   await assert.rejects(h.mutate("stranger", "files.slot", { group, size: 10, replace: "" }));
-  await assert.rejects(h.mutate("teacher", "files.slot", { group, size: 21 * 1024 * 1024, replace: "" }));
+  await assert.rejects(h.mutate("teacher", "files.slot", { group, size: 5 * 1024 * 1024 + 1, replace: "" }), /over 5 MB/);
+  await h.mutate("teacher", "files.slot", { group, size: 5 * 1024 * 1024, replace: "" });
   const storage = await put(h, "one");
   await assert.rejects(h.mutate("learner", "files.keep", { ...file, storage }));
   const id = await h.mutate("teacher", "files.keep", { ...file, storage });

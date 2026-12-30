@@ -1,4 +1,4 @@
-import { kindFromName } from "../src/lib/file-kinds";
+import { kindFromName, MAX_UPLOAD, TOO_BIG } from "../src/lib/file-kinds";
 import type { GenericId } from "convex/values";
 import { v } from "convex/values";
 import { internalMutationGeneric } from "convex/server";
@@ -6,8 +6,7 @@ import { dropFile, enter, freeStorage, nameOf, stop, who } from "./common";
 import { assertServer, mutation, query, type Read, type Write } from "./shared";
 
 const MB = 1024 * 1024;
-export const MAX_FILE = 20 * MB;
-const ROOM = { class: 300 * MB, own: 100 * MB };
+const ROOM = { class: 50 * MB, own: 100 * MB };
 const MOST = 300;
 
 const inGroup = (ctx: Read, group: GenericId<"groups">) =>
@@ -30,7 +29,7 @@ async function shelf(ctx: Read, id: string, uid: string) {
 
 /** Where this file would go, or a refusal: used both before the upload and after it. */
 async function room(ctx: Read, uid: string, group: string, size: number, replacing?: { size: number } | null) {
-  if (size > MAX_FILE) throw stop("That file is over 20 MB. Try a smaller one.");
+  if (size > MAX_UPLOAD) throw stop(TOO_BIG);
   if (size < 1) throw stop("That file is empty.");
   const place = group ? await shelf(ctx, group, uid) : null;
   if (place && !place.canAdd) throw stop("Only the teacher can add files here.");
