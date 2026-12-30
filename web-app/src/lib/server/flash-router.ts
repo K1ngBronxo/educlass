@@ -5,7 +5,7 @@ type Sample = { latency?: number; retryAt: number; updated: number };
 export type Task = "quick" | "deep" | "json";
 
 // Use Google's own generation-capable catalogue. Ignore previews and specialist
-// image, audio and live models. Prefer a current full model on a cold start.
+// image, audio and live models. Keep the newest member of each family first.
 export function flashChoices(models: Model[]) {
   const names = new Set<string>();
   for (const model of models) {
@@ -50,7 +50,9 @@ export class FlashRouter {
       await this.pending;
     }
     const now = Date.now();
-    const choices = this.names.length ? this.names : [GEMINI_MODEL, "gemini-flash-lite-latest"];
+    const choices = this.names.length ? [...this.names] : [GEMINI_MODEL, "gemini-flash-lite-latest"];
+    const lite = choices.findIndex((name) => name.includes("-lite"));
+    if (task === "quick" && lite > 0) choices.unshift(...choices.splice(lite, 1));
     const score = (model: string) => {
       const sample = this.health.get(task + ":" + model);
       const cooling = (sample?.retryAt ?? 0) > now;

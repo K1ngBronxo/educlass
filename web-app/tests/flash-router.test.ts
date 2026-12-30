@@ -24,14 +24,17 @@ test("metadata coalesces, slow routes lose priority, and cooldowns are isolated"
     return list();
   }
   await Promise.all([router.candidates(load, "quick"), router.candidates(load, "quick")]);
-  router.record("quick", names[0], 2900);
   assert.equal((await router.candidates(load, "quick"))[0], names[1]);
+  router.record("quick", names[1], 2900);
+  assert.equal((await router.candidates(load, "quick"))[0], names[0]);
+  router.record("quick", names[0], null);
+  assert.equal((await router.candidates(load, "quick"))[0], names[2]);
   router.record("quick", names[1], 150);
   router.record("quick", names[0], null);
   assert.equal((await router.candidates(load, "quick"))[0], names[1]);
   assert.equal((await router.candidates(load, "deep"))[0], names[0]);
   assert.equal(calls, 1);
-  assert.equal((await new FlashRouter().candidates(list, "quick"))[0], names[0]);
+  assert.equal((await new FlashRouter().candidates(list, "quick"))[0], names[1]);
 });
 test("provider overload and a hung model move to a third route without duplicate output", async () => {
   const attempts: string[] = [];

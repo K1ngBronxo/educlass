@@ -12,7 +12,16 @@ async function verify(){
   ai.models.generateContentStream=async params=>{
     trace.push(params.model);
     try{return await send(params);}
-    catch(e){trace.push(Number(e.status)||"aborted");throw e;}
+    catch(e){
+      trace.push(Number(e.status)||"aborted");
+      if(e.status===429){
+        trace.push(/PerModel|quotaDimensions.{0,100}model/i.test(e.message)?"model":"general");
+        if(/limit: 0/i.test(e.message))trace.push("zero");
+        if(/perday/i.test(e.message))trace.push("daily");
+        if(/perminute/i.test(e.message))trace.push("minute");
+      }
+      throw e;
+    }
   };
   let text="",first=0;
   try{
