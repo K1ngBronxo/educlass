@@ -105,6 +105,10 @@ Originals are kept in Convex File Storage (`convex/files.ts`). The browser asks 
 
 Black, white and gold is the default look. The others in Themes only apply inside the app, never to the landing page or onboarding.
 
+## Adding to the home screen
+
+On phones a card offers to add EduClass soon after it opens (`src/components/install-app.tsx`, rules in `src/lib/install.ts`). Android browsers that allow it show their own install question in one tap. Apple gives websites no such button, so iPhones get the steps instead. "Not now" is remembered for a week, and the You page always has the option.
+
 ## Competition centre
 
 Six subjects, five questions each, the same for everyone from Monday UTC. Questions live in `convex/challenges.ts` and `convex/bank.ts` and are marked on the server. Each account can play a subject twice a week. A finished round earns 20 XP, plus four per right answer in the best round, ten for improving or a perfect first round, and five for beating the player's own usual score. Rankings are opt-in and show a made-up name. The school on a ranking is the one the player chose, so it is a friendly competition, not proof of enrolment.

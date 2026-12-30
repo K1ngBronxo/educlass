@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DatePicker, daysAway } from "@/components/date-picker";
+import { InstallCard } from "@/components/install-app";
 import { Opening } from "@/components/landing/opening";
 import { StudyText } from "@/components/study-text";
 import { ThemeSwitch } from "@/components/theme-switch";
@@ -112,6 +113,7 @@ export default function LandingPage() {
           <ThemeSwitch />
         </div>
       </footer>
+      <InstallCard />
     </div>
   );
 }

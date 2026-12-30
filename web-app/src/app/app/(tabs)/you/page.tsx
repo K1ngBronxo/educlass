@@ -10,6 +10,7 @@ import { SubjectPicker } from "@/components/subject-picker";
 import { SchoolSearch } from "@/components/onboarding/school-search";
 import { TutorPage } from "@/components/onboarding/people";
 import { ProfileSummary } from "@/components/learning-profile";
+import { InstallSection } from "@/components/install-app";
 import { Themes } from "@/components/themes";
 import { Button, Choice, Field, IconButton, LinkButton, Meter, Problem, SelectField, Sheet, TextArea } from "@/components/ui";
 import { carryWorkToAccount, saveProfile, useProfile, useSession } from "@/lib/session";
@@ -119,6 +120,8 @@ export default function YouPage() {
       </section>
 
       <Themes/>
+
+      <InstallSection />
 
       <section>
         <h2 className="text-[26px]">Your account</h2><Username/>

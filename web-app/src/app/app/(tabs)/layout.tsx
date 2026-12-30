@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Mark, Wordmark } from "@/components/ui";
 import { MyFace } from "@/components/avatar";
+import { InstallCard } from "@/components/install-app";
 import { getSavedTabPath, tabRootForPath, type TabRoot } from "@/lib/background-jobs";
 
 const TABS: { href: TabRoot; label: string; icon: typeof Route }[] = [
@@ -94,6 +95,7 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
       </header>
 
       <main className="mx-auto max-w-5xl px-5 pt-4 pb-32 md:px-8 md:pt-12 md:pb-24">{children}</main>
+      <InstallCard lift />
 
       <nav
         aria-label="Main"

@@ -9,6 +9,7 @@ import {
   MagnifyingGlassIcon, MathOperationsIcon, MonitorIcon, MoonIcon, MosqueIcon, NotePencilIcon, PaletteIcon, PathIcon, PenNibIcon,
   PencilLineIcon, PlantIcon, PlusIcon, ScrollIcon, SpeakerHighIcon, SpeakerSlashIcon, StudentIcon, SunIcon, TestTubeIcon,
   ArrowSquareOutIcon, CopyIcon, HandSwipeRightIcon, NewspaperIcon, PaperPlaneRightIcon, PuzzlePieceIcon, TimerIcon, TrophyIcon, VideoCameraIcon, YoutubeLogoIcon,
+  DotsThreeVerticalIcon, ExportIcon, ListIcon, PlusSquareIcon,
   TranslateIcon, TrashIcon, UploadSimpleIcon, UsersIcon, UsersThreeIcon, WrenchIcon, XIcon,
 } from "@phosphor-icons/react";
 import type { Icon, IconProps } from "@phosphor-icons/react";
@@ -43,6 +44,10 @@ export const X = line(XIcon);
 export const Copy = line(CopyIcon);
 export const Out = line(ArrowSquareOutIcon);
 export const Send = line(PaperPlaneRightIcon);
+export const Share = line(ExportIcon);
+export const AddSquare = line(PlusSquareIcon);
+export const Dots = line(DotsThreeVerticalIcon);
+export const Menu = line(ListIcon);
 
 export const Bulb = duo(LightbulbIcon);
 export const Calendar = duo(CalendarDotsIcon);
