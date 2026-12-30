@@ -3,7 +3,6 @@ import { AIWarmupPinger } from "@/components/ai-warmup";
 import { AntiCopyGuard } from "@/components/anti-copy";
 import { BackgroundSessionBar } from "@/components/background-bar";
 import { Toolkit } from "@/components/tools";
-import { TrialCard } from "@/components/trial-card";
 import { UsernameGate } from "@/components/username-gate";
 
 import { useRouter } from "next/navigation";
@@ -15,22 +14,19 @@ import { useSaveFailed } from "@/lib/vault";
 
 export default function AppGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { ready, session, offline, refresh, accounts, bridge, trialExempt, trialStatus, usernameRequired } = useSession();
+  const { ready, session, offline, refresh, accounts, usernameRequired } = useSession();
   const { onboarded } = useProfile();
   const saveFailed = useSaveFailed();
   const allowed = ready && session && onboarded;
-  const needsConsent = Boolean(
-    bridge &&
-      !trialExempt &&
-      session &&
-      session.provider !== "guest" &&
-      (trialStatus === "new" || trialStatus === "google_required"),
-  );
   const needsUsername = Boolean(accounts && session && session.provider !== "guest" && usernameRequired);
 
   useEffect(() => {
     if (!ready || offline) return;
     const invite = new URLSearchParams(location.search).get("code");
+    if ((!session || session.provider === "guest") && location.search === "?signedIn=google") {
+      router.replace("/auth?error=session_missing");
+      return;
+    }
     if (!session || !onboarded) {
       if (invite && (location.pathname === "/app/together" || location.pathname === "/app/family")) keepInvite(invite.slice(0, 40));
       router.replace("/onboarding");
@@ -49,19 +45,6 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
         ) : (
           <Mark className="size-9 animate-pulse" />
         )}
-      </div>
-    );
-  }
-  if (needsConsent) {
-    return (
-      <div className="flex min-h-dvh flex-col">
-        <AntiCopyGuard />
-        <header className="mx-auto flex h-16 w-full max-w-5xl items-center px-5 md:px-8">
-          <Wordmark />
-        </header>
-        <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 pb-16">
-          <TrialCard forced />
-        </main>
       </div>
     );
   }

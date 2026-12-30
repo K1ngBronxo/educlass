@@ -14,7 +14,7 @@ export interface Session {
   provider: "google" | "email" | "guest";
 }
 
-export type TrialState = "off" | "exempt" | "google_required" | "new" | "active" | "expired" | "ended";
+
 
 interface SessionState {
   ready: boolean;
@@ -23,10 +23,6 @@ interface SessionState {
   session: Session | null;
   google: boolean;
   accounts: boolean;
-  bridge: boolean;
-  /** Excluded from the forced allow/trial flow (owner account) */
-  trialExempt: boolean;
-  trialStatus: TrialState;
   /** Unique @username tied to this account */
   username: string;
   /** True when signed-in user must claim or change a duplicate username before using the app */
@@ -128,9 +124,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     google: false,
     accounts: false,
     ai: true,
-    bridge: false,
-    trialExempt: false,
-    trialStatus: "off" as TrialState,
     username: "",
     usernameRequired: false,
     usernameDuplicate: false,
@@ -149,9 +142,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         session: Session | null;
         google: boolean;
         accounts: boolean;
-        bridge: boolean;
-        trialExempt?: boolean;
-        trialStatus?: TrialState;
         username?: string;
         usernameRequired?: boolean;
         usernameDuplicate?: boolean;
@@ -175,8 +165,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         ready: true,
         offline: false,
         ...data,
-        trialExempt: Boolean(data.trialExempt),
-        trialStatus: data.trialStatus ?? "off",
         username: data.username ?? "",
         usernameRequired: Boolean(data.usernameRequired),
         usernameDuplicate: Boolean(data.usernameDuplicate),

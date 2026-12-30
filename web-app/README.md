@@ -23,7 +23,6 @@ Chat can try up to three models before the first visible text. Structured tasks 
 | Setting | Without it |
 | --- | --- |
 | `AUTH_SECRET` | Sign-in does not work in production |
-| `TRIAL_SECRET` | Only needed with `GEMINI_TRIAL=true` |
 | `GEMINI_API_KEY` | The app opens, but the tutor says it is switched off |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No Google button |
 | `NEXT_PUBLIC_CONVEX_URL`, `BACKEND_SECRET` | No email accounts, and work stays on one device |
@@ -38,20 +37,9 @@ Chat can try up to three models before the first visible text. Structured tasks 
 
 Browsers never talk to Convex. The Next.js server does, using `BACKEND_SECRET`.
 
-## Seven-day Gemini trial
+## Google sign-in and Gemini
 
-Trial mode is off by default. Setting `GEMINI_TRIAL=true` turns it on. It then disables shared Gemini and Thesys use for all tutor and study requests. Only Google accounts with an active trial can use AI. Other study features remain available.
-
-**Before deployment** check [Gemini API terms](https://ai.google.dev/gemini-api/terms), particularly age restrictions, permitted audiences, regional eligibility and unpaid-service data use. Educlass serves school students. Do not launch for an ineligible audience or send sensitive student data. The bridge does not verify age. Google sets quota and model availability. Seven days refers to Educlass access and grants no Google credits.
-
-1. Set the production HTTPS origin in `NEXT_PUBLIC_SITE_URL`, configure Google sign-in, and register an additional redirect URI at `<origin>/api/trial`. Configure the OAuth consent screen for `openid` and `https://www.googleapis.com/auth/cloud-platform`. This is broad Cloud access. Use test users during development and complete Google's required verification before release.
-2. Configure Cloud Resource Manager, Cloud Billing, Service Usage and API Keys APIs in the OAuth project. Test with an existing project whose owner has permission to check billing, inspect services and manage keys. Gemini must already be enabled and billing disconnected. The bridge never enables services or billing. It lists up to 100 visible projects.
-3. Deploy the Convex schema and functions. Set the server secrets and URL above. Generate a separate `TRIAL_SECRET` with `openssl rand -hex 32`. Keep it stable and private. Check that the project can use Gemini Flash with the generateContent API.
-4. Sign in, finish onboarding, then choose **Connect Gemini** on Today or You. Review Google access, choose a project and approve key creation. Test both chat and quiz generation. Confirm a second account has no access. End the trial from You and confirm AI requests are denied.
-
-The server requests online OAuth access only. An encrypted HttpOnly setup cookie lasts five minutes. Google consent can remain on the account. A successful model metadata lookup verifies the generated key before storage but cannot guarantee generation quota. Billing is checked at setup only. Enabling it later may cause charges.
-
-Convex holds one authenticated, encrypted key per Google user outside study sync. Access stops after 168 hours or early termination. A scheduled mutation erases the ciphertext, retaining the user ID and expiry to prevent repeat trials. No refresh token is retained to delete the Google-side key. Delete **Educlass seven-day trial** in [Cloud credentials](https://console.cloud.google.com/apis/credentials) after use or an interrupted setup. Failed verification attempts immediate cleanup when possible.
+Register only `<origin>/api/auth/google/callback` for sign-in and use the same HTTPS origin for `NEXT_PUBLIC_SITE_URL`. Sign-in requests openid, email and profile. Remove the former Cloud Platform scope from the OAuth consent configuration if no other application uses it. Student projects and trial secrets are no longer used. Set `GEMINI_API_KEY` on the server and monitor project-wide quota and costs.
 
 ## Together, games, news, videos and books
 

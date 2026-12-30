@@ -17,8 +17,7 @@ import { SunSwitch } from "@/components/theme-switch";
 import { SunArc } from "@/components/onboarding/sun-arc";
 import { AIProgressBar } from "@/components/ai-progress";
 import { SubjectPicker } from "@/components/subject-picker";
-import { Button, Choice, IconButton, Mark, Meter, Problem, Sheet, TextArea, Wordmark } from "@/components/ui";
-import { TrialCard } from "@/components/trial-card";
+import { Button, Choice, IconButton, Mark, Meter, Problem, Sheet, TextArea } from "@/components/ui";
 import { GRADES, gradeById, MINUTES, NEEDS, ROLES, STYLES, stressLevel, stressWord, studyTime, suggestMinutes, TIMES, WORRIES } from "@/lib/about";
 import { DAY, dayKey, daysToExam } from "@/lib/path";
 import { saveProfile, useProfile, useSession } from "@/lib/session";
@@ -46,7 +45,7 @@ const stepsFor = (role: Profile["role"]) => CHAPTERS.map((c) => (role === "teach
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { ready, session, offline, refresh, bridge, trialExempt, trialStatus } = useSession();
+  const { ready, session, offline, refresh } = useSession();
   const { onboarded } = useProfile();
   const [failed, setFailed] = useState("");
   const [inside, setInside] = useState(false);
@@ -81,18 +80,6 @@ export default function OnboardingPage() {
     return (
       <div className="grid min-h-dvh place-items-center p-5">
         {problem ? <Problem text={problem} onRetry={() => void (offline ? refresh() : start())} className="max-w-md" /> : <Mark className="size-9 animate-pulse" />}
-      </div>
-    );
-  }
-  if (bridge && !trialExempt && session?.provider === "google" && trialStatus === "new") {
-    return (
-      <div className="flex min-h-dvh flex-col">
-        <header className="mx-auto flex h-16 w-full max-w-5xl items-center px-5 md:px-8">
-          <Wordmark />
-        </header>
-        <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 pb-16">
-          <TrialCard forced />
-        </main>
       </div>
     );
   }
@@ -963,8 +950,8 @@ function GoalDial({ goal, onChange }: { goal: string; onChange: (id: string) => 
 }
 
 function Building({ name, style, ready, onDone }: { name: string; style: Profile["style"]; ready: boolean; onDone: () => void }) {
-  const { bridge, trialExempt, trialStatus } = useSession();
-  const skipAI = bridge && !trialExempt && trialStatus !== "active";
+  const { ai } = useSession();
+  const skipAI = !ai;
   const [problem, setProblem] = useState("");
   const [turn, setTurn] = useState(0);
   const started = useRef(-1);
@@ -977,7 +964,6 @@ function Building({ name, style, ready, onDone }: { name: string; style: Profile
     started.current = turn;
     setProblem("");
     // Coming back here after a plan was made should not add the same topics twice.
-    // When the trial bridge is on and the user hasn't allowed Gemini yet, defer topic generation until after Google sign-in + Allow.
     const least = new Promise((r) => setTimeout(r, skipAI ? 600 : 1600));
     const work = had.current || skipAI ? Promise.resolve() : startPath();
     Promise.all([work, least]).then(

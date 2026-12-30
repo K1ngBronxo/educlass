@@ -9,7 +9,6 @@ const SESSION_RENEW_AFTER_SECONDS = 60 * 60 * 24;
 export type Provider = "google" | "email" | "guest";
 
 export interface VerifiedSession {
-  sid?: string;
   uid: string;
   email: string;
   name: string;
@@ -99,7 +98,6 @@ export function createSessionCookieValue(input: Omit<VerifiedSession, "iat" | "e
   const now = Math.floor(Date.now() / 1000);
   const payload: VerifiedSession = {
     ...input,
-    sid: input.sid ?? crypto.randomBytes(24).toString("base64url"),
     iat: now,
     exp: now + SESSION_TTL_SECONDS,
   };
@@ -112,8 +110,6 @@ export function readVerifiedSession(req: NextRequest): VerifiedSession | null {
   if (!parsed) return null;
   const now = Math.floor(Date.now() / 1000);
   if (parsed.exp < now) return null;
-  // Preserve the binding of pre-existing sessions through sliding renewals.
-  parsed.sid ??= "legacy-" + parsed.iat;
   return parsed;
 }
 
@@ -137,9 +133,6 @@ export function attachSessionCookie(res: NextResponse, sessionValue: string) {
 }
 
 export function clearSessionCookie(res: NextResponse) {
-  for (const name of ["or_pending", "or_connection"]) {
-    res.cookies.set(name, "", { path: "/api/openrouter", maxAge: 0, httpOnly: true, secure: process.env.NODE_ENV === "production" });
-  }
   res.cookies.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

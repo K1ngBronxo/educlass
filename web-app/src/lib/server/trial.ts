@@ -5,12 +5,6 @@ export const TRIAL_EXEMPT_EMAIL = "brianbronxo000@gmail.com";
 
 export type TrialState = "off" | "exempt" | "google_required" | "new" | "active" | "expired" | "ended";
 
-/** Dynamic check so tests and runtime both reflect GEMINI_TRIAL without stale module caching. */
-export const isBridgeOn = () => process.env.GEMINI_TRIAL === "true";
-
-/** Off unless someone asks for it: while it is on, the shared tutor keys are ignored (except for the exempt owner) and every student needs a Google Cloud project. */
-export const bridge = isBridgeOn();
-
 /**
  * Only the verified Google sign-in for the owner account is excluded from the forced allow/trial flow.
  * Email-form sign-ins are unverified, so they never qualify.

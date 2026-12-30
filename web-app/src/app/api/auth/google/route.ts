@@ -22,6 +22,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL("/auth?error=google_not_configured", cfg.origin));
   }
 
+  // Set the PKCE cookie on the host that will receive Google's callback.
+  if (req.nextUrl.origin !== new URL(cfg.origin).origin) {
+    return NextResponse.redirect(new URL("/api/auth/google", cfg.origin), { headers: { "Cache-Control": "no-store" } });
+  }
   const { verifier, challenge, state } = generatePkcePair();
 
   const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -34,7 +38,7 @@ export async function GET(req: NextRequest) {
   authUrl.searchParams.set("code_challenge_method", "S256");
   authUrl.searchParams.set("prompt", "select_account");
 
-  const res = NextResponse.redirect(authUrl.toString());
+  const res = NextResponse.redirect(authUrl.toString(), { headers: { "Cache-Control": "no-store" } });
   res.cookies.set(
     OAUTH_STATE_COOKIE_NAME,
     signPayload({ state, verifier, exp: Math.floor(Date.now() / 1000) + 600 }),

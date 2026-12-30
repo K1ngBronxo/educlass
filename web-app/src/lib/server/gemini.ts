@@ -5,15 +5,13 @@ import { GoogleGenAI } from "@google/genai";
 import { ThinkingLevel, type Content, type GenerateContentConfig } from "@google/genai";
 
 import { bloodCleanAiJson } from "@/lib/blood-wasm";
-import { isBridgeOn, isTrialExempt, trialStatus, unseal } from "./trial";
-import { dbReady, trial } from "./db";
 import { GEMINI_MODEL, flashEffort, thinkingLevelFor, type Effort } from "./gemini-policy";
 import { routeStream, tutorFailure, TutorError } from "./tutor-stream";
 
 export const model = () => GEMINI_MODEL;
 const key = () => (process.env.GEMINI_API_KEY || "").trim();
 
-export const aiReady = () => isBridgeOn() || key().length > 0;
+export const aiReady = () => key().length > 0;
 
 export { TutorError };
 
@@ -44,27 +42,11 @@ export function geminiClient(apiKey: string) {
   return ai;
 }
 
-export async function studentAI(session: { uid: string; email?: string; provider?: string }) {
-  if (!aiReady()) throw new TutorError("The tutor is not switched on yet.", 503);
-  if (!isBridgeOn() || isTrialExempt(session)) {
-    const apiKey = key();
-    if (!apiKey) throw new TutorError("The tutor is not switched on yet.", 503);
-    return geminiClient(apiKey);
-  }
-  if (session.provider !== "google") {
-    throw new TutorError("Allow the tutor to use its best features with Google sign-in first.", 403);
-  }
-  if (!dbReady) throw new TutorError("Allow the tutor to use its best features before continuing.", 403);
-  const row = await trial(session.uid).catch(() => {
-    throw new TutorError("We couldn’t check your Gemini access. Try again in a moment.", 503);
-  });
-  if (!row || trialStatus(row) !== "active")
-    throw new TutorError("Allow the tutor to use its best features before continuing.", 403);
-  try {
-    return geminiClient(unseal(session.uid, row.ciphertext));
-  } catch {
-    throw new TutorError("Your saved Gemini connection could not be opened. Contact EduClass support.", 503);
-  }
+// Each route authenticates and rate-limits the session with requireStudent first.
+export async function studentAI(_session: { uid: string }) {
+  const apiKey = key();
+  if (!apiKey) throw new TutorError("Gemini is not configured on EduClass. Contact support.", 503);
+  return geminiClient(apiKey);
 }
 
 function contents(turns: Turn[]): Content[] {

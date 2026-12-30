@@ -1,4 +1,3 @@
-import { isBridgeOn, isTrialExempt, trialStatus, type TrialState } from "@/lib/server/trial";
 import { NextRequest, NextResponse } from "next/server";
 import {
   attachSessionCookie,
@@ -8,7 +7,7 @@ import {
   readVerifiedSession,
   shouldRenew,
 } from "@/lib/auth-server";
-import { callTogether, dbReady, stillOpen, trial } from "@/lib/server/db";
+import { callTogether, dbReady, stillOpen } from "@/lib/server/db";
 import { isOwner } from "@/lib/server/owner";
 import { aiReady } from "@/lib/server/gemini";
 import type { Role } from "@/lib/types";
@@ -22,16 +21,6 @@ export async function GET(req: NextRequest) {
   // Verify signed-in accounts are still open (fail open only on transient DB unreachable errors).
   const gone = Boolean(session && session.provider !== "guest" && dbReady && !(await stillOpen(session).catch(() => true)));
   if (gone) session = null;
-
-  const bridgeOn = isBridgeOn();
-  const trialExempt = isTrialExempt(session);
-  let trialState: TrialState = "off";
-  if (bridgeOn && session) {
-    if (trialExempt) trialState = "exempt";
-    else if (session.provider !== "google") trialState = "google_required";
-    else if (dbReady) trialState = trialStatus(await trial(session.uid).catch(() => null));
-    else trialState = "new";
-  }
 
   let username = "";
   let usernameRequired = false;
@@ -61,9 +50,10 @@ export async function GET(req: NextRequest) {
     accounts: dbReady,
     owner: isOwner(session),
     ai: aiReady(),
-    bridge: bridgeOn,
-    trialExempt,
-    trialStatus: trialState,
+    // Older clients must also skip the retired Cloud setup.
+    bridge: false,
+    trialExempt: false,
+    trialStatus: "off",
     username,
     usernameRequired,
     usernameDuplicate,

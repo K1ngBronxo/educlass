@@ -52,37 +52,20 @@ export default function PrivacyPage() {
                 <strong className="text-ink">Study data you provide:</strong> your selected subjects, exam date, study
                 notes, lessons, practice answers, and optional classroom/group activity.
               </li>
-              <li>
-                <strong className="text-ink">Optional Google Cloud setup access</strong> (scope:{" "}
-                <code>https://www.googleapis.com/auth/cloud-platform</code>): requested only when you explicitly tap{" "}
-                <strong className="text-ink">Allow</strong> to unlock the seven-day Gemini AI tutor trial.
-              </li>
             </ul>
           </section>
 
           <section className="grid gap-3">
-            <h2 className="text-[22px]">3. How we use Google Cloud &amp; Gemini API access</h2>
+            <h2 className="text-[22px]">3. How Gemini works</h2>
             <p className="text-ink-2">
-              When you tap <strong className="text-ink">Allow</strong> on the consent screen, EduClass requests
-              short-lived, online-only OAuth access (no refresh token is requested or stored). EduClass uses that
-              temporary access strictly to:
+              EduClass uses its own server-side key to send your study requests to Google Gemini. Requests can include
+              questions, chat history, study profile details, notes and photos relevant to the task.
+              Signing in does not give EduClass access to manage your Google Cloud projects.
             </p>
-            <ol className="grid list-decimal gap-2 pl-5 text-ink-2">
-              <li>List active Google Cloud projects you own.</li>
-              <li>Verify that billing is disabled and the Gemini API (<code>generativelanguage.googleapis.com</code>) is enabled on your selected project.</li>
-              <li>Create a single API key restricted exclusively to <code>generativelanguage.googleapis.com</code>.</li>
-              <li>Verify that the new key works with the Gemini API (deleting it immediately if verification fails).</li>
-            </ol>
             <p className="text-ink-2">
-              The temporary OAuth setup token is kept only in an encrypted HttpOnly cookie for at most five minutes and
-              is deleted immediately after key creation. The generated Gemini-only API key is encrypted with AES-256-GCM
-              bound to your user ID and automatically erased from EduClass after seven days (168 hours), or immediately
-              when you tap <strong className="text-ink">End trial early</strong> under <strong className="text-ink">You</strong>.
-              Because no refresh token is retained, you can delete the key from your Google Cloud project at any time in{" "}
-              <a className="underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">
-                Google Cloud Credentials
-              </a>
-              .
+              Keys from the former trial are no longer used. EduClass clears its encrypted copy within seven days of
+              creation. You can delete the original key in{" "}
+              <a className="underline" href="https://console.cloud.google.com/apis/credentials">Google Cloud Credentials</a>.
             </p>
           </section>
 
@@ -104,23 +87,9 @@ export default function PrivacyPage() {
           </section>
 
           <section className="grid gap-3">
-            <h2 className="text-[22px]">Optional Grok access for adults</h2>
-            <p className="text-ink-2">
-              With your consent, EduClass exchanges an OpenRouter authorization code for a paid API key.
-              The server encrypts it in a browser cookie restricted to this connection for up to seven days.
-              Only questions you send in the Grok panel go through OpenRouter to xAI. EduClass requests
-              zero data retention and excludes your profile, photos and other conversations.
-              Disconnect or sign out to remove the local connection. To revoke the provider key, visit{" "}
-              <a className="underline" href="https://openrouter.ai/settings/keys">OpenRouter key settings</a>.
-            </p>
-          </section>
-
-          <section className="grid gap-3">
             <h2 className="text-[22px]">5. Data retention &amp; deletion</h2>
             <p className="text-ink-2">
-              You can end your AI trial at any time under <strong className="text-ink">You</strong> to erase your
-              encrypted Gemini key from EduClass immediately. You can delete your entire EduClass account—including all
-              synced notes, files, lessons, progress, and trial records—at any time from{" "}
+              You can delete your account and synced notes, files, lessons and progress from{" "}
               <strong className="text-ink">You → Delete my account</strong>, or by emailing{" "}
               <a className="underline" href="mailto:brianbronxo000@gmail.com">
                 brianbronxo000@gmail.com

@@ -1,7 +1,6 @@
 "use client";
 import { Card } from "@/components/shadcn/card";
 import { Progress } from "@/components/shadcn/progress";
-import { TrialCard } from "@/components/trial-card";
 
 import { motion } from "framer-motion";
 import { ArrowRight, Flame, Group, Repair, School, SquarePen, SubjectIcon } from "@/components/icons";
@@ -73,7 +72,6 @@ export default function TodayPage() {
             <ArrowRight className="size-6" />
           </Link>
         )}
-        <TrialCard home />
         <Link className="press mb-5 flex items-center justify-between rounded-3xl bg-wash p-4" href="/app/studio"><span><strong className="block text-xl">Study studio</strong><span className="text-sm text-ink-2">Coach, exams, formula sheets and more</span></span><ArrowRight className="size-5"/></Link>
         <p className="text-[16px] text-ink-2">
           {new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}

@@ -1,6 +1,5 @@
 "use client";
 import {Username} from "@/components/connect";
-import { TrialCard } from "@/components/trial-card";
 
 import { SubjectIcon, X } from "@/components/icons";
 import { useRouter } from "next/navigation";
@@ -51,7 +50,6 @@ export default function YouPage() {
 
   return (
     <div className="grid max-w-3xl gap-14">
-      <TrialCard />
       <ProfileSummary edit={()=>setEditing(true)}/>
       <section>
         <h2 className="text-[26px]">Your subjects</h2>

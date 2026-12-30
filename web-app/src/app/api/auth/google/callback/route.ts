@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
     }
 
     const profile = (await userRes.json()) as GoogleUserInfo;
-    if (!profile.sub || !profile.email || profile.email_verified === false) {
+    if (!profile.sub || !profile.email || profile.email_verified !== true) {
       return NextResponse.redirect(new URL("/auth?error=unverified_google_email", cfg.origin));
     }
 
@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
       provider: "google",
     });
 
-    const res = NextResponse.redirect(new URL("/onboarding", cfg.origin));
+    const res = NextResponse.redirect(new URL("/app?signedIn=google", cfg.origin), { status: 303, headers: { "Cache-Control": "no-store" } });
     attachSessionCookie(res, sessionToken);
     res.cookies.set(OAUTH_STATE_COOKIE_NAME, "", {
       httpOnly: true,

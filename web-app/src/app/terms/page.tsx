@@ -36,23 +36,10 @@ export default function TermsPage() {
           </section>
 
           <section className="grid gap-3">
-            <h2 className="text-[22px]">2. AI Tutor &amp; Google Cloud trial</h2>
+            <h2 className="text-[22px]">2. AI Tutor</h2>
             <p className="text-ink-2">
-              When trial mode is active, unlocking the AI tutor requires your explicit approval to create a
-              Gemini-only API key inside a Google Cloud project that you own with billing disabled and the Gemini API
-              enabled. You are responsible for ensuring you meet Google&apos;s eligibility requirements and{" "}
-              <a className="underline" href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">
-                Gemini API Terms of Service
-              </a>
-              , and for keeping billing turned off on that project to avoid Google Cloud charges.
-            </p>
-            <p className="text-ink-2">
-              EduClass erases its encrypted copy of the key after seven days or when you end the trial early. You remain
-              responsible for deleting the key inside{" "}
-              <a className="underline" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">
-                Google Cloud Credentials
-              </a>{" "}
-              when you no longer need it.
+              EduClass provides Gemini access through its own server. No personal API key or Google Cloud setup is required.
+              Availability depends on service limits. Avoid including sensitive information in questions and uploads.
             </p>
           </section>
 

@@ -8,6 +8,10 @@ import { LinkButton, Problem, Wordmark } from "@/components/ui";
 import { useSession } from "@/lib/session";
 
 const GOOGLE_PROBLEMS: Record<string, string> = {
+  session_missing: "Your browser didn’t save the sign-in. Open EduClass in your usual browser with cookies enabled and try again.",
+  state_expired: "Sign-in expired. Start again here and finish in the same browser.",
+  state_mismatch: "Another sign-in started. Close other sign-in tabs and try again here.",
+  google_network_error: "We couldn’t reach Google. Please check your connection and retry.",
   google_cancelled: "Google sign-in was cancelled.",
   google_not_configured: "Google sign-in is not switched on yet.",
 };
