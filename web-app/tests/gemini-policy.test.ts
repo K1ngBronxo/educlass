@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GEMINI_MODEL, newestFlash, isQuickTurn, rateLimitInfo, thinkingLevelFor } from "../src/lib/server/gemini-policy.ts";
+import { GEMINI_MODEL, flashEffort, newestFlash, isQuickTurn, rateLimitInfo, thinkingLevelFor } from "../src/lib/server/gemini-policy.ts";
 
 test("Gemini model is locked to gemini-flash-latest", () => {
   assert.equal(GEMINI_MODEL, "gemini-flash-latest");
@@ -46,4 +46,13 @@ test("missing alias resolves to the newest full Flash model with generation supp
   assert.equal(newestFlash([...models, { name: "gemini-7-flash", supportedActions: ["embedContent"] }]), "gemini-3.10-flash");
   assert.equal(newestFlash(models.slice(3)), undefined);
   assert.equal(newestFlash([{name: "models/gemini-3-flash", supportedActions: ["generateContent"]}]), "gemini-3-flash");
+});
+
+test("rolling and current Flash requests use supported thinking levels", () => {
+  const quick = thinkingLevelFor([{role:"student",text:"Hello"}]);
+  assert.equal(flashEffort(GEMINI_MODEL, quick), "low");
+  assert.equal(flashEffort("gemini-3.8-flash", quick), "low");
+  assert.equal(flashEffort("gemini-3.6-flash", quick), "minimal");
+  assert.equal(flashEffort("gemini-2.5-flash", quick), undefined);
+  assert.equal(flashEffort(GEMINI_MODEL,"high"), "high");
 });

@@ -41,3 +41,11 @@ test("partial replies and cancelled turns are never replayed", async () => {
   await assert.rejects(reply.next(), { status: 502 });
   await assert.rejects(tutorStream(unexpected, unexpected, AbortSignal.abort()).next(), { status: 503 });
 });
+
+test("a stalled stream is cancelled before the nonstreaming recovery", async () => {
+  let stopped = false;
+  const reply = tutorStream(attempt => new Promise((_, reject) => {
+    attempt.addEventListener("abort", () => { stopped=true; reject(attempt.reason); });
+  }), async () => { assert.ok(stopped); return "Recovered"; }, signal, 10);
+  assert.deepEqual(await Array.fromAsync(reply), ["Recovered"]);
+});

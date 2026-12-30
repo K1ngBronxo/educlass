@@ -1,43 +1,42 @@
-// Temporary production build smoke test. Fixed synthetic prompt, public status codes only.
+// Temporary production build smoke test. No callable endpoint or access to user data.
 const fs = require("node:fs");
+const trace=[];
 async function check() {
-  const key=process.env.GEMINI_API_KEY?.trim();
+  const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) return "unconfigured";
-  const {newestFlash, GEMINI_MODEL}=require("../src/lib/server/gemini-policy.ts");
+  const {GoogleGenAI}=require("@google/genai");
+  const {streamReply}=require("../src/lib/server/gemini.ts");
   const {tutorSystem}=require("../src/lib/server/prompts.ts");
   const {readContext}=require("../src/lib/server/request.ts");
+  const ai=new GoogleGenAI({apiKey:key,apiVersion:"v1beta"});
   const system=tutorSystem(readContext({}));
-  const base="https://generativelanguage.googleapis.com/v1beta/models";
-  const headers={"x-goog-api-key":key,"Content-Type":"application/json"};
-  let latest;
-  async function test(model) {
-    try {
-      const r=await fetch(base+(model?"/"+model+":generateContent":"?pageSize=1000"),{
-        headers,redirect:"error",signal:AbortSignal.timeout(model?25000:6000),
-        method:model?"POST":"GET",
-        body:model?JSON.stringify({contents:[{role:"user",parts:[{text:"What is the capital of Ghana? Answer in one word."}]}],
-          systemInstruction:{parts:[{text:system}]},generationConfig:{maxOutputTokens:512,thinkingConfig:{thinkingLevel:"MINIMAL"}}}):undefined,
-      });
-      const data=await r.json();
-      if (!r.ok) {
-        const d=JSON.stringify(data.error);
-        if (/limit["']?\s*[:=]\s*["']?0\b/i.test(d))return "zero";
-        if (/API_KEY_INVALID|API key not valid/i.test(d))return "invalid";
-        if (/thinking/i.test(d))return "thinking";
-        if (/user location is not supported/i.test(d))return r.status+"-unsupported";
-        if (/location is not|regional restriction|unsupported region/i.test(d)) return r.status+"-location";
-        if (/perday|per_day/i.test(d)) return r.status+"-daily";
-        if (/perminute|per_minute/i.test(d)) return r.status+"-minute";
-        if (/billing/i.test(d))return r.status+"-billing";
-        if (/high demand|overload/i.test(d))return r.status+"-capacity";
-        return String(r.status);
+  for(const method of ["generateContentStream","generateContent"]) {
+    const original=ai.models[method].bind(ai.models);
+    ai.models[method]=async params=>{
+      trace.push(method==="generateContent"?"reply":"stream");
+      try{return await original(params)}
+      catch(e){
+        const message=String(e.message);
+        trace.push(Number(e.status)||"interrupted");
+        if (/user location is not supported/i.test(message)) trace.push("unsupported");
+        if (/high demand|overload/i.test(message)) trace.push("capacity");
+        if (/perday/i.test(message)) trace.push("daily");
+        if (/perminute/i.test(message)) trace.push("minute");
+        if (/thinking/i.test(message)) trace.push("thinking");
+        throw e;
       }
-      if (!model) { latest=newestFlash(data.models);return latest||"none"; }
-      return data.candidates?.[0]?.content?.parts?.some(p=>/accra/i.test(p.text))?"answered":"empty";
-    } catch(e){return e.name==="TimeoutError"?"timeout":"network"}
+    };
   }
-  const list=await test();const alias=latest?await test(latest):"skip";
-  const stable="direct";
-  return [list,alias,stable].join("/");
+  let output="";
+  try {
+    for await(const chunk of streamReply(ai,system,[{role:"student",text:"What is the capital of Ghana? Please answer in one word."}],AbortSignal.timeout(50000))) output+=chunk;
+    return /accra/i.test(output) ? "answered" : output.trim() ? "has-text" : "empty";
+  } catch (err) {
+    if (err.status===429) return /zero quota/i.test(err.message) ? "zero" : /daily quota/i.test(err.message) ? "daily" : "limited";
+    if (err.status===503 && /model/i.test(err.message)) return "model";
+    return [400,403,502,503,504].includes(err.status) ? String(err.status) : "failed";
+  }
 }
-if(process.env.VERCEL_ENV==="production")check().catch(()=>"check-failed").then(result=>fs.writeFileSync("public/tutor-check-592a7c.txt",result));
+if (process.env.VERCEL_ENV==="production") {
+  check().catch(()=>"check-failed").then(result=>fs.writeFileSync("public/tutor-check-592a7c.txt",[...trace,result].join("/")));
+}

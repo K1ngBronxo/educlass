@@ -39,6 +39,14 @@ export function thinkingLevelFor(turns: TurnLike[]): Effort {
   return isQuickTurn(turns) ? "minimal" : "low";
 }
 
+/** Flash 3.8 accepts LOW, MEDIUM and HIGH. Use the shared supported floor
+ * for the rolling alias while retaining MINIMAL on compatible older releases. */
+export function flashEffort(name: string, effort: Effort): Effort | undefined {
+  if (/^gemini-2\./.test(name)) return undefined;
+  if (effort === "minimal" && name !== "gemini-3.6-flash") return "low";
+  return effort;
+}
+
 const DAILY_LIMIT = /(per[_\s-]?day|requestsperday|tokensperday|\bdaily\b|\brpd\b)/i;
 const RATE_LIMIT = /429|RESOURCE_EXHAUSTED|rate[_\s-]?limit|quota/i;
 

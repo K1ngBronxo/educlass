@@ -5,7 +5,7 @@ import { ThinkingLevel, type Content, type GenerateContentConfig } from "@google
 import { bloodCleanAiJson } from "@/lib/blood-wasm";
 import { isBridgeOn, isTrialExempt, trialStatus, unseal } from "./trial";
 import { dbReady, trial } from "./db";
-import { GEMINI_MODEL, newestFlash, thinkingLevelFor, type Effort } from "./gemini-policy";
+import { GEMINI_MODEL, flashEffort, newestFlash, thinkingLevelFor, type Effort } from "./gemini-policy";
 import { tutorStream, tutorFailure, TutorError } from "./tutor-stream";
 
 export const model = () => GEMINI_MODEL;
@@ -66,28 +66,37 @@ async function discover(ai: GoogleGenAI, signal: AbortSignal) {
 }
 
 async function flash<T>(ai: GoogleGenAI, signal: AbortSignal, effort: Effort,
-  run: (name: string, config: GenerateContentConfig) => Promise<T>): Promise<T> {
+  run: (name: string, config: GenerateContentConfig) => Promise<T>, resolveLatest = false): Promise<T> {
+  const latest = async () => {
+    const pending = discovered.get(ai) ?? discover(ai, signal);
+    discovered.set(ai, pending);
+    return pending;
+  };
   const generate = async (name: string) => {
     const config: GenerateContentConfig = {
       abortSignal: signal,
       httpOptions: { retryOptions: { attempts: 1 } },
     };
-    if (/^gemini-2\./.test(name)) return run(name, config);
+    const level = flashEffort(name, effort);
+    if (!level) return run(name, config);
     try {
-      return await run(name, { ...config, thinkingConfig: { thinkingLevel: effort.toUpperCase() as ThinkingLevel } });
+      return await run(name, { ...config, thinkingConfig: { thinkingLevel: level.toUpperCase() as ThinkingLevel } });
     } catch (err) {
       const error = err as { status?: number; message?: string };
-      if (signal.aborted || error?.status !== 400 || !/thinking[_ ]?(level|config)/i.test(error.message ?? "")) throw err;
+      if (signal.aborted || error?.status !== 400 || !/thinking/i.test(error.message ?? "")) throw err;
       return run(name, config);
     }
   };
+  if (resolveLatest) {
+    const name = await latest().catch(() => undefined);
+    signal.throwIfAborted();
+    return generate(name ?? model());
+  }
   try {
     return await generate(model());
   } catch (err) {
     if ((err as { status?: number })?.status !== 404 || signal.aborted) throw err;
-    const pending = discovered.get(ai) ?? discover(ai, signal);
-    discovered.set(ai, pending);
-    const name = await pending;
+    const name = await latest();
     if (!name) throw err;
     return generate(name);
   }
@@ -101,8 +110,8 @@ export function streamReply(ai: GoogleGenAI, system: string, turns: Turn[], sign
     model, contents: input, config: { ...config, systemInstruction: system, maxOutputTokens: 1600 },
   });
   return tutorStream(
-    () => flash(ai, deadline, effort, (name, config) => ai.models.generateContentStream(request(name, config))),
-    async () => (await flash(ai, deadline, effort, (name, config) => ai.models.generateContent(request(name, config)))).text,
+    (first) => flash(ai, first, effort, (name, config) => ai.models.generateContentStream(request(name, config))),
+    async () => (await flash(ai, deadline, effort, (name, config) => ai.models.generateContent(request(name, config)), true)).text,
     deadline,
   );
 }

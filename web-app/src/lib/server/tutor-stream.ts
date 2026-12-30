@@ -30,19 +30,25 @@ type Event = { text?: string; promptFeedback?: { blockReason?: string }; candida
 
 /** Only retry transient transport failures before visible output. Never replay a partial answer. */
 export async function* tutorStream(
-  open: () => Promise<AsyncIterable<Event>>,
+  open: (attempt: AbortSignal) => Promise<AsyncIterable<Event>>,
   complete: () => Promise<string | undefined>,
   signal: AbortSignal,
+  firstTextMs = 18_000,
 ) {
+  // Reserve time for one recovery. Stop the opening timer as soon as text arrives.
+  const timeout = new AbortController();
+  const attempt = AbortSignal.any([signal, timeout.signal]);
+  const timer = setTimeout(() => timeout.abort(new DOMException("No text yet", "TimeoutError")), firstTextMs);
   let started = false;
   try {
     signal.throwIfAborted();
-    for await (const event of await open()) {
-      signal.throwIfAborted();
+    for await (const event of await open(attempt)) {
+      attempt.throwIfAborted();
       if (event.promptFeedback?.blockReason || ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION"].includes(event.candidates?.[0]?.finishReason ?? ""))
         throw new TutorError("Gemini couldn’t answer this question. Try rephrasing it.", 400);
       const text = event.text;
       if (text && (started || text.trim())) {
+        if (!started) clearTimeout(timer);
         started = true;
         yield text;
       }
@@ -51,7 +57,9 @@ export async function* tutorStream(
   } catch (err) {
     if (signal.aborted) throw tutorFailure(signal.reason);
     const failure = tutorFailure(err);
-    if (started || failure.status !== 502) throw failure;
+    if (started || (!timeout.signal.aborted && failure.status !== 502 && failure.status !== 504)) throw failure;
+  } finally {
+    clearTimeout(timer);
   }
   try {
     signal.throwIfAborted();
