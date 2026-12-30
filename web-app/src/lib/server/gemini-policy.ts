@@ -39,7 +39,7 @@ export function thinkingLevelFor(turns: TurnLike[]): Effort {
   return isQuickTurn(turns) ? "minimal" : "low";
 }
 
-const DAILY_LIMIT = /(per[_\s-]?day|requestsperday|tokensperday|\bdaily\b|\brpd\b|exceeded your current quota)/i;
+const DAILY_LIMIT = /(per[_\s-]?day|requestsperday|tokensperday|\bdaily\b|\brpd\b)/i;
 const RATE_LIMIT = /429|RESOURCE_EXHAUSTED|rate[_\s-]?limit|quota/i;
 
 export function rateLimitInfo(err: unknown): { status: 429; message: string; daily: boolean } | null {
@@ -51,10 +51,13 @@ export function rateLimitInfo(err: unknown): { status: 429; message: string; dai
   ].join(" ");
   if (status !== 429 && !RATE_LIMIT.test(raw)) return null;
 
-  const daily = DAILY_LIMIT.test(raw);
-  const message = daily
-    ? "You've reached today's free Gemini tutor limit. Your quota resets tomorrow (next day). Until then, your notes, flashcards, curriculum library, and practice games still work."
-    : "You've hit the free Gemini rate limit. Wait a minute and try again — if it keeps saying this, you've reached today's daily limit and it will reset tomorrow (next day). Meanwhile, your notes, flashcards, and practice games still work.";
+  const zero = /limit["']?\s*[:=]\s*["']?0\b/i.test(raw);
+  const daily = !zero && DAILY_LIMIT.test(raw);
+  const message = zero
+    ? "Google reports zero quota for this model on the connected project. Check the project’s Gemini access."
+    : daily
+      ? "Google reported a daily quota limit on the connected project. Instant practice is still available."
+      : "Google couldn’t accept this request due to a rate limit or project quota. Wait a minute before retrying. Instant practice is still available.";
   return { status: 429, message, daily };
 }
 

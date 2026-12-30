@@ -1,3 +1,4 @@
+import { matchIndex, type Index } from "./resource-index.ts";
 import { topics } from "../data/curriculum-topics.ts";
 import { files } from "../data/curriculum.ts";
 import { curriculumIds, mySubjects, searchTerms, subjectById, subjectTerms } from "./subjects.ts";
@@ -74,12 +75,14 @@ export function findResources(
   kind: string,
   mineOnly: boolean,
   collection = resources,
+  index?: Index,
 ) {
   const explicitYear = queryYear(query);
   year = explicitYear || year;
   const section = query.match(/\bsection\s*(\d+)/i)?.[1];
   const unit = query.match(/\b(module|level)\s*(\d+)/i);
   const words = searchTerms(query.replace(/(shs|year|section)(\d)/gi, "$1 $2"));
+  const scores = index && words.length ? matchIndex(index, words) : null;
   const ids = curriculumIds(mySubjects(profile));
   const yearOf = schoolYear(profile.form);
   const preferred = profile.role === "teacher" ? "teacher" : "learner";
@@ -90,13 +93,13 @@ export function findResources(
     (r.kind === preferred ? 0 : r.kind === "syllabus" ? 2 : 1);
   return collection
     .filter(
-      (r) =>
+      (r, i) =>
         (!mineOnly || ids.includes(r.subject)) &&
         (!year || r.year === year || !r.year) &&
         (!kind || r.kind === kind) &&
-        words.every((w) =>
+        (scores ? scores[i] === words.length : words.every((w) =>
           r.terms.some((t) => (/^\d+$/.test(w) ? w === t : t.startsWith(w) || (w.length > 4 && w === t + "s"))),
-        ) &&
+        )) &&
         (!section || r.label.endsWith("Section " + section)) &&
         (!unit || r.label.toLowerCase().startsWith(unit[1].toLowerCase() + " " + unit[2] + " ")) &&
         (!explicitYear || r.year === explicitYear),

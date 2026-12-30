@@ -1,3 +1,5 @@
+import { curriculumContext } from "@/lib/server/curriculum-context";
+import { compactHistory } from "@/lib/compact-history";
 import { NextRequest } from "next/server";
 import { studentAI, streamReply, TutorError, Turn } from "@/lib/server/gemini";
 import { visualInstructions } from "@/lib/server/openui";
@@ -34,9 +36,9 @@ export async function POST(req: NextRequest) {
     const stage = STAGES.find((s) => s === body.stage);
     const history = (Array.isArray(body.messages) ? body.messages : []).slice(-40) as Record<string, unknown>[];
 
-    const turns: Turn[] = history
+    const turns: Turn[] = compactHistory(history
       .map((m): Turn => ({ role: m?.role === "tutor" ? "tutor" : "student", text: str(m?.text, 6000) }))
-      .filter((t) => t.text);
+      .filter((t) => t.text));
     const photos = readPhotos(body.photos, 2);
     const last = turns.at(-1);
     if (photos.length && last?.role === "student") last.photos = photos;
@@ -48,7 +50,9 @@ export async function POST(req: NextRequest) {
     const context = readContext(body.context);
     const useVisual = !stage && body.format === "visual";
     const system = useVisual ? visualInstructions(tutorSystem(context, stage, true)) : tutorSystem(context, stage, false);
-    const pieces = await withFirst(streamReply(ai, system, turns, req.signal));
+    const headings = stage || context.material || last?.role !== "student" ? "" :
+      curriculumContext(last.text, context.profile.subjects, context.profile.form);
+    const pieces = await withFirst(streamReply(ai, system + headings, turns, req.signal));
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {

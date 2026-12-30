@@ -12,6 +12,7 @@ interface BloodExports {
   blood_alloc: (len: number, align: number) => number;
   blood_free: (ptr: number, len: number) => void;
   __wasm_call_ctors?: () => void;
+  ec_match: (ids: number, n: number, ranges: number, len: number, scores: number, count: number) => number;
   ec_root: (flag: number) => number;
   ec_keep_latex: (inPtr: number, inLen: number, outPtr: number, outLen: number) => number;
   ec_search_schools: (
@@ -156,7 +157,7 @@ export function preloadBloodWasm(): Promise<boolean> {
   if (loading) return loading;
   loading = (async () => {
     try {
-      const res = await fetch("/wasm/educlass_fast.wasm", { cache: "force-cache" });
+      const res = await fetch("/wasm/educlass_fast.wasm?v=2", { cache: "force-cache" });
       if (!res.ok) return false;
       let instantiated: WebAssembly.WebAssemblyInstantiatedSource;
       if (typeof WebAssembly.instantiateStreaming === "function") {
@@ -358,6 +359,30 @@ export function bloodExtractAiExcerpt(notes: string, query: string, maxBytes: nu
     if (written === 0 || written === U32_OVERFLOW) return null;
     return dec.decode(new Uint8Array(eng.ex.memory.buffer, outPtr, written));
   } catch {
+    return null;
+  }
+}
+
+// Keep a single reusable index allocation. Never keep typed views across memory growth.
+const postings: ScratchSlot = { ptr: 0, cap: 0 };
+let uploaded: Uint16Array | undefined;
+export function bloodMatch(ids: Uint16Array, ranges: Uint32Array, count: number) {
+  const eng = getEngine();
+  if (!eng?.ex.ec_match) return null;
+  try {
+    const ip = ensureSlot(eng, postings, ids.byteLength, 16);
+    const rp = ensureSlot(eng, eng.auxSlot, ranges.byteLength, 4);
+    const sp = ensureSlot(eng, eng.u32Slot, count * 4, 4);
+    const memory = eng.ex.memory.buffer;
+    if (uploaded !== ids) {
+      new Uint16Array(memory, ip, ids.length).set(ids);
+      uploaded = ids;
+    }
+    new Uint32Array(memory, rp, ranges.length).set(ranges);
+    if (!eng.ex.ec_match(ip, ids.length, rp, ranges.length, sp, count)) return null;
+    return new Uint32Array(memory, sp, count).slice();
+  } catch {
+    uploaded = undefined;
     return null;
   }
 }

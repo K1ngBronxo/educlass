@@ -1,4 +1,5 @@
 "use client";
+import { conserveData } from "@/lib/connection";
 import { ToolsButton } from "@/components/tools";
 
 import { motion } from "framer-motion";
@@ -23,6 +24,10 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
   const activeTab = tabRootForPath(pathname);
   const isOn = (href: TabRoot) => activeTab === href;
   const youOn = pathname.startsWith("/app/you");
+
+  function predict(href: TabRoot) {
+    if (!isOn(href) && !conserveData()) router.prefetch(getSavedTabPath(href));
+  }
 
   function openTab(e: React.MouseEvent<HTMLAnchorElement>, href: TabRoot) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -63,6 +68,9 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
               <Link
                 key={t.href}
                 href={t.href}
+                prefetch={false}
+                onPointerEnter={() => predict(t.href)}
+                onFocus={() => predict(t.href)}
                 onClick={(e) => openTab(e, t.href)}
                 aria-current={isOn(t.href) ? "page" : undefined}
                 className={`relative px-3 py-2.5 lg:px-4 text-[16px] font-medium ${isOn(t.href) ? "text-bg" : "text-ink-2 hover:text-ink"}`}
@@ -98,6 +106,9 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
               <Link
                 key={href}
                 href={href}
+                prefetch={false}
+                onPointerEnter={() => predict(href)}
+                onFocus={() => predict(href)}
                 onClick={(e) => openTab(e, href)}
                 aria-current={on ? "page" : undefined}
                 className={`press flex h-16 flex-col items-center justify-center gap-1 text-[13px] font-medium ${on ? "text-ink" : "text-ink-3"}`}

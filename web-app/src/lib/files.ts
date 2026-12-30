@@ -45,8 +45,14 @@ async function drawImage(file: File, longest: number): Promise<HTMLCanvasElement
 
 /** A photo ready to send to the tutor, plus a tiny preview for the chat history. */
 export async function preparePhoto(file: File): Promise<{ photo: PhotoFile; preview: string }> {
-  const [full, small] = await Promise.all([drawImage(file, 1600), drawImage(file, 320)]);
-  return { photo: toPhoto(full, 0.8), preview: small.toDataURL("image/jpeg", 0.6) };
+  const full = await drawImage(file, 1600);
+  const small = document.createElement("canvas");
+  const scale = Math.min(1,320/Math.max(full.width,full.height));
+  small.width = Math.max(1, Math.round(full.width*scale));
+  small.height = Math.max(1, Math.round(full.height*scale));
+  small.getContext("2d")!.drawImage(full,0,0,small.width,small.height);
+  const preview = small.toDataURL("image/webp", 0.6);
+  return { photo: toPhoto(full, 0.8), preview: preview.startsWith("data:image/webp") ? preview : small.toDataURL("image/jpeg",0.6) };
 }
 
 async function readInBatches(count: number, page: (i: number) => Promise<PhotoFile>, onProgress: Progress) {

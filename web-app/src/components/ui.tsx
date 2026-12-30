@@ -136,9 +136,9 @@ export function Thinking({ label }: { label: string }) {
 }
 
 export function Problem({ text, onRetry, className = "" }: { text: string; onRetry?: () => void; className?: string }) {
-  const rateLimited = /resets tomorrow|rate limit|daily.*limit|quota/i.test(text);
+  const rateLimited = /rate limit|daily.*limit|quota/i.test(text);
   if (rateLimited) {
-    const daily = /reached today's/i.test(text);
+    const daily = /daily quota/i.test(text);
     return (
       <div
         role="alert"
@@ -146,13 +146,13 @@ export function Problem({ text, onRetry, className = "" }: { text: string; onRet
       >
         <div>
           <p className="font-display text-[17px] font-semibold">
-            {daily ? "Daily AI limit reached — resets tomorrow" : "AI tutor rate limit reached"}
+            {daily ? "Daily project quota" : "Gemini request limited"}
           </p>
           <p className="mt-1 text-[15px] text-ink-2">{text}</p>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[15px] font-semibold">
           <Link href="/app/practice" className="underline underline-offset-4">
-            Practice offline
+            Open practice
           </Link>
           <Link href="/app/library" className="underline underline-offset-4">
             Open your library

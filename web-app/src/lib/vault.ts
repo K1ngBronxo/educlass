@@ -46,6 +46,7 @@ class Vault {
   private rows = new Map<string, Row>();
   private dirty = new Set<string>();
   private since = 0;
+  private overlap = new Map<string, number>();
   private lists = new Map<Kind, unknown[]>();
   private listeners = new Set<() => void>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -83,6 +84,7 @@ class Vault {
     this.rows.clear();
     this.dirty.clear();
     this.since = 0;
+    this.overlap.clear();
     this.lists.clear();
     this.emit([]);
   }
@@ -216,7 +218,7 @@ class Vault {
         const res = await fetch("/api/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ changes, since: Math.max(0, this.since - OVERLAP) }),
+          body: JSON.stringify({ changes, known: [...this.overlap].slice(-100), since: Math.max(0, this.since - OVERLAP) }),
         });
         if (this.uid !== uid) return false;
         if (!res.ok) throw new Error(`Sync failed (${res.status})`);
@@ -228,10 +230,13 @@ class Vault {
           this.syncOn = false;
           return false;
         }
+        if (this.uid !== uid) return false;
+        const previousSince = this.since;
         for (const [key, at] of sent) if (this.rows.get(key)?.updatedAt === at) this.dirty.delete(key);
         const changed = new Set<Kind>();
         for (const r of body.records ?? []) {
           this.since = Math.max(this.since, r.syncedAt);
+          this.overlap.set(r.key, r.updatedAt);
           const mine = this.rows.get(r.key);
           if (mine && mine.updatedAt >= r.updatedAt) continue;
           this.rows.set(r.key, {
@@ -242,8 +247,9 @@ class Vault {
           this.dirty.delete(r.key);
           changed.add(r.key.split(":")[0] as Kind);
         }
-        this.emit(changed);
-        this.saveSoon();
+        while (this.overlap.size > 100) this.overlap.delete(this.overlap.keys().next().value!);
+        if (changed.size) this.emit(changed);
+        if (sent.length || changed.size || previousSince !== this.since) this.saveSoon();
         more = sent.length > 0 && this.dirty.size > 0;
       }
       return true;

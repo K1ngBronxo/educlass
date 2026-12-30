@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { resources } from "@/lib/curriculum";
 import { useProfile } from "@/lib/session";
+import { bankLimit } from "@/lib/bank-coverage";
 import { curriculumIds, subjectById } from "@/lib/subjects";
 import { addTopic, problemText, TutorProblem } from "@/lib/tutor";
 import { newId, useAll, vault } from "@/lib/vault";
@@ -843,12 +844,15 @@ export default function CustomQuiz() {
     );
   }
 
+  const instant = (mode === "objectives" || mode === "mixed") && difficulty === "standard" &&
+    !customNotes.trim() && !selectedMaterial && (!topic.trim() || topic.trim()===subjectById(subject).name) &&
+    questionCount <= bankLimit(subject);
   // 3) BUILDER VIEW
   return (
     <div className="grid gap-5">
       <p className="text-ink-2">
         Create your own timed quiz on any subject, topic, or saved Library note. Answer under strict 3-strike Exam
-        Guard protection and get instant AI rubric marking for both MCQs and written responses.
+        Guard protection. Instant practice uses a built-in answer key. AI marks extended written work.
       </p>
 
       {seedNotice && (
@@ -990,12 +994,13 @@ export default function CustomQuiz() {
         </div>
 
         <div className="rounded-2xl bg-wash px-4 py-3 text-xs text-ink-2">
-          <strong>Timed & AI-Graded:</strong> Countdown runs on the server and pasting is disabled. Leaving the quiz
+          {instant && <p className="mb-2"><strong>Instant practice</strong> · No Gemini quota needed.{mode === "mixed" && " Short answers use exact matching."}</p>}
+          <strong>Timed quiz</strong> · Countdown runs on the server and pasting is disabled. Leaving the quiz
           window 3 times auto-submits and flags the attempt.
         </div>
 
         <Button size="lg" disabled={Boolean(effectiveBusy)} onClick={() => void startQuiz()}>
-          {effectiveBusy || "Generate & start timed quiz"}
+          {effectiveBusy || (instant ? "Start timed quiz" : "Generate & start timed quiz")}
         </Button>
 
         {effectiveBusy && (

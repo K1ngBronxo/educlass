@@ -339,3 +339,13 @@ console.log(
     (1 - compactTokens / rawTokens) * 100,
   )}% smaller prompt sent to Gemini in ${(results[4].afterPerOpUs / 1000).toFixed(3)} ms).`,
 );
+
+const { resources, findResources } = await import("../src/lib/curriculum.ts");
+const { buildIndex } = await import("../src/lib/resource-index.ts");
+const index = buildIndex(resources.map(r => r.terms));
+const learner = {subjects:[], programme:"", form:"SHS 1",role:"student"};
+for (const searchIndex of [undefined,index]) {
+  const start = performance.now();
+  for(let i=0;i<500;i++) findResources(learner,["algebra","science section 3","biology","energy"][i%4],0,"",false,resources,searchIndex);
+  console.log(searchIndex ? "Indexed Blood" : "Original scan", "curriculum ms/search", ((performance.now()-start)/500).toFixed(3));
+}

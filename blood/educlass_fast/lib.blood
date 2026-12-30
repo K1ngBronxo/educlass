@@ -46,6 +46,9 @@ pub fn ec_root(flag: u32) -> u32 {
         let out_b: [u8; 2] = [0u8; 2]
         let out_u: [u32; 1] = [0u32; 1]
         let out_f: [f64; 1] = [0.0; 1]
+        let out_u_copy: [u32; 1] = [0u32]
+        let empty_ids: [u16; 1] = [0u16]
+        let _ = ec_match(empty_ids, out_u, mut out_u_copy)
         let _ = ec_keep_latex(one, mut out_b)
         let _ = ec_search_schools(one, one, 1u32, mut out_u)
         let _ = ec_eval_formula_grid(one, 0.0, 1.0, 1u32, 0u32, mut out_f)
@@ -55,4 +58,37 @@ pub fn ec_root(flag: u32) -> u32 {
         let _ = ec_extract_ai_excerpt(one, one, 2u32, mut out_b)
     }
     0x4544_5531u32
+}
+
+/// Each pair of ranges is a prefix and optional singular posting list.
+/// A document advances once per word, even when multiple terms match.
+@export("ec_match")
+pub fn ec_match(ids: [u16], ranges: [u32], mut scores: [u32]) -> u32 {
+    if ranges.len() % 4 != 0 { return 0u32 }
+    for i in 0..scores.len() { scores[i] = 0u32 }
+    let word = 0u32
+    let k = 0u64
+    while k < ranges.len() {
+        for part in 0..2u64 {
+            let p = k + part * 2
+            let end = ranges[p + 1].to_u64()
+            if end > ids.len() { return 0u32 }
+            for j in ranges[p].to_u64()..end {
+                let id = ids[j].to_u64()
+                if id >= scores.len() { return 0u32 }
+                if scores[id] == word { scores[id] += 1u32 }
+            }
+        }
+        word += 1u32
+        k += 4
+    }
+    1u32
+}
+
+test "match intersects words and counts a resource only once per prefix" {
+    let ids: [u16; 4] = [1u16, 1u16, 2u16, 2u16]
+    let ranges: [u32; 8] = [0u32, 3u32, 0u32, 0u32, 3u32, 4u32, 0u32, 0u32]
+    let scores: [u32; 3] = [0u32; 3]
+    assert ec_match(ids, ranges, mut scores) == 1u32
+    assert scores[1] == 1u32 && scores[2] == 2u32
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { conserveData } from "@/lib/connection";
 import { preloadBloodWasm } from "@/lib/blood-wasm";
 
 const WARM_INTERVAL_MS = 3.5 * 60_000;
@@ -12,10 +13,10 @@ const ROUTES = ["/api/warmup", "/api/ai", "/api/exams", "/api/tutor"] as const;
  */
 export function AIWarmupPinger() {
   useEffect(() => {
-    void preloadBloodWasm();
+    const idle = setTimeout(() => { if (!conserveData()) void preloadBloodWasm(); }, 350);
     let lastPing = 0;
     const pingAll = () => {
-      if (document.visibilityState !== "visible") return;
+      if (conserveData() || document.visibilityState !== "visible") return;
       const now = Date.now();
       if (now - lastPing < 60_000) return;
       lastPing = now;
@@ -34,6 +35,7 @@ export function AIWarmupPinger() {
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
+      clearTimeout(idle);
       clearTimeout(initial);
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);

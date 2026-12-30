@@ -5,6 +5,7 @@ import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-j
 import { resources } from "@/lib/curriculum";
 import { useProfile } from "@/lib/session";
 import { grade } from "@/lib/studio";
+import { bankLimit } from "@/lib/bank-coverage";
 import { curriculumIds, subjectById } from "@/lib/subjects";
 import { addTopic, problemText, TutorProblem } from "@/lib/tutor";
 import { newId, useAll, vault } from "@/lib/vault";
@@ -377,6 +378,9 @@ export default function Exam() {
       : `Generating ${targetKind.toUpperCase()} ${subjectById(targetSubject).name} paper…`;
     const readyLabel = `${targetKind.toUpperCase()} ${subjectById(targetSubject).name} paper is ready`;
 
+    const subjectTopics = new Set(savedTopics.filter(t=>t.subjectId===targetSubject).map(t=>t.id));
+    const review = vault.all("attempt").filter(a=>subjectTopics.has(a.topicId) && !a.fixed && a.chosen !== a.answer)
+      .sort((a,b)=>b.at-a.at).slice(0,20).map(a=>a.prompt);
     await backgroundJobs.startExamJob({
       id: "wassce-exam",
       label,
@@ -385,6 +389,7 @@ export default function Exam() {
       activeStorageKey: ACTIVE_STORAGE_KEY,
       payload: {
         action: "start",
+        review,
         kind: targetKind,
         subject: targetSubject,
         topic: effectiveTopic,
@@ -828,7 +833,7 @@ export default function Exam() {
   return (
     <div className="grid gap-5">
       <p className="text-ink-2">
-        Server-timed WASSCE & BECE papers powered by AI with Paper 1 Objectives, Paper 2 Theory rubric marking, and
+        Timed WASSCE and BECE practice with objective questions, AI-marked theory and
         3-strike anti-cheat verification. Clean timed attempts earn verified competition XP.
       </p>
 
@@ -931,6 +936,9 @@ export default function Exam() {
         )}
 
         <div className="rounded-2xl bg-wash px-4 py-3 text-xs text-ink-2">
+          {mode === "objectives" && difficulty === "standard" && !customTopic.trim() && !selectedStrand && count <= bankLimit(subject) && (
+            <p className="mb-2"><strong>Instant practice</strong> · Original revision questions with extra practice on topics you missed. No AI quota needed.</p>
+          )}
           <strong>Exam Guard Active:</strong> Answer keys stay sealed on the server until submission. Switching tabs,
           leaving the window, or using copy/DevTools shortcuts issues a strike — 3 strikes immediately auto-submit and
           flag the paper.

@@ -1,3 +1,4 @@
+import { bankPaper, exactAnswer } from "@/lib/server/question-bank";
 import { NextRequest, NextResponse } from "next/server";
 import { bloodExtractAiExcerpt, bloodNormalizeNotes } from "@/lib/blood-wasm";
 import { resources } from "@/lib/curriculum";
@@ -91,12 +92,17 @@ function difficultyGuidance(kind: ExamKind, difficulty: ExamDifficulty): string 
   return `${level} — Standard exam level: balanced mix of recall, understanding, and exam-style application.`;
 }
 
+const syllabusCache = new Map<string,string[]>();
 function syllabusTopicsFor(subjectId: string): string[] {
+  const cached = syllabusCache.get(subjectId);
+  if (cached) return cached;
   const ids = new Set(curriculumIds([subjectId]));
   const raw = resources
     .filter((r) => ids.has(r.subject) && r.kind === "learner")
     .flatMap((r) => r.topics);
-  return [...new Set(raw)].slice(0, 40);
+  const result = [...new Set(raw)].slice(0,40);
+  syllabusCache.set(subjectId,result);
+  return result;
 }
 
 function cleanMcqBatch(raw: unknown, fallbackTopic: string): Omit<McqQuestion, "id">[] {
@@ -275,7 +281,6 @@ async function generateWrittenBatch(
 }
 
 async function handleStart(body: Body, session: Awaited<ReturnType<typeof requireStudent>>) {
-  const ai = await studentAI(session);
   const kind = readKind(body.kind);
   const subjectObj = subjectById(str(body.subject, 40) || "core_maths");
   const subject = subjectObj.id;
@@ -324,53 +329,67 @@ async function handleStart(body: Body, session: Awaited<ReturnType<typeof requir
     }
   }
 
-  const allSyllabus = rawTopic ? [] : syllabusTopicsFor(subject);
-  const jobs: Promise<{ kind: "mcq"; rows: Omit<McqQuestion, "id">[] } | { kind: "written"; rows: Omit<WrittenQuestion, "id">[] }>[] =
-    [];
+  const weak = Array.isArray(body.review) ? body.review.slice(0, 20).map(v=>str(v,300)) : [];
+  const bank = (mode === "objectives" || (kind === "custom" && mode === "mixed" && writtenKind === "short")) && difficulty === "standard" && !notes && !focusPrompts.length &&
+    (!rawTopic || (kind === "custom" && rawTopic === subjectObj.name))
+    ? bankPaper(subject, mcqTarget + writtenTarget, weak, kind === "bece") : null;
+  const jobs: Promise<{ kind: "mcq"; rows: Omit<McqQuestion, "id">[] } | { kind: "written"; rows: Omit<WrittenQuestion, "id">[] }>[] = [];
+  if (bank) {
+    jobs.push(Promise.resolve({kind:"mcq",rows:bank.slice(0, mcqTarget)}));
+    if (writtenTarget) {
+      const rows = bank.slice(mcqTarget).map(q => ({
+        type: "short" as const, topic: q.topic, marks: 1,
+        prompt: q.prompt + (subject === "core_maths" ? " Enter the number only." : " Give just the exact term or name."),
+        modelAnswer: q.options[q.answer], rubric: q.explanation,
+      }));
+      jobs.push(Promise.resolve({kind:"written", rows}));
+    }
+  } else {
+    const ai = await studentAI(session);
+    const allSyllabus = rawTopic ? [] : syllabusTopicsFor(subject);
+    if (mcqTarget > 0) {
+      // Smaller parallel batches (<=6 per call, max 6 parallel calls) cut wall-clock latency roughly in half.
+      const batchCount = Math.min(6, Math.max(1, Math.ceil(mcqTarget / 6)));
+      const perBatchBase = Math.floor(mcqTarget / batchCount);
+      const remainder = mcqTarget % batchCount;
+      for (let i = 0; i < batchCount; i++) {
+        const count = perBatchBase + (i < remainder ? 1 : 0);
+        const sliceSize = Math.max(4, Math.ceil(allSyllabus.length / Math.max(1, batchCount)));
+        const syllabusSlice = allSyllabus.slice(i * sliceSize, (i + 1) * sliceSize);
+        jobs.push(
+          generateMcqBatch(ai, {
+            kind,
+            subjectName: subjectObj.name,
+            topic,
+            difficulty,
+            count,
+            batchIndex: i,
+            totalBatches: batchCount,
+            syllabusSlice,
+            notes,
+            focusPrompts,
+          }).then((rows) => ({ kind: "mcq", rows })),
+        );
+      }
+    }
 
-  if (mcqTarget > 0) {
-    // Smaller parallel batches (<=6 per call, max 6 parallel calls) cut wall-clock latency roughly in half.
-    const batchCount = Math.min(6, Math.max(1, Math.ceil(mcqTarget / 6)));
-    const perBatchBase = Math.floor(mcqTarget / batchCount);
-    const remainder = mcqTarget % batchCount;
-    for (let i = 0; i < batchCount; i++) {
-      const count = perBatchBase + (i < remainder ? 1 : 0);
-      const sliceSize = Math.max(4, Math.ceil(allSyllabus.length / Math.max(1, batchCount)));
-      const syllabusSlice = allSyllabus.slice(i * sliceSize, (i + 1) * sliceSize);
+    if (writtenTarget > 0) {
       jobs.push(
-        generateMcqBatch(ai, {
+        generateWrittenBatch(ai, {
           kind,
           subjectName: subjectObj.name,
           topic,
           difficulty,
-          count,
-          batchIndex: i,
-          totalBatches: batchCount,
-          syllabusSlice,
+          count: writtenTarget,
+          writtenKind,
+          syllabusSlice: allSyllabus.slice(0, 10),
           notes,
           focusPrompts,
-        }).then((rows) => ({ kind: "mcq", rows })),
+        }).then((rows) => ({ kind: "written", rows })),
       );
     }
-  }
 
-  if (writtenTarget > 0) {
-    jobs.push(
-      generateWrittenBatch(ai, {
-        kind,
-        subjectName: subjectObj.name,
-        topic,
-        difficulty,
-        count: writtenTarget,
-        writtenKind,
-        syllabusSlice: allSyllabus.slice(0, 10),
-        notes,
-        focusPrompts,
-      }).then((rows) => ({ kind: "written", rows })),
-    );
   }
-
-  // Run all batches in parallel so a 30–40 question paper + theory finishes in a single round-trip window.
   const settled = await Promise.all(jobs);
 
   const seenPrompts = new Set<string>();
@@ -380,17 +399,17 @@ async function handleStart(body: Body, session: Awaited<ReturnType<typeof requir
   for (const part of settled) {
     if (part.kind === "mcq") {
       for (const row of part.rows) {
-        const key = row.prompt.toLowerCase().replace(/\s+/g, " ").trim();
+        const key = row.prompt.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim().replace(/[?.!]+$/, "");
         if (seenPrompts.has(key)) continue;
         seenPrompts.add(key);
         mcqs.push({ ...row, id: `mcq_${mcqs.length + 1}` });
       }
     } else {
       for (const row of part.rows) {
-        const key = row.prompt.toLowerCase().replace(/\s+/g, " ").trim();
+        const key = row.prompt.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim().replace(/[?.!]+$/, "");
         if (seenPrompts.has(key)) continue;
         seenPrompts.add(key);
-        writtens.push({ ...row, id: `wr_${writtens.length + 1}` });
+        writtens.push({ ...row, id: bank ? `exact_${writtens.length + 1}` : `wr_${writtens.length + 1}` });
       }
     }
   }
@@ -594,7 +613,17 @@ async function handleSubmit(body: Body, session: Awaited<ReturnType<typeof requi
     }
   }
 
-  const aiGrades = await gradeWrittenAnswers(session, subjectName, stored.kind, nonEmptyWritten);
+  const aiGrades = await gradeWrittenAnswers(session, subjectName, stored.kind,
+    nonEmptyWritten.filter(({q}) => !q.id.startsWith("exact_")));
+  for (const {q,response} of nonEmptyWritten) {
+    if (!q.id.startsWith("exact_")) continue;
+    const correct = exactAnswer(response, q.modelAnswer);
+    aiGrades.set(q.id, {
+      marksEarned: correct ? q.marks : 0,
+      strengths: correct ? "Correct answer." : "Your answer was recorded.",
+      corrections: correct ? "" : q.rubric,
+    });
+  }
 
   const items: GradedItem[] = [];
   let mcqEarned = 0;

@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: "Sign in again to continue." }, { status: 401 });
   if (!dbReady || session.provider === "guest") return NextResponse.json({ enabled: false });
 
-  const body = (await req.json().catch(() => null)) as { changes?: unknown; since?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { changes?: unknown; known?: unknown; since?: unknown } | null;
   const changes = readChanges(body?.changes);
   const since = Number(body?.since ?? 0);
   if (!changes || !Number.isFinite(since)) {
@@ -36,7 +36,13 @@ export async function POST(req: NextRequest) {
   try {
     if (!(await stillOpen(session))) return NextResponse.json({ error: "This account was deleted." }, { status: 410 });
     if (changes.length) await pushRecords(session.uid, changes);
-    return NextResponse.json({ enabled: true, records: await pullRecords(session.uid, since) });
+    // Suppress only exact versions already acknowledged within this device session.
+    const known = new Map<string,number>();
+    if (Array.isArray(body?.known)) for (const pair of body.known.slice(0,100)) {
+      if (Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "number") known.set(pair[0],pair[1]);
+    }
+    const records = (await pullRecords(session.uid, since)).filter(r => known.get(r.key) !== r.updatedAt);
+    return NextResponse.json({ enabled: true, records });
   } catch (err) {
     console.error("Sync failed:", err);
     return NextResponse.json({ error: "Could not sync just now." }, { status: 502 });

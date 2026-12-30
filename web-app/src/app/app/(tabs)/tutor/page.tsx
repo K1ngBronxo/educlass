@@ -97,6 +97,15 @@ export default function TutorPage() {
   const sorted = useMemo(() => [...chats].sort((a, b) => b.createdAt - a.createdAt), [chats]);
   const [id, setId] = useState<string>(() => readActiveChatId(sorted.map((c) => c.id)));
   const [showPast, setShowPast] = useState(false);
+  const [historyQuery, filterHistory] = useState("");
+  const [scrollY, scrollHistory] = useState(0);
+  const historyResults = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    if (!showPast || !q) return sorted;
+    return sorted.filter(c => c.title.toLowerCase().includes(q) ||
+      c.messages.some(m => m.role === "student" && m.text.toLowerCase().includes(q)));
+  }, [showPast, sorted, historyQuery]);
+  const start = Math.max(0, Math.min(historyResults.length-14, Math.floor(scrollY/80)-3));
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [actionBusy, setActionBusy] = useState<string>("");
   const [actionNotice, setActionNotice] = useState<string>("");
@@ -230,7 +239,7 @@ export default function TutorPage() {
         <h1 className="text-[34px] md:text-[44px]">Tutor</h1>
         <div className="flex items-center gap-1">
           {sorted.length > 0 && (
-            <IconButton label="Past conversations" onClick={() => { setConfirmClearAll(false); setShowPast(true); }}>
+            <IconButton label="Past conversations" onClick={() => { setConfirmClearAll(false); scrollHistory(0); setShowPast(true); }}>
               <History className="size-5" />
             </IconButton>
           )}
@@ -319,7 +328,7 @@ export default function TutorPage() {
         </div>
       )}
 
-      <Sheet open={showPast} onClose={() => { setShowPast(false); setConfirmClearAll(false); }} title="Past conversations">
+      <Sheet open={showPast} onClose={() => { setShowPast(false); setConfirmClearAll(false); filterHistory(""); scrollHistory(0); }} title="Past conversations">
         {sorted.length > 0 && (
           <div className="mb-3 flex items-center justify-between gap-2 border-b border-line pb-3">
             <span className="text-[14px] text-ink-2">
@@ -341,12 +350,17 @@ export default function TutorPage() {
             )}
           </div>
         )}
-        <ul className="-mx-3">
-          {sorted.map((c) => {
+        <input type="search" aria-label="Search past questions" placeholder="Search past questions" value={historyQuery}
+          className="mb-3 w-full rounded-2xl border border-line bg-bg p-3"
+          onChange={e=>{filterHistory(e.target.value);scrollHistory(0);}} />
+        {!historyResults.length && <p role="status">No saved conversations match.</p>}
+        <div key={historyQuery} className="max-h-[48dvh] overflow-y-auto" onScroll={e=>scrollHistory(e.currentTarget.scrollTop)}>
+        <ul style={{paddingTop:start*80,paddingBottom:Math.max(0,historyResults.length-start-14)*80}}>
+          {historyResults.slice(start,start+14).map((c) => {
             const replies = c.messages.filter((m) => m.role === "tutor").length;
             const active = c.id === id;
             return (
-              <li key={c.id} className="flex items-center gap-1 rounded-2xl pr-2 hover:bg-wash">
+              <li key={c.id} className="flex h-20 items-center gap-1 rounded-2xl pr-2 hover:bg-wash">
                 <button
                   type="button"
                   className="press min-w-0 flex-1 rounded-2xl px-3 py-3 text-left"
@@ -359,7 +373,7 @@ export default function TutorPage() {
                     {c.title || "Conversation"}
                     {active ? " · Current" : ""}
                   </span>
-                  <span className="text-[14px] text-ink-2">
+                  <span className="block truncate text-[14px] text-ink-2">
                     {new Date(c.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "long" })} · {c.messages.length}{" "}
                     {c.messages.length === 1 ? "message" : "messages"}
                     {replies > 0 ? ` (${replies} AI)` : ""}
@@ -376,6 +390,7 @@ export default function TutorPage() {
             );
           })}
         </ul>
+        </div>
       </Sheet>
     </div>
   );

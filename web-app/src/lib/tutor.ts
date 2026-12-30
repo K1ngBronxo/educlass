@@ -1,5 +1,6 @@
 "use client";
 
+import { compactHistory } from "./compact-history";
 import { excerpt } from "./path";
 import { problemText, TutorProblem } from "./problem";
 import type { FoundTopic } from "./clean";
@@ -101,7 +102,7 @@ export async function streamTutor(
   const res = await post(
     "/api/tutor",
     {
-      messages: opts.messages.map(({ role, text }) => ({ role, text })),
+      messages: compactHistory(opts.messages),
       stage: opts.stage,
       format: opts.format ?? "text",
       photos: opts.photos,

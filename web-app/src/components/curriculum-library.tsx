@@ -1,5 +1,7 @@
 "use client";
 
+import { loadCatalogue, prepareIndex } from "@/lib/catalogue-cache";
+import type { Index } from "@/lib/resource-index";
 import dynamic from "next/dynamic";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Button, Field, SelectField, Sheet, Thinking } from "./ui";
@@ -26,14 +28,12 @@ export default function CurriculumLibrary() {
   const [collection, update] = useState(resources);
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/curriculum?index=1", { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((extra: typeof files) => {
-        if (extra.length) update(catalogue([...files, ...extra]));
-      })
-      .catch(() => {}); // The bundled links are always available.
+    void loadCatalogue(controller.signal, extra => update(catalogue([...files, ...extra]))).catch(() => {});
     return () => controller.abort();
   }, []);
+  const [prepared, setPrepared] = useState<{ source: Resource[]; index: Index }>();
+  useEffect(() => prepareIndex(collection.map(r => r.terms), index => setPrepared({source: collection, index})), [collection]);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [query, search] = useState(""),
     [kind, choose] = useState(""),
     [year, setYear] = useState(schoolYear(profile.form));
@@ -42,7 +42,7 @@ export default function CurriculumLibrary() {
   const q = useDeferredValue(query.trim());
   const [limit, show] = useState(8);
   const grouped = useMemo(() => {
-    const results = findResources(profile, q, year, kind, mine && !q, collection);
+    const results = findResources(profile, q, year, kind, mine && !q, collection, prepared?.source === collection ? prepared.index : undefined);
     const groups = new Map<string, Resource[]>();
     for (const row of results) {
       const group = groups.get(row.subject) ?? [];
@@ -50,7 +50,7 @@ export default function CurriculumLibrary() {
       groups.set(row.subject, group);
     }
     return [...groups];
-  }, [q, year, profile, kind, mine, collection]);
+  }, [q, year, profile, kind, mine, collection, prepared]);
   const expand = () => {
     search("");
     setYear(0);
@@ -139,7 +139,17 @@ export default function CurriculumLibrary() {
       </p>
       <div className="grid gap-3">
         {grouped.slice(0, limit).map(([id, rows]) => (
-          <details key={id} className="rounded-3xl border border-line px-4" open={grouped.length === 1}>
+          <details key={id} className="rounded-3xl border border-line px-4" open={grouped.length === 1 || expanded.has(id)}
+            onToggle={e => {
+              const visible = e.currentTarget.open;
+              setExpanded(prev => {
+                if (prev.has(id) === visible) return prev;
+                const next = new Set(prev);
+                if (visible) next.add(id);
+                else next.delete(id);
+                return next;
+              });
+            }}>
             <summary className="flex min-h-18 cursor-pointer list-none items-center gap-3 py-3">
               <SubjectIcon id={id} className="size-7 shrink-0" />
               <span className="min-w-0 flex-1">
@@ -154,7 +164,7 @@ export default function CurriculumLibrary() {
               </span>
               <ArrowRight className="size-4 shrink-0" />
             </summary>
-            {rows.map((row) => (
+            {(grouped.length === 1 || expanded.has(id)) && rows.map((row) => (
               <button
                 key={row.id}
                 onClick={() => open(row)}

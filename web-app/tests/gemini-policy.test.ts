@@ -18,19 +18,22 @@ test("quick turns skip thinking (minimal) while complex problems use low thinkin
   assert.equal(isQuickTurn([{ role: "student", text: "a".repeat(160) }]), false);
 });
 
-test("rate limit errors explain next-day reset and offline study options", () => {
+test("only explicit per-day limits are labelled daily", () => {
   const daily = rateLimitInfo({ status: 429, message: "RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel" });
   assert.ok(daily);
   assert.equal(daily.status, 429);
   assert.equal(daily.daily, true);
-  assert.match(daily.message, /resets tomorrow/i);
+  assert.match(daily.message, /daily quota/i);
 
   const perMin = rateLimitInfo({ status: 429, message: "Too Many Requests" });
   assert.ok(perMin);
   assert.equal(perMin.status, 429);
   assert.equal(perMin.daily, false);
   assert.match(perMin.message, /wait a minute/i);
-  assert.match(perMin.message, /reset tomorrow/i);
+  assert.doesNotMatch(perMin.message, /tomorrow/i);
+  for(const message of ["You exceeded your current quota", "RequestsPerDay, limit: 0"]){
+    assert.equal(rateLimitInfo({status:429,message})?.daily,false);
+  }
 
   assert.equal(rateLimitInfo({ status: 500, message: "Internal error" }), null);
 });

@@ -22,13 +22,13 @@ export async function GET() {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1200);
-      await fetch("https://generativelanguage.googleapis.com/", {
+      const response = await fetch("https://generativelanguage.googleapis.com/", {
         method: "HEAD",
         signal: controller.signal,
         cache: "no-store",
       }).catch(() => {});
       clearTimeout(timer);
-      tlsWarm = true;
+      tlsWarm = Boolean(response);
     } catch {}
   }
 
