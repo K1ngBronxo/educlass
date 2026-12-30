@@ -58,6 +58,24 @@ async function untilAbort<T>(work: Promise<T>, signal: AbortSignal) {
   }
 }
 
+// A project-wide 429 is terminal. Only move to a different model if Google
+// explicitly identifies every quota violation as scoped to this one model.
+function modelLimited(err: unknown, name: string) {
+  const e = err as { status?: number; message?: string };
+  if (e?.status !== 429 || typeof e.message !== "string") return false;
+  try {
+    const details = JSON.parse(e.message)?.error?.details;
+    if (!Array.isArray(details)) return false;
+    const violations = details.flatMap((detail) => detail?.violations ?? []);
+    return (
+      violations.length > 0 &&
+      violations.every((v) => v?.quotaDimensions?.model === name && /PerModel/i.test(v?.quotaId ?? ""))
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Never switch models after visible text or a refusal. Only one active generation at a time. */
 export async function* routeStream(
   routes: Route[],
@@ -103,7 +121,8 @@ export async function* routeStream(
       if (signal.aborted) throw tutorFailure(signal.reason);
       const failure = tutorFailure(timeout.signal.aborted ? timeout.signal.reason : err);
       const missing = Number((err as { status?: number })?.status) === 404;
-      if (started || (!missing && failure.status !== 502 && failure.status !== 504)) throw failure;
+      if (started || (!missing && !modelLimited(err, route.name) && failure.status !== 502 && failure.status !== 504))
+        throw failure;
       record(route.name, null);
       overloaded ||= failure.message === OVERLOADED;
       if (route === routes.at(-1)) throw overloaded ? new TutorError(OVERLOADED, 502) : failure;

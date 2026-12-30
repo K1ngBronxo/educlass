@@ -25,11 +25,11 @@ async function verify(){
   };
   let text="",first=0;
   try{
-    for await(const chunk of streamReply(ai,tutorSystem(readContext({})),[{role:"student",text:"What is the capital of Ghana? Answer in one word."}],AbortSignal.timeout(48000))){
+    for await(const chunk of streamReply(ai,tutorSystem(readContext({})),[{role:"student",text:"Solve 7x + 9 = 100. Show the calculation and give the final value of x."}],AbortSignal.timeout(48000))){
       first ||= Date.now()-start;
       text+=chunk;
     }
-    trace.push(/accra/i.test(text)?"answered":"unexpected",first);
+    trace.push(/\b13\b/i.test(text)?"answered":"unexpected",first);
   }catch(e){trace.push("failed",Number(e.status)||"error");}
   return trace.join("/");
 }

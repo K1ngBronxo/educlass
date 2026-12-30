@@ -56,3 +56,32 @@ test("provider overload and a hung model move to a third route without duplicate
   assert.deepEqual(await Array.fromAsync(answer), ["Accra"]);
   assert.deepEqual(attempts, names);
 });
+
+test("only a confirmed model-specific quota allows trying a different eligible model", async () => {
+  const scoped = { quotaDimensions: { model: names[0] }, quotaId: "GenerateRequestsPerDayPerProjectPerModel" };
+  const request = (violations: unknown[]) =>
+    routeStream(
+      [
+        {
+          name: names[0],
+          firstTextMs: 100,
+          open: async () => {
+            throw { status: 429, message: JSON.stringify({ error: { details: [{ violations }] } }) };
+          },
+        },
+        {
+          name: names[1],
+          firstTextMs: 100,
+          open: async () =>
+            (async function* () {
+              yield { text: "answer" };
+            })(),
+        },
+      ],
+      new AbortController().signal,
+      () => {},
+    );
+  assert.deepEqual(await Array.fromAsync(request([scoped])), ["answer"]);
+  await assert.rejects(request([scoped, { quotaId: "PerProject" }]).next(), { status: 429 });
+  await assert.rejects(request([]).next(), { status: 429 });
+});
