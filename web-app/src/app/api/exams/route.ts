@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { bloodExtractAiExcerpt, bloodNormalizeNotes } from "@/lib/blood-wasm";
 import { resources } from "@/lib/curriculum";
 import { askJson, studentAI, TutorError } from "@/lib/server/gemini";
 import {
@@ -282,7 +283,12 @@ async function handleStart(body: Body, session: Awaited<ReturnType<typeof requir
   const difficulty = readDifficulty(body.difficulty);
   const rawTopic = str(body.topic, 160);
   const topic = rawTopic || (kind === "custom" ? subjectObj.name : `${kind.toUpperCase()} Full Syllabus`);
-  const notes = str(body.notes, 18_000);
+  const rawNotes = str(body.notes, 18_000);
+  const cleanNotes = rawNotes ? (bloodNormalizeNotes(rawNotes) ?? rawNotes) : "";
+  const notes =
+    cleanNotes.length > 6000
+      ? (bloodExtractAiExcerpt(cleanNotes, `${topic} ${subjectObj.name}`, 6000) ?? cleanNotes.slice(0, 6000))
+      : cleanNotes;
   const focusPrompts = Array.isArray(body.focusPrompts)
     ? body.focusPrompts.map((p) => str(p, 350)).filter(Boolean).slice(0, 12)
     : [];

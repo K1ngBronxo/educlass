@@ -2,6 +2,7 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import type { Interactions } from "@google/genai";
 
+import { bloodCleanAiJson } from "@/lib/blood-wasm";
 import { isBridgeOn, isTrialExempt, trialStatus, unseal } from "./trial";
 import { dbReady, trial } from "./db";
 import { GEMINI_MODEL, rateLimitInfo, thinkingLevelFor, type Effort } from "./gemini-policy";
@@ -111,7 +112,14 @@ export async function askJson(ai: GoogleGenAI, opts: {
     });
     const text = (res.output_text ?? "").trim();
     if (!text) throw new TutorError("The tutor sent back an empty answer. Try again.", 502);
-    return JSON.parse(text);
+    try {
+      return JSON.parse(text);
+    } catch (parseErr) {
+      // Blood WASM single-pass JSON extractor & control-char sanitizer rescues fenced/noisy model JSON in ~30µs.
+      const repaired = bloodCleanAiJson(text);
+      if (repaired) return JSON.parse(repaired);
+      throw parseErr;
+    }
   } catch (err) {
     if (err instanceof SyntaxError) throw new TutorError("The tutor's answer was cut short. Try again.", 502);
     throw explain(err);

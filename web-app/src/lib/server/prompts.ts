@@ -1,6 +1,7 @@
 import "server-only";
 import type { Need, Stage, Style, TutorContext, Worry } from "@/lib/types";
 import { gradeById, stressWord } from "@/lib/about";
+import { bloodExtractAiExcerpt, bloodNormalizeNotes } from "@/lib/blood-wasm";
 import { kindOf, subjectById } from "@/lib/subjects";
 
 const VOICE = `You are the EduClass tutor. You teach students in Ghana: Senior High School students preparing for the WASSCE, and technical institute students preparing for their national technical certificate.
@@ -94,7 +95,13 @@ function topicBlock(ctx: TutorContext): string {
 
 function materialBlock(ctx: TutorContext): string {
   if (!ctx.material) return "";
-  return `<notes title=${JSON.stringify(ctx.material.title)}>\n${ctx.material.text}\n</notes>`;
+  const raw = bloodNormalizeNotes(ctx.material.text) ?? ctx.material.text;
+  const query = ctx.topic ? `${ctx.topic.title} ${ctx.topic.summary} ${ctx.topic.subject}` : ctx.material.title;
+  const compact =
+    raw.length > 7500 && query.trim()
+      ? (bloodExtractAiExcerpt(raw, query, 7500) ?? raw.slice(0, 7500))
+      : raw;
+  return `<notes title=${JSON.stringify(ctx.material.title)}>\n${compact}\n</notes>`;
 }
 
 /** With `visual`, the OpenUI prompt already says how to lay out a reply. */

@@ -1,0 +1,92 @@
+namespace educlass_fast
+
+/// Single-pass UTF-8 study note cleaner:
+/// - Strips UTF-8 BOM (EF BB BF)
+/// - Normalizes CRLF / CR to LF
+/// - Strips NUL and non-printable ASCII control bytes (keeps \n and \t)
+/// - Trims trailing spaces/tabs before newlines and collapses 3+ blank lines to 2
+/// Returns bytes written to `out`, or `0xFFFF_FFFF` if `out` is too small.
+pub fn normalize_notes_bytes(input: [u8], mut out: [u8]) -> u32 {
+    let n = input.len()
+    let cap = out.len()
+    let i: u64 = 0
+    if n >= 3 && input[0] == 0xEFu8 && input[1] == 0xBBu8 && input[2] == 0xBFu8 {
+        i = 3
+    }
+    let w: u64 = 0
+    let nl_run: u32 = 0
+    let started = false
+    while i < n {
+        let b = input[i]
+        if b == '\r' {
+            if i + 1 < n && input[i + 1] == '\n' {
+                i += 1
+            }
+            // Trim trailing spaces/tabs on current line
+            while w > 0 && (out[w - 1] == ' ' || out[w - 1] == '\t') {
+                w -= 1
+            }
+            if started && nl_run < 2u32 {
+                if w >= cap { return 0xFFFF_FFFFu32 }
+                out[w] = '\n'
+                w += 1
+                nl_run += 1u32
+            }
+            i += 1
+            continue
+        }
+        if b == '\n' {
+            while w > 0 && (out[w - 1] == ' ' || out[w - 1] == '\t') {
+                w -= 1
+            }
+            if started && nl_run < 2u32 {
+                if w >= cap { return 0xFFFF_FFFFu32 }
+                out[w] = '\n'
+                w += 1
+                nl_run += 1u32
+            }
+            i += 1
+            continue
+        }
+        // Drop NUL and non-printable control chars except \t
+        if b < 0x20u8 && b != '\t' {
+            i += 1
+            continue
+        }
+        if b == 0x7Fu8 {
+            i += 1
+            continue
+        }
+        if !started && (b == ' ' || b == '\t') {
+            i += 1
+            continue
+        }
+        if w >= cap { return 0xFFFF_FFFFu32 }
+        out[w] = b
+        w += 1
+        started = true
+        nl_run = 0u32
+        i += 1
+    }
+    while w > 0 && (out[w - 1] == ' ' || out[w - 1] == '\t' || out[w - 1] == '\n') {
+        w -= 1
+    }
+    w.to_u32()
+}
+
+/// Fast non-cryptographic 64-bit XXH64 content fingerprint for note/file deduplication.
+pub fn fast_hash64(input: [u8]) -> u64 {
+    std.hash.xxh64(input, 0u64)
+}
+
+test "normalize_notes_bytes cleans CRLF, BOM, and extra blank lines" {
+    let raw = std.bytes.of_str("\r\n  Photosynthesis   \r\n\r\n\r\nLight stage  \n")
+    let out: [u8; 64] = [0u8; 64]
+    let n = normalize_notes_bytes(raw.view_of(), mut out[0..64])
+    let exp = std.bytes.of_str("Photosynthesis\n\nLight stage")
+    assert n.to_u64() == exp.len()
+    for i in 0..exp.len() {
+        assert out[i] == exp[i]
+    }
+    assert fast_hash64(exp.view_of()) == fast_hash64(out[0..n.to_u64()])
+}

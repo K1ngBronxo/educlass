@@ -1,0 +1,480 @@
+namespace educlass_fast
+
+const EULER_E: f64 = 2.718_281_828_459_045
+
+@derive(Copy, Eq)
+priv enum TokKind {
+    Num
+    X
+    ConstE
+    ConstPi
+    Plus
+    Minus
+    Star
+    Slash
+    Caret
+    LParen
+    RParen
+    FnSin
+    FnCos
+    FnTan
+    FnSqrt
+    FnAbs
+    FnExp
+    FnLn
+    FnLog
+}
+
+@derive(Copy)
+priv struct Tok {
+    kind: TokKind
+    num: f64
+}
+
+@derive(Copy, Eq)
+priv enum OpKind {
+    PushNum
+    PushX
+    Add
+    Sub
+    Mul
+    Div
+    Pow
+    Neg
+    Sin
+    Cos
+    Tan
+    Sqrt
+    Abs
+    Exp
+    Ln
+    Log10
+}
+
+@derive(Copy)
+priv struct Op {
+    kind: OpKind
+    num: f64
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn is_ws(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+priv fn match_at(s: [u8], pos: u64, lit: str) -> bool {
+    if pos + lit.len() > s.len() {
+        return false
+    }
+    for i in 0..lit.len() {
+        if s[pos + i] != lit.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+/// Tokenizes a formula string matching `readFormula` in `src/lib/formula.ts`.
+priv fn tokenize_formula(raw: [u8]) -> Option<Vec<Tok>> {
+    // Normalize UTF-8 math symbols and strip optional `y =` / `f(x) =` prefix into ASCII buffer.
+    let clean: Vec<u8> = Vec.with_capacity(256)
+    let i: u64 = 0
+    let n = raw.len()
+    while i < n {
+        let b = raw[i]
+        // UTF-8 minus sign − (E2 88 92)
+        if b == 0xE2u8 && i + 2 < n && raw[i + 1] == 0x88u8 && raw[i + 2] == 0x92u8 {
+            clean.push('-')
+            i += 3
+            continue
+        }
+        // UTF-8 multiplication × (C3 97) or middle dot · (C2 B7)
+        if b == 0xC3u8 && i + 1 < n && raw[i + 1] == 0x97u8 {
+            clean.push('*')
+            i += 2
+            continue
+        }
+        if b == 0xC2u8 && i + 1 < n && raw[i + 1] == 0xB7u8 {
+            clean.push('*')
+            i += 2
+            continue
+        }
+        // UTF-8 division ÷ (C3 B7)
+        if b == 0xC3u8 && i + 1 < n && raw[i + 1] == 0xB7u8 {
+            clean.push('/')
+            i += 2
+            continue
+        }
+        // UTF-8 pi π (CF 80)
+        if b == 0xCFu8 && i + 1 < n && raw[i + 1] == 0x80u8 {
+            clean.push('p')
+            clean.push('i')
+            i += 2
+            continue
+        }
+        // `**` -> `^`
+        if b == '*' && i + 1 < n && raw[i + 1] == '*' {
+            clean.push('^')
+            i += 2
+            continue
+        }
+        clean.push(b)
+        i += 1
+    }
+
+    // Strip leading `^\s*(y|f\(x\))\s*=`
+    let start: u64 = 0
+    let clen = clean.len()
+    while start < clen && is_ws(clean[start]) {
+        start += 1
+    }
+    if start < clen && clean[start] == 'y' {
+        let p = start + 1
+        while p < clen && is_ws(clean[p]) {
+            p += 1
+        }
+        if p < clen && clean[p] == '=' {
+            start = p + 1
+        }
+    } else if match_at(clean[0..clen], start, "f(x)") {
+        let p = start + 4
+        while p < clen && is_ws(clean[p]) {
+            p += 1
+        }
+        if p < clen && clean[p] == '=' {
+            start = p + 1
+        }
+    }
+
+    if clen - start > 200 {
+        return .None
+    }
+
+    let s = clean[start..clen]
+    let slen = s.len()
+    let toks: Vec<Tok> = Vec.with_capacity(64)
+    let k: u64 = 0
+    while k < slen {
+        let c = s[k]
+        if is_ws(c) {
+            k += 1
+            continue
+        }
+        if is_digit(c) || (c == '.' && k + 1 < slen && is_digit(s[k + 1])) {
+            let p = k
+            while p < slen && is_digit(s[p]) {
+                p += 1
+            }
+            if p < slen && s[p] == '.' {
+                p += 1
+                while p < slen && is_digit(s[p]) {
+                    p += 1
+                }
+            }
+            let parsed: Option<f64> = try {
+                let num_str = std.text.from_utf8(s[k..p].to_vec())?
+                Option.Some(std.num.parse_f64(num_str)?)
+            } catch {
+                std.Malformed { .. } => Option.None,
+            }
+            let .Some(val) = parsed else { return .None }
+            toks.push(Tok { kind: .Num, num: val })
+            k = p
+            continue
+        }
+        if match_at(s, k, "sqrt") {
+            toks.push(Tok { kind: .FnSqrt, num: 0.0 })
+            k += 4
+        } else if match_at(s, k, "sin") {
+            toks.push(Tok { kind: .FnSin, num: 0.0 })
+            k += 3
+        } else if match_at(s, k, "cos") {
+            toks.push(Tok { kind: .FnCos, num: 0.0 })
+            k += 3
+        } else if match_at(s, k, "tan") {
+            toks.push(Tok { kind: .FnTan, num: 0.0 })
+            k += 3
+        } else if match_at(s, k, "abs") {
+            toks.push(Tok { kind: .FnAbs, num: 0.0 })
+            k += 3
+        } else if match_at(s, k, "exp") {
+            toks.push(Tok { kind: .FnExp, num: 0.0 })
+            k += 3
+        } else if match_at(s, k, "log") {
+            toks.push(Tok { kind: .FnLog, num: 0.0 })
+            k += 3
+        } else if match_at(s, k, "ln") {
+            toks.push(Tok { kind: .FnLn, num: 0.0 })
+            k += 2
+        } else if match_at(s, k, "pi") {
+            toks.push(Tok { kind: .ConstPi, num: 0.0 })
+            k += 2
+        } else if c == 'x' {
+            toks.push(Tok { kind: .X, num: 0.0 })
+            k += 1
+        } else if c == 'e' {
+            toks.push(Tok { kind: .ConstE, num: 0.0 })
+            k += 1
+        } else if c == '+' {
+            toks.push(Tok { kind: .Plus, num: 0.0 })
+            k += 1
+        } else if c == '-' {
+            toks.push(Tok { kind: .Minus, num: 0.0 })
+            k += 1
+        } else if c == '*' {
+            toks.push(Tok { kind: .Star, num: 0.0 })
+            k += 1
+        } else if c == '/' {
+            toks.push(Tok { kind: .Slash, num: 0.0 })
+            k += 1
+        } else if c == '^' {
+            toks.push(Tok { kind: .Caret, num: 0.0 })
+            k += 1
+        } else if c == '(' {
+            toks.push(Tok { kind: .LParen, num: 0.0 })
+            k += 1
+        } else if c == ')' {
+            toks.push(Tok { kind: .RParen, num: 0.0 })
+            k += 1
+        } else {
+            return .None
+        }
+    }
+    if toks.len() == 0 {
+        return .None
+    }
+    .Some(toks)
+}
+
+priv struct Parser {
+    toks: Vec<Tok>
+    at: u64
+    ops: Vec<Op>
+    depth: u32
+}
+
+priv fn parse_sum(mut p: Parser) -> bool {
+    if p.depth > 64u32 { return false }
+    p.depth += 1u32
+    if !parse_product(mut p) { return false }
+    while p.at < p.toks.len() {
+        let k = p.toks[p.at].kind
+        if k is .Plus {
+            p.at += 1
+            if !parse_product(mut p) { return false }
+            p.ops.push(Op { kind: .Add, num: 0.0 })
+        } else if k is .Minus {
+            p.at += 1
+            if !parse_product(mut p) { return false }
+            p.ops.push(Op { kind: .Sub, num: 0.0 })
+        } else {
+            break
+        }
+    }
+    p.depth -= 1u32
+    true
+}
+
+priv fn parse_product(mut p: Parser) -> bool {
+    if !parse_signed(mut p) { return false }
+    while p.at < p.toks.len() {
+        let k = p.toks[p.at].kind
+        if k is .Plus | .Minus | .RParen {
+            break
+        }
+        if k is .Star {
+            p.at += 1
+            if !parse_signed(mut p) { return false }
+            p.ops.push(Op { kind: .Mul, num: 0.0 })
+        } else if k is .Slash {
+            p.at += 1
+            if !parse_signed(mut p) { return false }
+            p.ops.push(Op { kind: .Div, num: 0.0 })
+        } else {
+            // Implicit multiplication: 4x, 2sin(x), (x+1)(x-2)
+            if !parse_power(mut p) { return false }
+            p.ops.push(Op { kind: .Mul, num: 0.0 })
+        }
+    }
+    true
+}
+
+priv fn parse_signed(mut p: Parser) -> bool {
+    if p.depth > 64u32 { return false }
+    if p.at < p.toks.len() && p.toks[p.at].kind is .Minus {
+        p.at += 1
+        p.depth += 1u32
+        let ok = parse_signed(mut p)
+        p.depth -= 1u32
+        if !ok { return false }
+        p.ops.push(Op { kind: .Neg, num: 0.0 })
+        return true
+    }
+    if p.at < p.toks.len() && p.toks[p.at].kind is .Plus {
+        p.at += 1
+    }
+    parse_power(mut p)
+}
+
+priv fn parse_power(mut p: Parser) -> bool {
+    if !parse_atom(mut p) { return false }
+    if p.at < p.toks.len() && p.toks[p.at].kind is .Caret {
+        p.at += 1
+        if !parse_signed(mut p) { return false }
+        p.ops.push(Op { kind: .Pow, num: 0.0 })
+    }
+    true
+}
+
+priv fn parse_atom(mut p: Parser) -> bool {
+    if p.at >= p.toks.len() || p.depth > 64u32 {
+        return false
+    }
+    let t = p.toks[p.at]
+    p.at += 1
+    match t.kind {
+        .Num => { p.ops.push(Op { kind: .PushNum, num: t.num }); true },
+        .X => { p.ops.push(Op { kind: .PushX, num: 0.0 }); true },
+        .ConstE => { p.ops.push(Op { kind: .PushNum, num: EULER_E }); true },
+        .ConstPi => { p.ops.push(Op { kind: .PushNum, num: std.f64.PI }); true },
+        .LParen => {
+            if !parse_sum(mut p) { return false }
+            if p.at >= p.toks.len() || !(p.toks[p.at].kind is .RParen) { return false }
+            p.at += 1
+            true
+        },
+        .FnSin => { if !parse_atom(mut p) { return false }; p.ops.push(Op { kind: .Sin, num: 0.0 }); true },
+        .FnCos => { if !parse_atom(mut p) { return false }; p.ops.push(Op { kind: .Cos, num: 0.0 }); true },
+        .FnTan => { if !parse_atom(mut p) { return false }; p.ops.push(Op { kind: .Tan, num: 0.0 }); true },
+        .FnSqrt => { if !parse_atom(mut p) { return false }; p.ops.push(Op { kind: .Sqrt, num: 0.0 }); true },
+        .FnAbs => { if !parse_atom(mut p) { return false }; p.ops.push(Op { kind: .Abs, num: 0.0 }); true },
+        .FnExp => { if !parse_atom(mut p) { return false }; p.ops.push(Op { kind: .Exp, num: 0.0 }); true },
+        .FnLn => { if !parse_atom(mut p) { return false }; p.ops.push(Op { kind: .Ln, num: 0.0 }); true },
+        .FnLog => { if !parse_atom(mut p) { return false }; p.ops.push(Op { kind: .Log10, num: 0.0 }); true },
+        _ => false,
+    }
+}
+
+priv fn rem_pos(v: f64, m: f64) -> f64 {
+    let r = v - std.f64.floor(v / m) * m
+    if r >= m { 0.0 } else { r }
+}
+
+priv fn sin_eval(v: f64, degrees: bool) -> f64 {
+    if !degrees { return std.f64.sin(v) }
+    if !std.f64.is_finite(v) { return std.f64.NAN }
+    let m = rem_pos(v, 360.0)
+    if m == 0.0 || m == 180.0 { return 0.0 }
+    if m == 90.0 { return 1.0 }
+    if m == 270.0 { return -1.0 }
+    std.f64.sin(v * std.f64.PI / 180.0)
+}
+
+priv fn cos_eval(v: f64, degrees: bool) -> f64 {
+    if !degrees { return std.f64.cos(v) }
+    if !std.f64.is_finite(v) { return std.f64.NAN }
+    let m = rem_pos(v, 360.0)
+    if m == 90.0 || m == 270.0 { return 0.0 }
+    if m == 0.0 { return 1.0 }
+    if m == 180.0 { return -1.0 }
+    std.f64.cos(v * std.f64.PI / 180.0)
+}
+
+priv fn tan_eval(v: f64, degrees: bool) -> f64 {
+    if !degrees { return std.f64.tan(v) }
+    if !std.f64.is_finite(v) { return std.f64.NAN }
+    let m = rem_pos(v, 180.0)
+    if m == 90.0 { return std.f64.NAN }
+    if m == 0.0 { return 0.0 }
+    if m == 45.0 { return 1.0 }
+    if m == 135.0 { return -1.0 }
+    std.f64.tan(v * std.f64.PI / 180.0)
+}
+
+priv fn run_ops(ops: [Op], x: f64, degrees: bool) -> f64 {
+    let stack: [f64; 128] = [0.0; 128]
+    let sp: u64 = 0
+    for i in 0..ops.len() {
+        let op = ops[i]
+        match op.kind {
+            .PushNum => {
+                if sp >= 128 { return std.f64.NAN }
+                stack[sp] = op.num
+                sp += 1
+            },
+            .PushX => {
+                if sp >= 128 { return std.f64.NAN }
+                stack[sp] = x
+                sp += 1
+            },
+            .Add => { sp -= 1; stack[sp - 1] = stack[sp - 1] + stack[sp] },
+            .Sub => { sp -= 1; stack[sp - 1] = stack[sp - 1] - stack[sp] },
+            .Mul => { sp -= 1; stack[sp - 1] = stack[sp - 1] * stack[sp] },
+            .Div => { sp -= 1; stack[sp - 1] = stack[sp - 1] / stack[sp] },
+            .Pow => { sp -= 1; stack[sp - 1] = std.f64.pow(stack[sp - 1], stack[sp]) },
+            .Neg => { stack[sp - 1] = -stack[sp - 1] },
+            .Sin => { stack[sp - 1] = sin_eval(stack[sp - 1], degrees) },
+            .Cos => { stack[sp - 1] = cos_eval(stack[sp - 1], degrees) },
+            .Tan => { stack[sp - 1] = tan_eval(stack[sp - 1], degrees) },
+            .Sqrt => { stack[sp - 1] = std.f64.sqrt(stack[sp - 1]) },
+            .Abs => { stack[sp - 1] = std.f64.abs(stack[sp - 1]) },
+            .Exp => { stack[sp - 1] = std.f64.exp(stack[sp - 1]) },
+            .Ln => { stack[sp - 1] = std.f64.ln(stack[sp - 1]) },
+            .Log10 => { stack[sp - 1] = std.f64.log10(stack[sp - 1]) },
+        }
+    }
+    if sp == 1 { stack[0] } else { std.f64.NAN }
+}
+
+/// Compiles `expr` once and evaluates `count` evenly spaced points across `[x_min, x_max]`.
+/// Returns `count` as `i32` on success, or `-1` if the formula is invalid.
+pub fn eval_formula_grid(expr: [u8], x_min: f64, x_max: f64, count: u32, degrees: u32, mut out_y: [f64]) -> i32 {
+    if count == 0u32 || count.to_u64() > out_y.len() {
+        return -1i32
+    }
+    let .Some(toks) = tokenize_formula(expr) else { return -1i32 }
+    let p = Parser { toks: move toks, at: 0, ops: Vec.with_capacity(64), depth: 0u32 }
+    if !parse_sum(mut p) || p.at != p.toks.len() {
+        return -1i32
+    }
+    let deg = degrees != 0u32
+    let ops = p.ops[0..p.ops.len()]
+    let n = count.to_u64()
+    if n == 1 {
+        out_y[0] = run_ops(ops, x_min, deg)
+        return 1i32
+    }
+    let span = x_max - x_min
+    let denom = (n - 1).to_f64()
+    for k in 0..n {
+        let x = x_min + (span * k.to_f64()) / denom
+        out_y[k] = run_ops(ops, x, deg)
+    }
+    count.to_i32()
+}
+
+test "eval_formula_grid evaluates polynomials, implicit mul, and degree trig" {
+    let ys: [f64; 5] = [0.0; 5]
+    let f1 = std.bytes.of_str("y = x^2 - 4x + 3")
+    let n = eval_formula_grid(f1.view_of(), 0.0, 4.0, 5u32, 0u32, mut ys[0..5])
+    assert n == 5i32
+    assert std.f64.abs(ys[0] - 3.0) < 1e-9
+    assert std.f64.abs(ys[1] - 0.0) < 1e-9
+    assert std.f64.abs(ys[2] - (-1.0)) < 1e-9
+    assert std.f64.abs(ys[3] - 0.0) < 1e-9
+    assert std.f64.abs(ys[4] - 3.0) < 1e-9
+
+    let deg_y: [f64; 2] = [0.0; 2]
+    let f2 = std.bytes.of_str("sin(x)")
+    let dn = eval_formula_grid(f2.view_of(), 0.0, 90.0, 2u32, 1u32, mut deg_y[0..2])
+    assert dn == 2i32
+    assert deg_y[0] == 0.0
+    assert deg_y[1] == 1.0
+
+    let bad: [f64; 2] = [0.0; 2]
+    let f3 = std.bytes.of_str("alert(1)")
+    assert eval_formula_grid(f3.view_of(), 0.0, 1.0, 2u32, 0u32, mut bad[0..2]) == -1i32
+}

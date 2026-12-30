@@ -3,7 +3,7 @@
 import { useIsStreaming, useTriggerAction } from "@openuidev/react-lang";
 import { motion } from "framer-motion";
 import { useId, useMemo, useState } from "react";
-import { readFormula, ticks } from "@/lib/formula";
+import { evalFormulaGrid, readFormula, ticks } from "@/lib/formula";
 import { ArrowRight, Bulb, Check, X } from "./icons";
 import { Card } from "./shadcn/card";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./shadcn/accordion";
@@ -92,9 +92,11 @@ export function GraphView({
   const plot = useMemo(() => {
     if (!(xMax > xMin)) return null;
     const drawn = lines.flatMap((l, i) => {
-      const f = readFormula(l.formula);
-      if (!f) return [];
-      return [{ ...l, i, at: Array.from({ length: 241 }, (_, k) => xMin + ((xMax - xMin) * k) / 240).map((x) => [x, f(x)] as const) }];
+      const ys = evalFormulaGrid(l.formula, xMin, xMax, 241);
+      if (!ys) return [];
+      const at: [number, number][] = new Array(ys.length);
+      for (let k = 0; k < ys.length; k++) at[k] = [xMin + ((xMax - xMin) * k) / 240, ys[k]];
+      return [{ ...l, i, at }];
     });
     const ys = drawn.flatMap((l) => l.at.map(([, y]) => y)).filter(Number.isFinite).sort((a, b) => a - b);
     // Curves such as tan x or 1/x shoot off the page, so fit the axis to the part you can read.

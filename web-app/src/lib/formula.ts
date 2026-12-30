@@ -122,12 +122,36 @@ export function ticks(min: number, max: number, about = 6): number[] {
   return out;
 }
 
+import { bloodEvalFormulaGrid, bloodKeepLatex } from "./blood-wasm.ts";
+
+/** Evaluates `count` evenly spaced points across `[xMin, xMax]` using Blood WASM when loaded. */
+export function evalFormulaGrid(
+  source: string,
+  xMin: number,
+  xMax: number,
+  count: number,
+  opts: { degrees?: boolean } = {},
+): Float64Array | null {
+  const fast = bloodEvalFormulaGrid(source, xMin, xMax, count, Boolean(opts.degrees));
+  if (fast !== null) return fast;
+  const f = readFormula(source, opts);
+  if (!f || count <= 0) return null;
+  const out = new Float64Array(count);
+  const span = xMax - xMin;
+  const denom = Math.max(1, count - 1);
+  for (let k = 0; k < count; k++) out[k] = f(xMin + (span * k) / denom);
+  return out;
+}
+
 /**
  * The model writes LaTeX with single backslashes inside quoted strings, where \t and \f already mean tab and form feed.
  * Doubling them first keeps \text and \frac whole. A real line break, \n, is left alone unless it starts a LaTeX word.
  */
-export const keepLatex = (program: string): string =>
-  program.replace(
+export const keepLatex = (program: string): string => {
+  const fast = bloodKeepLatex(program);
+  if (fast !== null) return fast;
+  return program.replace(
     /(?<!\\)\\(?:(?!n)(?=[a-zA-Z]{2})|(?=n(?:eq|e|u|ot|otin|i|abla|earrow|leq|geq|mid|parallel)(?![a-zA-Z]))|(?=[,;:!{}%$#&_|()[\] ]))/g,
     "\\\\",
   );
+};

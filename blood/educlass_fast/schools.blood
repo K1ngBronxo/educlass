@@ -1,0 +1,411 @@
+namespace educlass_fast
+
+priv fn read_u16_le(b: [u8], at: u64) -> u64 {
+    b[at].to_u64() | (b[at + 1].to_u64() << 8)
+}
+
+priv fn read_u32_le(b: [u8], at: u64) -> u32 {
+    b[at].to_u32()
+        | (b[at + 1].to_u32() << 8)
+        | (b[at + 2].to_u32() << 16)
+        | (b[at + 3].to_u32() << 24)
+}
+
+priv fn eq_str(a: [u8], b: str) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if a[i] != b.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn starts_with_spaced(hay: [u8], needle: [u8]) -> bool {
+    let nlen = needle.len()
+    if nlen == 0 || hay.len() < nlen + 1 {
+        return false
+    }
+    for i in 0..nlen {
+        if hay[1 + i] != needle[i] {
+            return false
+        }
+    }
+    true
+}
+
+priv fn starts_with_spaced_str(hay: [u8], needle: str) -> bool {
+    let nlen = needle.len()
+    if nlen == 0 || hay.len() < nlen + 1 {
+        return false
+    }
+    for i in 0..nlen {
+        if hay[1 + i] != needle.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn contains_spaced(hay: [u8], needle: [u8]) -> bool {
+    let nlen = needle.len()
+    if nlen == 0 || hay.len() < nlen + 1 {
+        return false
+    }
+    let first = needle[0]
+    let limit = hay.len() - nlen
+    let i: u64 = 0
+    while i < limit {
+        if hay[i] == ' ' && hay[i + 1] == first {
+            let ok = true
+            for j in 1..nlen {
+                if hay[i + 1 + j] != needle[j] {
+                    ok = false
+                    break
+                }
+            }
+            if ok {
+                return true
+            }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn contains_spaced_str(hay: [u8], needle: str) -> bool {
+    let nlen = needle.len()
+    if nlen == 0 || hay.len() < nlen + 1 {
+        return false
+    }
+    let first = needle.byte(0)
+    let limit = hay.len() - nlen
+    let i: u64 = 0
+    while i < limit {
+        if hay[i] == ' ' && hay[i + 1] == first {
+            let ok = true
+            for j in 1..nlen {
+                if hay[i + 1 + j] != needle.byte(j) {
+                    ok = false
+                    break
+                }
+            }
+            if ok {
+                return true
+            }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn contains_plain(hay: [u8], needle: [u8]) -> bool {
+    let nlen = needle.len()
+    if nlen == 0 || hay.len() < nlen {
+        return false
+    }
+    let first = needle[0]
+    let limit = hay.len() - nlen + 1
+    let i: u64 = 0
+    while i < limit {
+        if hay[i] == first {
+            let ok = true
+            for j in 1..nlen {
+                if hay[i + j] != needle[j] {
+                    ok = false
+                    break
+                }
+            }
+            if ok {
+                return true
+            }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn score_form(name: [u8], place: [u8], form: [u8]) -> u32 {
+    if starts_with_spaced(name, form) { return 5u32 }
+    if contains_spaced(name, form) { return 3u32 }
+    if contains_spaced(place, form) { return 2u32 }
+    0u32
+}
+
+priv fn score_form_str(name: [u8], place: [u8], form: str) -> u32 {
+    if starts_with_spaced_str(name, form) { return 5u32 }
+    if contains_spaced_str(name, form) { return 3u32 }
+    if contains_spaced_str(place, form) { return 2u32 }
+    0u32
+}
+
+priv fn max_u32(a: u32, b: u32) -> u32 {
+    if a > b { a } else { b }
+}
+
+/// Resolves a query word's Ghana nickname/alias group ONCE before scanning all schools.
+priv fn alias_id_of(w: [u8]) -> u8 {
+    if eq_str(w, "shs") { return 1u8 }
+    if eq_str(w, "shts") { return 2u8 }
+    if eq_str(w, "sec") || eq_str(w, "secondary") { return 3u8 }
+    if eq_str(w, "tech") { return 4u8 }
+    if eq_str(w, "tvet") { return 5u8 }
+    if eq_str(w, "stem") { return 6u8 }
+    if eq_str(w, "presec") { return 7u8 }
+    if eq_str(w, "presbyterian") { return 8u8 }
+    if eq_str(w, "augusco") { return 9u8 }
+    if eq_str(w, "botwe") || eq_str(w, "kwabotwe") { return 10u8 }
+    if eq_str(w, "adisco") || eq_str(w, "santaclausians") { return 11u8 }
+    if eq_str(w, "owass") || eq_str(w, "katakyie") { return 12u8 }
+    if eq_str(w, "amanfoo") { return 13u8 }
+    if eq_str(w, "geyhey") || eq_str(w, "gey") { return 14u8 }
+    if eq_str(w, "holico") { return 15u8 }
+    if eq_str(w, "motown") { return 16u8 }
+    if eq_str(w, "pojoss") { return 17u8 }
+    if eq_str(w, "ghanacoll") { return 18u8 }
+    if eq_str(w, "tamasco") { return 19u8 }
+    if eq_str(w, "saint") { return 20u8 }
+    0u8
+}
+
+/// Scores one query word (with precomputed `alias_id`) against a school's normalized buffers.
+priv fn score_word(name: [u8], place: [u8], w: [u8], alias_id: u8) -> i32 {
+    let best = score_form(name, place, w)
+    if alias_id != 0u8 && best < 5u32 {
+        if alias_id == 1u8 {
+            best = max_u32(best, score_form_str(name, place, "senior high"))
+        } else if alias_id == 2u8 {
+            best = max_u32(best, score_form_str(name, place, "senior high technical"))
+        } else if alias_id == 3u8 {
+            best = max_u32(best, score_form_str(name, place, "senior high"))
+            best = max_u32(best, score_form_str(name, place, "secondary"))
+        } else if alias_id == 4u8 {
+            best = max_u32(best, score_form_str(name, place, "technical"))
+        } else if alias_id == 5u8 {
+            best = max_u32(best, score_form_str(name, place, "technical institute"))
+            best = max_u32(best, score_form_str(name, place, "vocational"))
+            best = max_u32(best, score_form_str(name, place, "technical training"))
+        } else if alias_id == 6u8 {
+            best = max_u32(best, score_form_str(name, place, "science technology engineering"))
+        } else if alias_id == 7u8 {
+            best = max_u32(best, score_form_str(name, place, "presby boys"))
+        } else if alias_id == 8u8 {
+            best = max_u32(best, score_form_str(name, place, "presby"))
+        } else if alias_id == 9u8 {
+            best = max_u32(best, score_form_str(name, place, "st augustines college"))
+        } else if alias_id == 10u8 {
+            best = max_u32(best, score_form_str(name, place, "mfantsipim"))
+        } else if alias_id == 11u8 {
+            best = max_u32(best, score_form_str(name, place, "adisadel"))
+        } else if alias_id == 12u8 {
+            best = max_u32(best, score_form_str(name, place, "opoku ware"))
+        } else if alias_id == 13u8 {
+            best = max_u32(best, score_form_str(name, place, "prempeh"))
+        } else if alias_id == 14u8 {
+            best = max_u32(best, score_form_str(name, place, "wesley girls"))
+        } else if alias_id == 15u8 {
+            best = max_u32(best, score_form_str(name, place, "holy child"))
+        } else if alias_id == 16u8 {
+            best = max_u32(best, score_form_str(name, place, "achimota"))
+        } else if alias_id == 17u8 {
+            best = max_u32(best, score_form_str(name, place, "pope john"))
+        } else if alias_id == 18u8 {
+            best = max_u32(best, score_form_str(name, place, "ghana national"))
+        } else if alias_id == 19u8 {
+            best = max_u32(best, score_form_str(name, place, "tamale senior"))
+        } else if alias_id == 20u8 {
+            best = max_u32(best, score_form_str(name, place, "st"))
+        }
+    }
+
+    if best > 0u32 {
+        return best.to_i32()
+    }
+    if w.len() > 3 && contains_plain(name, w) {
+        return 1i32
+    }
+    -1i32
+}
+
+priv fn normalize_query(raw: [u8], mut buf: [u8]) -> u64 {
+    let n = raw.len()
+    let w: u64 = 0
+    let prev_space = true
+    let i: u64 = 0
+    while i < n && w < buf.len() {
+        let b = raw[i]
+        if b == 0xE2u8 && i + 2 < n && raw[i + 1] == 0x80u8 && raw[i + 2] == 0x99u8 {
+            i += 3
+            continue
+        }
+        if b == '\'' || b == '.' {
+            i += 1
+            continue
+        }
+        let lower = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+        let alnum = (lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9')
+        if alnum {
+            buf[w] = lower
+            w += 1
+            prev_space = false
+        } else if !prev_space {
+            buf[w] = ' '
+            w += 1
+            prev_space = true
+        }
+        i += 1
+    }
+    if w > 0 && buf[w - 1] == ' ' {
+        w -= 1
+    }
+    w
+}
+
+/// Searches a pre-sorted binary index of Ghana schools in a single zero-GC linear pass.
+pub fn search_schools_index(index: [u8], query: [u8], max: u32, mut out_indices: [u32]) -> u32 {
+    if index.len() < 4 || max == 0u32 || out_indices.len() == 0 {
+        return 0u32
+    }
+    let limit = max.to_u64()
+    let cap = if limit < out_indices.len() { limit } else { out_indices.len() }
+
+    let qbuf: [u8; 256] = [0u8; 256]
+    let qlen = normalize_query(query, mut qbuf[0..256])
+    if qlen == 0 {
+        return 0u32
+    }
+
+    let w_starts: [u64; 16] = [0; 16]
+    let w_ends: [u64; 16] = [0; 16]
+    let w_alias: [u8; 16] = [0u8; 16]
+    let w_count: u64 = 0
+    let qi: u64 = 0
+    while qi < qlen && w_count < 16 {
+        while qi < qlen && qbuf[qi] == ' ' {
+            qi += 1
+        }
+        if qi >= qlen {
+            break
+        }
+        let s = qi
+        while qi < qlen && qbuf[qi] != ' ' {
+            qi += 1
+        }
+        w_starts[w_count] = s
+        w_ends[w_count] = qi
+        w_alias[w_count] = alias_id_of(qbuf[s..qi])
+        w_count += 1
+    }
+    if w_count == 0 {
+        return 0u32
+    }
+
+    let count = read_u32_le(index, 0).to_u64()
+    let pos: u64 = 4
+    let top_scores: [u32; 64] = [0u32; 64]
+    let eff_cap = if cap < 64 { cap } else { 64 }
+    let found_len: u64 = 0
+
+    for _ in 0..count {
+        if pos + 8 > index.len() {
+            break
+        }
+        let orig_idx = read_u32_le(index, pos)
+        let nlen = read_u16_le(index, pos + 4)
+        let plen = read_u16_le(index, pos + 6)
+        pos += 8
+        if pos + nlen + plen > index.len() {
+            break
+        }
+        let name = index[pos..(pos + nlen)]
+        let place = index[(pos + nlen)..(pos + nlen + plen)]
+        pos += nlen + plen
+
+        let total: i32 = 0
+        let ok = true
+        for wi in 0..w_count {
+            let word = qbuf[w_starts[wi]..w_ends[wi]]
+            let sc = score_word(name, place, word, w_alias[wi])
+            if sc < 0i32 {
+                ok = false
+                break
+            }
+            total += sc
+        }
+        if !ok || total <= 0i32 {
+            continue
+        }
+        let score = total.to_u32()
+
+        if found_len == eff_cap && score <= top_scores[eff_cap - 1] {
+            continue
+        }
+        let insert_at = found_len
+        while insert_at > 0 && score > top_scores[insert_at - 1] {
+            insert_at -= 1
+        }
+        if found_len < eff_cap {
+            found_len += 1
+        }
+        let shift = found_len - 1
+        while shift > insert_at {
+            top_scores[shift] = top_scores[shift - 1]
+            out_indices[shift] = out_indices[shift - 1]
+            shift -= 1
+        }
+        top_scores[insert_at] = score
+        out_indices[insert_at] = orig_idx
+    }
+
+    found_len.to_u32()
+}
+
+priv fn push_u16_le(mut v: Vec<u8>, val: u64) {
+    v.push((val & 0xFF).to_u8())
+    v.push(((val >> 8) & 0xFF).to_u8())
+}
+
+priv fn push_u32_le(mut v: Vec<u8>, val: u32) {
+    v.push((val & 0xFFu32).to_u8())
+    v.push(((val >> 8u32) & 0xFFu32).to_u8())
+    v.push(((val >> 16u32) & 0xFFu32).to_u8())
+    v.push(((val >> 24u32) & 0xFFu32).to_u8())
+}
+
+priv fn push_bytes(mut v: Vec<u8>, s: [u8]) {
+    for i in 0..s.len() {
+        v.push(s[i])
+    }
+}
+
+test "search_schools_index matches nicknames and ranks prefix first" {
+    let idx: Vec<u8> = []
+    push_u32_le(mut idx, 2u32)
+    push_u32_le(mut idx, 7u32)
+    let n0 = std.bytes.of_str(" presby boys senior high school ")
+    let p0 = std.bytes.of_str(" legon greater accra ")
+    push_u16_le(mut idx, n0.len())
+    push_u16_le(mut idx, p0.len())
+    push_bytes(mut idx, n0.view_of())
+    push_bytes(mut idx, p0.view_of())
+    push_u32_le(mut idx, 3u32)
+    let n1 = std.bytes.of_str(" mfantsipim school ")
+    let p1 = std.bytes.of_str(" cape coast central ")
+    push_u16_le(mut idx, n1.len())
+    push_u16_le(mut idx, p1.len())
+    push_bytes(mut idx, n1.view_of())
+    push_bytes(mut idx, p1.view_of())
+
+    let out: [u32; 8] = [0u32; 8]
+    let q1 = std.bytes.of_str("Presec Legon")
+    let c1 = search_schools_index(idx.view_of(), q1.view_of(), 8u32, mut out[0..8])
+    assert c1 == 1u32
+    assert out[0] == 7u32
+
+    let q2 = std.bytes.of_str("Botwe")
+    let c2 = search_schools_index(idx.view_of(), q2.view_of(), 8u32, mut out[0..8])
+    assert c2 == 1u32
+    assert out[0] == 3u32
+}

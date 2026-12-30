@@ -1,0 +1,154 @@
+namespace educlass_fast
+
+priv fn is_ascii_alpha(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+priv fn is_latex_punct(b: u8) -> bool {
+    b == ',' || b == ';' || b == ':' || b == '!' || b == '{' || b == '}'
+        || b == '%' || b == '$' || b == '#' || b == '&' || b == '_' || b == '|'
+        || b == '(' || b == ')' || b == '[' || b == ']' || b == ' '
+}
+
+priv fn matches_word_after_n(input: [u8], pos: u64, word: str) -> bool {
+    let wlen = word.len()
+    if pos + wlen > input.len() {
+        return false
+    }
+    for j in 0..wlen {
+        if input[pos + j] != word.byte(j) {
+            return false
+        }
+    }
+    let after = pos + wlen
+    if after < input.len() && is_ascii_alpha(input[after]) {
+        return false
+    }
+    true
+}
+
+priv fn is_n_latex_command(input: [u8], pos_after_n: u64) -> bool {
+    if pos_after_n >= input.len() {
+        return false
+    }
+    let c = input[pos_after_n]
+    if c == 'e' {
+        return matches_word_after_n(input, pos_after_n, "eq")
+            || matches_word_after_n(input, pos_after_n, "e")
+            || matches_word_after_n(input, pos_after_n, "earrow")
+    }
+    if c == 'u' {
+        return matches_word_after_n(input, pos_after_n, "u")
+    }
+    if c == 'o' {
+        return matches_word_after_n(input, pos_after_n, "ot")
+            || matches_word_after_n(input, pos_after_n, "otin")
+    }
+    if c == 'i' {
+        return matches_word_after_n(input, pos_after_n, "i")
+    }
+    if c == 'a' {
+        return matches_word_after_n(input, pos_after_n, "abla")
+    }
+    if c == 'l' {
+        return matches_word_after_n(input, pos_after_n, "leq")
+    }
+    if c == 'g' {
+        return matches_word_after_n(input, pos_after_n, "geq")
+    }
+    if c == 'm' {
+        return matches_word_after_n(input, pos_after_n, "mid")
+    }
+    if c == 'p' {
+        return matches_word_after_n(input, pos_after_n, "parallel")
+    }
+    false
+}
+
+/// Single-pass zero-allocation LaTeX backslash escaper for OpenUI/streaming replies.
+/// Returns bytes written to `out`, or `0xFFFF_FFFF` if `out` is too small.
+pub fn keep_latex_bytes(input: [u8], mut out: [u8]) -> u32 {
+    let n = input.len()
+    let cap = out.len()
+    let w: u64 = 0
+    for i in 0..n {
+        let b = input[i]
+        let double = if b == '\\' && (i == 0 || input[i - 1] != '\\') {
+            let p = i + 1
+            if p >= n {
+                false
+            } else {
+                let c = input[p]
+                if is_latex_punct(c) {
+                    true
+                } else if c == 'n' {
+                    is_n_latex_command(input, p + 1)
+                } else if is_ascii_alpha(c) && p + 1 < n && is_ascii_alpha(input[p + 1]) {
+                    true
+                } else {
+                    false
+                }
+            }
+        } else {
+            false
+        }
+        if double {
+            if w + 2 > cap {
+                return 0xFFFF_FFFFu32
+            }
+            out[w] = '\\'
+            out[w + 1] = '\\'
+            w += 2
+        } else {
+            if w + 1 > cap {
+                return 0xFFFF_FFFFu32
+            }
+            out[w] = b
+            w += 1
+        }
+    }
+    w.to_u32()
+}
+
+test "keep_latex doubles commands and preserves real newlines" {
+    let src = std.bytes.of_str("a\\frac{1}{2}\\neq 0\\nline\\\\already\\,ok")
+    let out: Vec<u8> = Vec.with_capacity(src.len() * 2)
+    for _ in 0..(src.len() * 2) {
+        out.push(0u8)
+    }
+    let written = keep_latex_bytes(src.view_of(), mut out[0..out.len()])
+    let expected = std.bytes.of_str("a\\\\frac{1}{2}\\\\neq 0\\nline\\\\already\\\\,ok")
+    assert written.to_u64() == expected.len()
+    for i in 0..expected.len() {
+        assert out[i] == expected[i]
+    }
+}
+
+test "keep_latex never panics on random bytes" (seed: u64, mut random: std.Tape) {
+    let len = random.pick(64)
+    let src: Vec<u8> = Vec.with_capacity(len)
+    for _ in 0..len {
+        let pick = random.pick(6)
+        let b: u8 = if pick == 0 {
+            '\\'
+        } else if pick == 1 {
+            'n'
+        } else if pick == 2 {
+            'e'
+        } else if pick == 3 {
+            'q'
+        } else if pick == 4 {
+            ','
+        } else {
+            'a'
+        }
+        src.push(b)
+    }
+    let out: Vec<u8> = Vec.with_capacity(len * 2 + 1)
+    for _ in 0..(len * 2 + 1) {
+        out.push(0u8)
+    }
+    let written = keep_latex_bytes(src[0..src.len()], mut out[0..out.len()])
+    assert written.to_u64() >= len
+    assert written.to_u64() <= len * 2
+}

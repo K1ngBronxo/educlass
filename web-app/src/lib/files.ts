@@ -1,5 +1,6 @@
 "use client";
 
+import { bloodNormalizeNotes } from "./blood-wasm";
 import { officeText } from "./office";
 import { PhotoFile, readPages, TutorProblem } from "./tutor";
 
@@ -95,7 +96,8 @@ async function readPdf(file: File, onProgress: Progress): Promise<ReadResult> {
     }
     const letters = pages.join("").length;
     if (letters >= Math.max(80, count * 40)) {
-      const text = pages.map((t, i) => `[Page ${i + 1}]\n${t}`).join("\n\n");
+      const joined = pages.map((t, i) => `[Page ${i + 1}]\n${t}`).join("\n\n");
+      const text = bloodNormalizeNotes(joined) ?? joined;
       const cut = pdf.numPages > count || text.length > MAX_TEXT;
       return {
         text: text.slice(0, MAX_TEXT),

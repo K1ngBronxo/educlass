@@ -1,0 +1,364 @@
+namespace educlass_fast
+
+priv fn ascii_lower_byte(b: u8) -> u8 {
+    if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+}
+
+priv fn is_word_byte(b: u8) -> bool {
+    (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+/// Extracts and sanitizes the outermost JSON object or array from an LLM response in one pass:
+/// - Skips prose/markdown code fences before the first `{` or `[`
+/// - Tracks string literals and escapes to find the matching closing `}` or `]`
+/// - Escapes bare newlines/tabs inside JSON strings and strips invalid control bytes (< 0x20)
+///   so `JSON.parse` succeeds on the first try without expensive AI retries.
+/// Returns bytes written to `out`, or `0` if no balanced JSON payload was found, or `0xFFFF_FFFF` on overflow.
+pub fn clean_ai_json_bytes(input: [u8], mut out: [u8]) -> u32 {
+    let n = input.len()
+    let cap = out.len()
+    let start: u64 = 0
+    let found = false
+    while start < n {
+        let b = input[start]
+        if b == '{' || b == '[' {
+            found = true
+            break
+        }
+        start += 1
+    }
+    if !found {
+        return 0u32
+    }
+
+    let w: u64 = 0
+    let depth: i32 = 0i32
+    let in_str = false
+    let esc = false
+    let i = start
+    while i < n {
+        let b = input[i]
+        if in_str {
+            if esc {
+                if w >= cap { return 0xFFFF_FFFFu32 }
+                out[w] = b
+                w += 1
+                esc = false
+                i += 1
+                continue
+            }
+            if b == '\\' {
+                if w >= cap { return 0xFFFF_FFFFu32 }
+                out[w] = b
+                w += 1
+                esc = true
+                i += 1
+                continue
+            }
+            if b == '"' {
+                if w >= cap { return 0xFFFF_FFFFu32 }
+                out[w] = b
+                w += 1
+                in_str = false
+                i += 1
+                continue
+            }
+            // Repair raw unescaped control chars inside JSON strings
+            if b == '\n' {
+                if w + 2 > cap { return 0xFFFF_FFFFu32 }
+                out[w] = '\\'
+                out[w + 1] = 'n'
+                w += 2
+                i += 1
+                continue
+            }
+            if b == '\r' {
+                if w + 2 > cap { return 0xFFFF_FFFFu32 }
+                out[w] = '\\'
+                out[w + 1] = 'r'
+                w += 2
+                i += 1
+                continue
+            }
+            if b == '\t' {
+                if w + 2 > cap { return 0xFFFF_FFFFu32 }
+                out[w] = '\\'
+                out[w + 1] = 't'
+                w += 2
+                i += 1
+                continue
+            }
+            if b < 0x20u8 {
+                i += 1
+                continue
+            }
+            if w >= cap { return 0xFFFF_FFFFu32 }
+            out[w] = b
+            w += 1
+            i += 1
+            continue
+        }
+
+        // Outside JSON string
+        if b == '"' {
+            in_str = true
+        } else if b == '{' || b == '[' {
+            depth += 1i32
+        } else if b == '}' || b == ']' {
+            depth -= 1i32
+        }
+        if w >= cap { return 0xFFFF_FFFFu32 }
+        out[w] = b
+        w += 1
+        i += 1
+        if depth == 0i32 {
+            return w.to_u32()
+        }
+        if depth < 0i32 {
+            return 0u32
+        }
+    }
+    0u32
+}
+
+@derive(Copy)
+priv struct ChunkSpan {
+    start: u64
+    end: u64
+    score: u32
+    picked: bool
+}
+
+priv fn bit_for_lower(b: u8) -> u64 {
+    if b >= 'a' && b <= 'z' {
+        return 1u64 << (b - 'a').to_u64()
+    }
+    if b >= '0' && b <= '9' {
+        return 1u64 << (26u64 + (b - '0').to_u64())
+    }
+    0u64
+}
+
+priv fn eq_ci_at(notes: [u8], pos: u64, term: [u8]) -> bool {
+    let tlen = term.len()
+    if pos + tlen > notes.len() {
+        return false
+    }
+    for j in 1..tlen {
+        if ascii_lower_byte(notes[pos + j]) != term[j] {
+            return false
+        }
+    }
+    true
+}
+
+/// Fast single-pass relevance-ranked note compactor for AI prompts (quizzes, exams, tutor context).
+/// Uses a 64-bit first-character bitmask so non-matching bytes skip all keyword comparisons in 1 CPU cycle,
+/// scanning the entire note in a single zero-GC linear pass.
+pub fn extract_ai_excerpt_bytes(notes: [u8], query: [u8], max_bytes: u32, mut out: [u8]) -> u32 {
+    let n = notes.len()
+    let budget = max_bytes.to_u64()
+    let cap = if budget < out.len() { budget } else { out.len() }
+    if n == 0 || cap == 0 {
+        return 0u32
+    }
+    if n <= cap {
+        for i in 0..n {
+            out[i] = notes[i]
+        }
+        return n.to_u32()
+    }
+
+    // Extract up to 16 lowercase query keywords (len >= 3) and build a 64-bit first-char filter mask
+    let qbuf: [u8; 256] = [0u8; 256]
+    let qlen: u64 = 0
+    for i in 0..query.len() {
+        if qlen >= 256 { break }
+        qbuf[qlen] = ascii_lower_byte(query[i])
+        qlen += 1
+    }
+    let k_starts: [u64; 16] = [0; 16]
+    let k_ends: [u64; 16] = [0; 16]
+    let k_first: [u8; 16] = [0u8; 16]
+    let k_count: u64 = 0
+    let first_mask: u64 = 0u64
+    let qi: u64 = 0
+    while qi < qlen && k_count < 16 {
+        while qi < qlen && !is_word_byte(qbuf[qi]) {
+            qi += 1
+        }
+        let s = qi
+        while qi < qlen && is_word_byte(qbuf[qi]) {
+            qi += 1
+        }
+        if qi - s >= 3 {
+            k_starts[k_count] = s
+            k_ends[k_count] = qi
+            let fb = qbuf[s]
+            k_first[k_count] = fb
+            first_mask |= bit_for_lower(fb)
+            k_count += 1
+        }
+    }
+
+    // Single linear pass: split into paragraphs AND score each paragraph simultaneously!
+    let chunks: Vec<ChunkSpan> = Vec.with_capacity(64)
+    let pos: u64 = 0
+    while pos < n && chunks.len() < 256 {
+        while pos < n && (notes[pos] == '\n' || notes[pos] == '\r' || notes[pos] == ' ') {
+            pos += 1
+        }
+        if pos >= n { break }
+        let start = pos
+        let end = pos
+        let hits: [u8; 16] = [0u8; 16]
+        let prev_word = false
+
+        while end < n {
+            let b = notes[end]
+            if b == '\n' {
+                if end + 1 < n && notes[end + 1] == '\n' {
+                    break
+                }
+                if end - start >= 900 {
+                    break
+                }
+                prev_word = false
+                end += 1
+                continue
+            }
+            let lower = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+            let wb = (lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9')
+            // Only test keywords at word boundaries when the first character is in `first_mask`
+            if wb && !prev_word && k_count > 0 {
+                let bit = bit_for_lower(lower)
+                if (first_mask & bit) != 0u64 {
+                    for ki in 0..k_count {
+                        if k_first[ki] == lower && hits[ki] < 6u8 {
+                            let term = qbuf[k_starts[ki]..k_ends[ki]]
+                            if eq_ci_at(notes, end, term) {
+                                hits[ki] += 1u8
+                            }
+                        }
+                    }
+                }
+            }
+            prev_word = wb
+            end += 1
+        }
+
+        if end > start {
+            let score: u32 = 1u32
+            let distinct_hits: u32 = 0u32
+            for ki in 0..k_count {
+                let h = hits[ki].to_u32()
+                if h > 0u32 {
+                    distinct_hits += 1u32
+                    score += 6u32 + (h - 1u32) * 2u32
+                }
+            }
+            if distinct_hits >= 2u32 {
+                score += distinct_hits * 5u32
+            }
+            if chunks.len() < 2 {
+                score += 2u32
+            }
+            chunks.push(ChunkSpan { start, end, score, picked: false })
+        }
+        pos = end + 1
+    }
+
+    if chunks.len() == 0 {
+        let take = if n < cap { n } else { cap }
+        for i in 0..take {
+            out[i] = notes[i]
+        }
+        return take.to_u32()
+    }
+
+    // Greedily pick highest-scoring chunks until budget is filled
+    let used: u64 = 0
+    let c_len = chunks.len()
+    loop {
+        let best_idx: u64 = c_len
+        let best_score: u32 = 0u32
+        for i in 0..c_len {
+            if !chunks[i].picked {
+                let len = chunks[i].end - chunks[i].start
+                let need = len + (if used > 0 { 2 } else { 0 })
+                if used + need <= cap && chunks[i].score > best_score {
+                    best_score = chunks[i].score
+                    best_idx = i
+                }
+            }
+        }
+        if best_idx == c_len {
+            break
+        }
+        let len = chunks[best_idx].end - chunks[best_idx].start
+        used += len + (if used > 0 { 2 } else { 0 })
+        chunks[best_idx].picked = true
+    }
+
+    // Emit picked chunks in original document order
+    let w: u64 = 0
+    for i in 0..c_len {
+        if chunks[i].picked {
+            if w > 0 {
+                if w + 2 > cap { break }
+                out[w] = '\n'
+                out[w + 1] = '\n'
+                w += 2
+            }
+            let s = chunks[i].start
+            let e = chunks[i].end
+            for j in s..e {
+                if w >= cap { break }
+                out[w] = notes[j]
+                w += 1
+            }
+        }
+    }
+
+    if w == 0 {
+        let take = if n < cap { n } else { cap }
+        for i in 0..take {
+            out[i] = notes[i]
+        }
+        return take.to_u32()
+    }
+    w.to_u32()
+}
+
+priv fn has_substring_ci(hay: [u8], needle: [u8]) -> bool {
+    if needle.len() == 0 || hay.len() < needle.len() { return false }
+    let limit = hay.len() - needle.len() + 1
+    for i in 0..limit {
+        if ascii_lower_byte(hay[i]) == needle[0] && eq_ci_at(hay, i, needle) {
+            return true
+        }
+    }
+    false
+}
+
+test "clean_ai_json_bytes extracts fenced JSON and repairs raw newlines" {
+    let raw = std.bytes.of_str("Here you go:\n```json\n{\"prompt\":\"Line 1\nLine 2\",\"answer\":2}\n```\nDone")
+    let out: [u8; 128] = [0u8; 128]
+    let n = clean_ai_json_bytes(raw.view_of(), mut out[0..128])
+    let exp = std.bytes.of_str("{\"prompt\":\"Line 1\\nLine 2\",\"answer\":2}")
+    assert n.to_u64() == exp.len()
+    for i in 0..exp.len() {
+        assert out[i] == exp[i]
+    }
+}
+
+test "extract_ai_excerpt_bytes picks topic-relevant paragraphs within budget" {
+    let notes = std.bytes.of_str("Intro to Biology.\n\nOsmosis moves water across a semi-permeable membrane.\n\nMitosis divides a somatic cell into two identical diploid daughter cells during prophase, metaphase, anaphase, and telophase.\n\nRocks are igneous or sedimentary.")
+    let query = std.bytes.of_str("mitosis metaphase anaphase")
+    let out: [u8; 180] = [0u8; 180]
+    let n = extract_ai_excerpt_bytes(notes.view_of(), query.view_of(), 150u32, mut out[0..180])
+    assert n > 50u32
+    assert n <= 150u32
+    let needle = std.bytes.of_str("mitosis")
+    assert has_substring_ci(out[0..n.to_u64()], needle.view_of())
+}

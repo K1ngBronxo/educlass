@@ -1,0 +1,58 @@
+namespace educlass_fast
+
+// WebAssembly C-ABI exports for EduClass (`wasm32-unknown-unknown --emit cdylib`).
+// Zero `unsafe`, zero host imports, zero GC.
+
+@export("ec_keep_latex")
+pub fn ec_keep_latex(input: [u8], mut out: [u8]) -> u32 {
+    keep_latex_bytes(input, mut out)
+}
+
+@export("ec_search_schools")
+pub fn ec_search_schools(index: [u8], query: [u8], max: u32, mut out_indices: [u32]) -> u32 {
+    search_schools_index(index, query, max, mut out_indices)
+}
+
+@export("ec_eval_formula_grid")
+pub fn ec_eval_formula_grid(expr: [u8], x_min: f64, x_max: f64, count: u32, degrees: u32, mut out_y: [f64]) -> i32 {
+    eval_formula_grid(expr, x_min, x_max, count, degrees, mut out_y)
+}
+
+@export("ec_normalize_notes")
+pub fn ec_normalize_notes(input: [u8], mut out: [u8]) -> u32 {
+    normalize_notes_bytes(input, mut out)
+}
+
+@export("ec_fast_hash64")
+pub fn ec_fast_hash64(input: [u8]) -> u64 {
+    fast_hash64(input)
+}
+
+@export("ec_clean_ai_json")
+pub fn ec_clean_ai_json(input: [u8], mut out: [u8]) -> u32 {
+    clean_ai_json_bytes(input, mut out)
+}
+
+@export("ec_extract_ai_excerpt")
+pub fn ec_extract_ai_excerpt(notes: [u8], query: [u8], max_bytes: u32, mut out: [u8]) -> u32 {
+    extract_ai_excerpt_bytes(notes, query, max_bytes, mut out)
+}
+
+/// Keep-alive anchor for cdylib link closure: references every `@export` symbol.
+@export("ec_root")
+pub fn ec_root(flag: u32) -> u32 {
+    if flag == 0x4544_5531u32 {
+        let one: [u8; 1] = [0u8]
+        let out_b: [u8; 2] = [0u8; 2]
+        let out_u: [u32; 1] = [0u32; 1]
+        let out_f: [f64; 1] = [0.0; 1]
+        let _ = ec_keep_latex(one, mut out_b)
+        let _ = ec_search_schools(one, one, 1u32, mut out_u)
+        let _ = ec_eval_formula_grid(one, 0.0, 1.0, 1u32, 0u32, mut out_f)
+        let _ = ec_normalize_notes(one, mut out_b)
+        let _ = ec_fast_hash64(one)
+        let _ = ec_clean_ai_json(one, mut out_b)
+        let _ = ec_extract_ai_excerpt(one, one, 2u32, mut out_b)
+    }
+    0x4544_5531u32
+}

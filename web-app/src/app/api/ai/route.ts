@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { bloodNormalizeNotes } from "@/lib/blood-wasm";
 import { cleanCards, cleanQuestions, cleanReflection, cleanTopics } from "@/lib/clean";
 import { studentAI, askJson, TutorError } from "@/lib/server/gemini";
 import {
@@ -46,7 +47,8 @@ const tasks: Record<string, (body: Body, ai: Awaited<ReturnType<typeof studentAI
   },
 
   async topics(body, ai) {
-    const text = str(body.text, 120_000);
+    const rawText = str(body.text, 120_000);
+    const text = bloodNormalizeNotes(rawText) ?? rawText;
     if (text.length < 40) throw new TutorError("There is not enough text here to find topics.", 400);
     const raw = await askJson(ai, {
       system: SYSTEM,

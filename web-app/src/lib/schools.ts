@@ -43,8 +43,17 @@ const SAME: Record<string, string[]> = {
   saint: ["st"],
 };
 
+import { bloodSearchSchoolIndices } from "./blood-wasm.ts";
+
 /** Best matches first. Every word typed has to match the name, town or region. */
 export function searchSchools(rows: SchoolRow[], regions: string[], query: string, max = 30): School[] {
+  const fastIdx = bloodSearchSchoolIndices(rows, regions, query, max);
+  if (fastIdx !== null) {
+    return fastIdx.map((i) => {
+      const [name, town, r] = rows[i];
+      return { name, town, region: regions[r] };
+    });
+  }
   const words = plain(query).split(" ").filter(Boolean);
   if (!words.length) return [];
   const found: { school: School; score: number }[] = [];

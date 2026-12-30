@@ -1,0 +1,8 @@
+Package {
+    name: "educlass_fast"
+    version: "0.1.0"
+    entry: "educlass_fast.ec_root"
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["ec_*"] }
+}

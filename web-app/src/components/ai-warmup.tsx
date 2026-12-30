@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
+import { preloadBloodWasm } from "@/lib/blood-wasm";
 
 const WARM_INTERVAL_MS = 3.5 * 60_000;
 const ROUTES = ["/api/warmup", "/api/ai", "/api/exams", "/api/tutor"] as const;
 
 /**
  * Silently keeps Vercel AI route lambdas & TLS sockets warm while the student is active
- * in EduClass (zero Gemini token/quota usage). Eliminates serverless cold-start delays.
+ * in EduClass (zero Gemini token/quota usage) and preloads the Blood WASM accelerator.
  */
 export function AIWarmupPinger() {
   useEffect(() => {
+    void preloadBloodWasm();
     let lastPing = 0;
     const pingAll = () => {
       if (document.visibilityState !== "visible") return;

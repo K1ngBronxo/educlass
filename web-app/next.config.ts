@@ -38,6 +38,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: {
+    "/api/**": ["./public/wasm/educlass_fast.wasm"],
+  },
   async headers() {
     return [
       {
