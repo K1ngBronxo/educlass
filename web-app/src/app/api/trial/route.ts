@@ -9,7 +9,7 @@ import {
 } from "@/lib/auth-server";
 import { allow, changeTrial, dbReady, trial } from "@/lib/server/db";
 import { isBridgeOn, isTrialExempt, seal, trialStatus, unseal } from "@/lib/server/trial";
-import { autoProvision, projects, provision } from "@/lib/server/cloud";
+import { autoProvision, CloudError, projects, provision } from "@/lib/server/cloud";
 import { model } from "@/lib/server/gemini";
 
 export const maxDuration = 60;
@@ -148,7 +148,9 @@ async function handle(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     return await handle(req);
-  } catch {
+  } catch (err) {
+    if (err instanceof CloudError) return error(err.message);
+    console.error("Trial setup error:", err instanceof Error ? err.name + ": " + err.message : "unknown");
     return error(
       "Google setup failed. Check Cloud permissions and remove any unused Educlass key in Google Cloud before retrying.",
     );

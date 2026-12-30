@@ -9,7 +9,7 @@ import {
   trialStatus,
   unseal,
 } from "../src/lib/server/trial.ts";
-import { autoProvision, provision } from "../src/lib/server/cloud.ts";
+import { autoProvision, CloudError, eligible, provision } from "../src/lib/server/cloud.ts";
 
 test("credentials are bound to their student and purpose", () => {
   process.env.TRIAL_SECRET = "ab".repeat(32);
@@ -179,4 +179,38 @@ test("autoProvision rolls back key when live Gemini verification fails", async (
   assert.equal(res.provisioned, false);
   assert.equal(saved, false);
   assert.equal(rolledBack, true);
+});
+
+test("eligible accepts proto3 billingInfo where billingEnabled is omitted for unbilled projects", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url.includes("/billingInfo")) {
+      return Response.json({ name: "projects/123/billingInfo", projectId: "free-proj" });
+    }
+    if (url.includes("/services/")) return Response.json({ state: "ENABLED" });
+    return Response.json({});
+  });
+  assert.equal(await eligible("token", "123"), true);
+});
+
+test("autoProvision surfaces disabled Google Cloud API in CloudError", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      {
+        error: {
+          code: 403,
+          status: "PERMISSION_DENIED",
+          message: "Cloud Resource Manager API has not been used in project 123 before or it is disabled.",
+          details: [{ reason: "SERVICE_DISABLED", metadata: { service: "cloudresourcemanager.googleapis.com" } }],
+        },
+      },
+      { status: 403 },
+    ),
+  );
+  await assert.rejects(
+    () => autoProvision("token", "gemini-helium", async () => true),
+    (err: unknown) =>
+      err instanceof CloudError &&
+      err.reason === "SERVICE_DISABLED" &&
+      err.message.includes("Cloud Resource Manager API (cloudresourcemanager.googleapis.com)"),
+  );
 });

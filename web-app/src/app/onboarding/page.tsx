@@ -1007,6 +1007,8 @@ function GoalDial({ goal, onChange }: { goal: string; onChange: (id: string) => 
 }
 
 function Building({ name, style, ready, onDone }: { name: string; style: Profile["style"]; ready: boolean; onDone: () => void }) {
+  const { bridge, trialExempt, trialStatus } = useSession();
+  const skipAI = bridge && !trialExempt && trialStatus !== "active";
   const [problem, setProblem] = useState("");
   const [turn, setTurn] = useState(0);
   const started = useRef(-1);
@@ -1019,13 +1021,14 @@ function Building({ name, style, ready, onDone }: { name: string; style: Profile
     started.current = turn;
     setProblem("");
     // Coming back here after a plan was made should not add the same topics twice.
-    const least = new Promise((r) => setTimeout(r, 1600));
-    const work = had.current ? Promise.resolve() : startPath();
+    // When the trial bridge is on and the user hasn't allowed Gemini yet, defer topic generation until after Google sign-in + Allow.
+    const least = new Promise((r) => setTimeout(r, skipAI ? 600 : 1600));
+    const work = had.current || skipAI ? Promise.resolve() : startPath();
     Promise.all([work, least]).then(
       () => done.current(),
       (err) => setProblem(problemText(err)),
     );
-  }, [turn]);
+  }, [turn, skipAI]);
 
   return (
     <div className="grid min-h-[70dvh] place-content-center justify-items-center text-center">
