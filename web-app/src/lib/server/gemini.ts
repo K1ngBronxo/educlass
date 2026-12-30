@@ -1,12 +1,14 @@
 import "server-only";
+import { createHash } from "node:crypto";
+import { FlashRouter, type Task } from "./flash-router";
 import { GoogleGenAI } from "@google/genai";
 import { ThinkingLevel, type Content, type GenerateContentConfig } from "@google/genai";
 
 import { bloodCleanAiJson } from "@/lib/blood-wasm";
 import { isBridgeOn, isTrialExempt, trialStatus, unseal } from "./trial";
 import { dbReady, trial } from "./db";
-import { GEMINI_MODEL, flashEffort, newestFlash, thinkingLevelFor, type Effort } from "./gemini-policy";
-import { tutorStream, tutorFailure, TutorError } from "./tutor-stream";
+import { GEMINI_MODEL, flashEffort, thinkingLevelFor, type Effort } from "./gemini-policy";
+import { routeStream, tutorFailure, TutorError } from "./tutor-stream";
 
 export const model = () => GEMINI_MODEL;
 const key = () => (process.env.GEMINI_API_KEY || "").trim();
@@ -26,12 +28,28 @@ export interface Turn {
   photos?: Photo[];
 }
 
+// Never pool Google clients. Expire metadata after idle periods and bound memory
+// even on a long-lived server handling many distinct students.
+const states = new Map<string, { router: FlashRouter; expires: number }>();
+const clients = new WeakMap<GoogleGenAI, FlashRouter>();
+export function geminiClient(apiKey: string) {
+  const id = createHash("sha256").update(apiKey).digest("hex");
+  const state = states.get(id);
+  const router = state && state.expires > Date.now() ? state.router : new FlashRouter();
+  states.delete(id);
+  if (states.size >= 128) states.delete(states.keys().next().value!);
+  states.set(id, { router, expires: Date.now() + 600_000 });
+  const ai = new GoogleGenAI({ apiVersion: "v1beta", apiKey });
+  clients.set(ai, router);
+  return ai;
+}
+
 export async function studentAI(session: { uid: string; email?: string; provider?: string }) {
   if (!aiReady()) throw new TutorError("The tutor is not switched on yet.", 503);
   if (!isBridgeOn() || isTrialExempt(session)) {
     const apiKey = key();
     if (!apiKey) throw new TutorError("The tutor is not switched on yet.", 503);
-    return new GoogleGenAI({ apiVersion: "v1beta", apiKey });
+    return geminiClient(apiKey);
   }
   if (session.provider !== "google") {
     throw new TutorError("Allow the tutor to use its best features with Google sign-in first.", 403);
@@ -43,7 +61,7 @@ export async function studentAI(session: { uid: string; email?: string; provider
   if (!row || trialStatus(row) !== "active")
     throw new TutorError("Allow the tutor to use its best features before continuing.", 403);
   try {
-    return new GoogleGenAI({ apiVersion: "v1beta", apiKey: unseal(session.uid, row.ciphertext) });
+    return geminiClient(unseal(session.uid, row.ciphertext));
   } catch {
     throw new TutorError("Your saved Gemini connection could not be opened. Contact EduClass support.", 503);
   }
@@ -56,89 +74,107 @@ function contents(turns: Turn[]): Content[] {
   }));
 }
 
-// Each studentAI instance belongs to one request. Parallel exam batches can share discovery.
-const discovered = new WeakMap<GoogleGenAI, Promise<string | undefined>>();
 async function discover(ai: GoogleGenAI, signal: AbortSignal) {
-  const list = await ai.models.list({ config: { pageSize: 1000, abortSignal: signal } });
+  const list = await ai.models.list({
+    config: { pageSize: 1000, abortSignal: signal, httpOptions: { retryOptions: { attempts: 1 } } },
+  });
   const models = [];
   for await (const entry of list) models.push(entry);
-  return newestFlash(models);
+  return models;
 }
 
-async function flash<T>(ai: GoogleGenAI, signal: AbortSignal, effort: Effort,
-  run: (name: string, config: GenerateContentConfig) => Promise<T>, resolveLatest = false): Promise<T> {
-  const latest = async () => {
-    const pending = discovered.get(ai) ?? discover(ai, signal);
-    discovered.set(ai, pending);
-    return pending;
-  };
-  const generate = async (name: string) => {
-    const config: GenerateContentConfig = {
-      abortSignal: signal,
-      httpOptions: { retryOptions: { attempts: 1 } },
-    };
-    const level = flashEffort(name, effort);
-    if (!level) return run(name, config);
-    try {
-      return await run(name, { ...config, thinkingConfig: { thinkingLevel: level.toUpperCase() as ThinkingLevel } });
-    } catch (err) {
-      const error = err as { status?: number; message?: string };
-      if (signal.aborted || error?.status !== 400 || !/thinking/i.test(error.message ?? "")) throw err;
-      return run(name, config);
-    }
-  };
-  if (resolveLatest) {
-    const name = await latest().catch(() => undefined);
-    signal.throwIfAborted();
-    return generate(name ?? model());
-  }
-  try {
-    return await generate(model());
-  } catch (err) {
-    if ((err as { status?: number })?.status !== 404 || signal.aborted) throw err;
-    const name = await latest();
-    if (!name) throw err;
-    return generate(name);
-  }
+async function* routed(
+  ai: GoogleGenAI,
+  task: Task,
+  effort: Effort,
+  deadline: AbortSignal,
+  request: { contents: Content[]; config: GenerateContentConfig },
+) {
+  if (deadline.aborted) throw tutorFailure(deadline.reason);
+  const router = clients.get(ai) ?? new FlashRouter();
+  const choices = await router.candidates((signal) => discover(ai, signal), task);
+  const models = choices.slice(0, task === "json" ? 2 : 3);
+  const routes = models.map((name, i) => ({
+    name,
+    firstTextMs:
+      i === models.length - 1
+        ? 30_000
+        : task === "json"
+          ? 16_000
+          : task === "quick"
+            ? i === 0
+              ? 3200
+              : 5500
+            : i === 0
+              ? 7000
+              : 9500,
+    open: async (signal: AbortSignal) => {
+      const level = flashEffort(name, effort);
+      const send = async (thinking: boolean) => {
+        const config: GenerateContentConfig = {
+          ...request.config,
+          abortSignal: signal,
+          httpOptions: { retryOptions: { attempts: 1 } },
+          ...(thinking && level ? { thinkingConfig: { thinkingLevel: level.toUpperCase() as ThinkingLevel } } : {}),
+        };
+        const params = { model: name, contents: request.contents, config };
+        if (task !== "json") return ai.models.generateContentStream(params);
+        const response = await ai.models.generateContent(params);
+        return (async function* () {
+          yield response;
+        })();
+      };
+      try {
+        return await send(true);
+      } catch (err) {
+        const error = err as { status?: number; message?: string };
+        if (!level || signal.aborted || error?.status !== 400 || !/thinking/i.test(error.message ?? "")) throw err;
+        return send(false);
+      }
+    },
+  }));
+  yield* routeStream(routes, deadline, (name, latency) => router.record(task, name, latency));
 }
 
 export function streamReply(ai: GoogleGenAI, system: string, turns: Turn[], signal: AbortSignal) {
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(50_000)]);
-  const input = contents(turns);
   const effort = thinkingLevelFor(turns);
-  const request = (model: string, config: GenerateContentConfig) => ({
-    model, contents: input, config: { ...config, systemInstruction: system, maxOutputTokens: 1600 },
-  });
-  return tutorStream(
-    (first) => flash(ai, first, effort, (name, config) => ai.models.generateContentStream(request(name, config))),
-    async () => (await flash(ai, deadline, effort, (name, config) => ai.models.generateContent(request(name, config)), true)).text,
-    deadline,
+  return routed(
+    ai,
+    effort === "minimal" ? "quick" : "deep",
+    effort,
+    AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
+    {
+      contents: contents(turns),
+      config: { systemInstruction: system, maxOutputTokens: 1600 },
+    },
   );
 }
 
 /** Asks for JSON that follows `schema` and returns it parsed. */
-export async function askJson(ai: GoogleGenAI, opts: {
-  system: string;
-  prompt: string;
-  schema: object;
-  photos?: Photo[];
-  effort?: Effort;
-  maxOutputTokens?: number;
-}): Promise<unknown> {
+export async function askJson(
+  ai: GoogleGenAI,
+  opts: {
+    system: string;
+    prompt: string;
+    schema: object;
+    photos?: Photo[];
+    effort?: Effort;
+    maxOutputTokens?: number;
+  },
+): Promise<unknown> {
   try {
-    const res = await flash(ai, AbortSignal.timeout(50_000), opts.effort ?? "minimal",
-      (model, config) => ai.models.generateContent({
-        model,
-        contents: contents([{ role: "student", text: opts.prompt, photos: opts.photos }]),
-        config: {
-          ...config,
-          systemInstruction: opts.system,
-          responseMimeType: "application/json",
-          responseJsonSchema: opts.schema,
-          maxOutputTokens: opts.maxOutputTokens ?? 4096,
-        },
-      }));
-    const text = (res.text ?? "").trim();
+    const response = routed(ai, "json", opts.effort ?? "minimal", AbortSignal.timeout(50_000), {
+      contents: contents([{ role: "student", text: opts.prompt, photos: opts.photos }]),
+      config: {
+        systemInstruction: opts.system,
+        responseMimeType: "application/json",
+        responseJsonSchema: opts.schema,
+        maxOutputTokens: opts.maxOutputTokens ?? 4096,
+      },
+    });
+    let text = "";
+    for await (const chunk of response) text += chunk;
+    text = text.trim();
     if (!text) throw new TutorError("The tutor sent back an empty answer. Try again.", 502);
     try {
       return JSON.parse(text);

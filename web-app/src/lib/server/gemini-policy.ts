@@ -43,7 +43,7 @@ export function thinkingLevelFor(turns: TurnLike[]): Effort {
  * for the rolling alias while retaining MINIMAL on compatible older releases. */
 export function flashEffort(name: string, effort: Effort): Effort | undefined {
   if (/^gemini-2\./.test(name)) return undefined;
-  if (effort === "minimal" && name !== "gemini-3.6-flash") return "low";
+  if (effort === "minimal" && name !== "gemini-3.6-flash" && !name.includes("flash-lite")) return "low";
   return effort;
 }
 

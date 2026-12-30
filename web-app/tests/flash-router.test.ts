@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { FlashRouter, flashChoices } from "../src/lib/server/flash-router.ts";
+import { routeStream } from "../src/lib/server/tutor-stream.ts";
+
+const names = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"];
+const list = async () => names.map((name) => ({ name: "models/" + name, supportedActions: ["generateContent"] }));
+test("prefers newest full Flash with current Lite and earlier full Flash as alternatives", async () => {
+  const bad = ["gemini-9-pro", "gemini-9-flash-preview", "gemini-9-flash-image"].map((name) => ({
+    name,
+    supportedActions: ["generateContent"],
+  }));
+  assert.deepEqual(
+    flashChoices([...(await list()), ...bad, { name: "gemini-8-flash", supportedActions: ["embedContent"] }]),
+    names,
+  );
+});
+
+test("metadata coalesces, slow routes lose priority, and cooldowns are isolated", async () => {
+  const router = new FlashRouter();
+  let calls = 0;
+  async function load() {
+    calls++;
+    return list();
+  }
+  await Promise.all([router.candidates(load, "quick"), router.candidates(load, "quick")]);
+  router.record("quick", names[0], 2900);
+  assert.equal((await router.candidates(load, "quick"))[0], names[1]);
+  router.record("quick", names[1], 150);
+  router.record("quick", names[0], null);
+  assert.equal((await router.candidates(load, "quick"))[0], names[1]);
+  assert.equal((await router.candidates(load, "deep"))[0], names[0]);
+  assert.equal(calls, 1);
+  assert.equal((await new FlashRouter().candidates(list, "quick"))[0], names[0]);
+});
+test("provider overload and a hung model move to a third route without duplicate output", async () => {
+  const attempts: string[] = [];
+  const answer = routeStream(
+    names.map((name, i) => ({
+      name,
+      firstTextMs: 25,
+      open: async () => {
+        if (i === 0) throw { status: 503 };
+        if (i === 1) return new Promise<never>(() => {});
+        return (async function* () {
+          yield { text: "Accra" };
+        })();
+      },
+    })),
+    new AbortController().signal,
+    (name) => attempts.push(name),
+  );
+  assert.deepEqual(await Array.fromAsync(answer), ["Accra"]);
+  assert.deepEqual(attempts, names);
+});
