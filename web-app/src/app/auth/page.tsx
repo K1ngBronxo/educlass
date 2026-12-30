@@ -54,6 +54,15 @@ export default function AuthPage() {
             {guest ? "Not now" : "I am new here"}
           </LinkButton>
         )}
+        <p className="mt-8 text-center text-[14px] text-ink-3">
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-ink">
+            Privacy Policy
+          </Link>{" "}
+          ·{" "}
+          <Link href="/terms" className="underline underline-offset-4 hover:text-ink">
+            Terms of Service
+          </Link>
+        </p>
       </main>
     </div>
   );
