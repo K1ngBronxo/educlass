@@ -20,7 +20,14 @@ export function flashChoices(models: Model[]) {
   const ordered = [...names].sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
   const full = ordered.filter((n) => !n.includes("-lite"));
   const lite = ordered.filter((n) => n.includes("-lite"));
-  return [full[0], lite[0], ...full.slice(1), ...lite.slice(1)].filter((x): x is string => !!x);
+  // Alternate families so the final text fallback can use a second fast model
+  // rather than two consecutive full models with similar capacity constraints.
+  const routes: string[] = [];
+  for (let i = 0; i < Math.max(full.length, lite.length); i++) {
+    if (full[i]) routes.push(full[i]);
+    if (lite[i]) routes.push(lite[i]);
+  }
+  return routes;
 }
 
 // Per credential, in-memory only. Cache metadata, never prompts, replies or keys.
@@ -52,7 +59,11 @@ export class FlashRouter {
     const now = Date.now();
     const choices = this.names.length ? [...this.names] : [GEMINI_MODEL, "gemini-flash-lite-latest"];
     const lite = choices.findIndex((name) => name.includes("-lite"));
-    if ((task === "quick" || task === "deep") && lite > 0) choices.unshift(...choices.splice(lite, 1));
+    if (task === "quick" || task === "deep") {
+      if (lite > 0) choices.unshift(...choices.splice(lite, 1));
+      const nextLite = choices.findIndex((name, i) => i > 1 && name.includes("-lite"));
+      if (nextLite > 2) choices.splice(2, 0, ...choices.splice(nextLite, 1));
+    }
     const score = (model: string) => {
       const sample = this.health.get(task + ":" + model);
       const cooling = (sample?.retryAt ?? 0) > now;

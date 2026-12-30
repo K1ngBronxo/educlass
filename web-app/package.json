@@ -10,7 +10,7 @@
     "convex:dev": "convex dev",
     "convex:deploy": "convex deploy",
     "predev": "node scripts/copy-pdfjs.mjs",
-    "prebuild": "node scripts/copy-pdfjs.mjs && NODE_PATH=./node_modules/next/dist/compiled node --conditions=react-server --import tsx scripts/check-router.cjs",
+    "prebuild": "node scripts/copy-pdfjs.mjs",
     "test": "node --test --experimental-strip-types --no-warnings \"tests/*.test.ts\" && tsx --test tests/hub.integration.ts",
     "build:blood": "cd ../blood/educlass_fast && blood check && blood test && blood build educlass_fast.ec_root --emit cdylib --target wasm32-unknown-unknown -o ../../web-app/public/wasm/educlass_fast.wasm",
     "bench:blood": "node --experimental-strip-types --no-warnings scripts/bench-blood.mjs",

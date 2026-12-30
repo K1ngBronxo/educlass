@@ -110,3 +110,12 @@ test("SDK streaming array errors retain the named model quota scope", async () =
   ];
   assert.deepEqual(await Array.fromAsync(routeStream(routes, new AbortController().signal, () => {})), ["ready"]);
 });
+
+test("text routing offers a second Lite option when full Flash is busy", async () => {
+  const load = async () => [
+    ...(await list()),
+    { name: "gemini-3.1-flash-lite", supportedActions: ["generateContent"] },
+  ];
+  const order = await new FlashRouter().candidates(load, "deep");
+  assert.deepEqual(order.slice(0, 3), [names[1], names[0], "gemini-3.1-flash-lite"]);
+});
