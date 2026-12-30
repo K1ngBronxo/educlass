@@ -108,7 +108,7 @@ function materialBlock(ctx: TutorContext): string {
 export function tutorSystem(ctx: TutorContext, stage?: Stage, visual = false): string {
   const mode = stage
     ? `${STAGES[stage]}\n${stage === "check" ? "" : READY}`
-    : `The student has opened a free conversation. Help with whatever they bring. If they send a problem, work through it with them step by step and check in after each step, unless they ask to see the full solution. If the message is vague, ask one question to find out what they need.`;
+    : `The student has opened a free conversation. Help with whatever they bring. When they explicitly request a full solution, worked example or final answer, give the complete calculation and final result in this reply. Check the result by substitution when applicable. Otherwise, guide them through problems one step at a time and check in after each step. If the message is vague, ask one question to find out what they need.`;
   return [VOICE, visual ? "" : PLAIN, STYLE[ctx.profile.style], studentBlock(ctx), topicBlock(ctx), materialBlock(ctx), mode].filter(Boolean).join("\n\n");
 }
 

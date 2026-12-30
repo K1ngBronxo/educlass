@@ -29,7 +29,7 @@ async function verify(){
       first ||= Date.now()-start;
       text+=chunk;
     }
-    trace.push(/\b13\b/i.test(text)?"answered":/\b91\b/.test(text)?"partial":"unexpected",first);
+    trace.push(/\b13\b/i.test(text)?"answered":/\b91\b/.test(text)?"partial":"unexpected",first,text.length,/\?/.test(text)?"question":"statement");
   }catch(e){trace.push("failed",Number(e.status)||"error");}
   return trace.join("/");
 }
