@@ -25,11 +25,11 @@ async function verify(){
   };
   let text="",first=0;
   try{
-    for await(const chunk of streamReply(ai,tutorSystem(readContext({})),[{role:"student",text:"Solve 7x + 9 = 100. Show the calculation and give the final value of x."}],AbortSignal.timeout(48000))){
+    for await(const chunk of streamReply(ai,tutorSystem(readContext({})),[{role:"student",text:"I want a complete worked solution from start to finish, including the final numerical answer. Solve 7x + 9 = 100. Write the final value of x in digits."}],AbortSignal.timeout(48000))){
       first ||= Date.now()-start;
       text+=chunk;
     }
-    trace.push(/\b13\b/i.test(text)?"answered":"unexpected",first);
+    trace.push(/\b13\b/i.test(text)?"answered":/\b91\b/.test(text)?"partial":"unexpected",first);
   }catch(e){trace.push("failed",Number(e.status)||"error");}
   return trace.join("/");
 }

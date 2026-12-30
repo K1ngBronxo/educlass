@@ -15,7 +15,10 @@ npm run dev
 ## Settings
 
 Every setting is described in `.env.example`.
-All Tutor and study requests use Google’s rolling `gemini-flash-latest` alias, including automatic retries and API key verification.
+
+The Tutor and study tools select stable Gemini Flash models that the connected project lists for text generation. Text chat starts with the newest Flash-Lite, with separate timing histories for quick questions and longer explanations. Photos and structured study tasks start with the newest full Flash. Each warm server ranks later requests by recent response times and failures for that credential and task. When discovery fails, the router uses the last known catalogue or Google's rolling Flash aliases. Key verification starts with `gemini-flash-latest`.
+
+Chat can try up to three models before the first visible text. Structured tasks can try two per batch. These are sequential attempts using the same credential. Google may count cancelled attempts toward quota. A project-wide limit, refusal or permission error stops generation. Warm-up requests never generate text.
 
 | Setting | Without it |
 | --- | --- |
@@ -43,7 +46,7 @@ Trial mode is off by default. Setting `GEMINI_TRIAL=true` turns it on. It then d
 
 1. Set the production HTTPS origin in `NEXT_PUBLIC_SITE_URL`, configure Google sign-in, and register an additional redirect URI at `<origin>/api/trial`. Configure the OAuth consent screen for `openid` and `https://www.googleapis.com/auth/cloud-platform`. This is broad Cloud access. Use test users during development and complete Google's required verification before release.
 2. Configure Cloud Resource Manager, Cloud Billing, Service Usage and API Keys APIs in the OAuth project. Test with an existing project whose owner has permission to check billing, inspect services and manage keys. Gemini must already be enabled and billing disconnected. The bridge never enables services or billing. It lists up to 100 visible projects.
-3. Deploy the Convex schema and functions. Set the server secrets and URL above. Generate a separate `TRIAL_SECRET` with `openssl rand -hex 32`. Keep it stable and private. Set `GEMINI_MODEL` to a model available on the free tier supporting the app's Interactions API calls.
+3. Deploy the Convex schema and functions. Set the server secrets and URL above. Generate a separate `TRIAL_SECRET` with `openssl rand -hex 32`. Keep it stable and private. Check that the project can use Gemini Flash with the generateContent API.
 4. Sign in, finish onboarding, then choose **Connect Gemini** on Today or You. Review Google access, choose a project and approve key creation. Test both chat and quiz generation. Confirm a second account has no access. End the trial from You and confirm AI requests are denied.
 
 The server requests online OAuth access only. An encrypted HttpOnly setup cookie lasts five minutes. Google consent can remain on the account. A successful model metadata lookup verifies the generated key before storage but cannot guarantee generation quota. Billing is checked at setup only. Enabling it later may cause charges.

@@ -106,8 +106,8 @@ async function* routed(
               ? 3200
               : 5500
             : i === 0
-              ? 7000
-              : 9500,
+              ? 4500
+              : 7500,
     open: async (signal: AbortSignal) => {
       const level = flashEffort(name, effort);
       const send = async (thinking: boolean) => {
@@ -140,7 +140,7 @@ export function streamReply(ai: GoogleGenAI, system: string, turns: Turn[], sign
   const effort = thinkingLevelFor(turns);
   return routed(
     ai,
-    effort === "minimal" ? "quick" : "deep",
+    turns.at(-1)?.photos?.length ? "photo" : effort === "minimal" ? "quick" : "deep",
     effort,
     AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
     {

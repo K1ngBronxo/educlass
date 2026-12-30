@@ -2,7 +2,7 @@ import { GEMINI_MODEL } from "./gemini-policy.ts";
 
 type Model = { name?: string; supportedActions?: string[] };
 type Sample = { latency?: number; retryAt: number; updated: number };
-export type Task = "quick" | "deep" | "json";
+export type Task = "quick" | "deep" | "photo" | "json";
 
 // Use Google's own generation-capable catalogue. Ignore previews and specialist
 // image, audio and live models. Keep the newest member of each family first.
@@ -52,7 +52,7 @@ export class FlashRouter {
     const now = Date.now();
     const choices = this.names.length ? [...this.names] : [GEMINI_MODEL, "gemini-flash-lite-latest"];
     const lite = choices.findIndex((name) => name.includes("-lite"));
-    if (task === "quick" && lite > 0) choices.unshift(...choices.splice(lite, 1));
+    if ((task === "quick" || task === "deep") && lite > 0) choices.unshift(...choices.splice(lite, 1));
     const score = (model: string) => {
       const sample = this.health.get(task + ":" + model);
       const cooling = (sample?.retryAt ?? 0) > now;

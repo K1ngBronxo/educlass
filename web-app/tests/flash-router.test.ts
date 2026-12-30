@@ -32,7 +32,9 @@ test("metadata coalesces, slow routes lose priority, and cooldowns are isolated"
   router.record("quick", names[1], 150);
   router.record("quick", names[0], null);
   assert.equal((await router.candidates(load, "quick"))[0], names[1]);
-  assert.equal((await router.candidates(load, "deep"))[0], names[0]);
+  assert.equal((await router.candidates(load, "deep"))[0], names[1]);
+  assert.equal((await router.candidates(load, "photo"))[0], names[0]);
+  assert.equal((await router.candidates(load, "json"))[0], names[0]);
   assert.equal(calls, 1);
   assert.equal((await new FlashRouter().candidates(list, "quick"))[0], names[1]);
 });
