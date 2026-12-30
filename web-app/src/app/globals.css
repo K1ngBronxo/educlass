@@ -215,6 +215,51 @@
   animation-delay: 0.28s;
 }
 
+@keyframes caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.15; }
+}
+.typing-caret {
+  display: inline-block;
+  width: 0.48rem;
+  height: 1.05em;
+  margin-left: 0.18rem;
+  border-radius: 99px;
+  vertical-align: -0.16em;
+  background: var(--gold);
+  animation: caret-blink 0.85s ease-in-out infinite;
+}
+
+/* App-wide anti-copy lockdown: block text selection everywhere except inside editable inputs/textareas. */
+body[data-anticopy="on"],
+body[data-anticopy="on"] * {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+body[data-anticopy="on"] input,
+body[data-anticopy="on"] textarea,
+body[data-anticopy="on"] [contenteditable="true"] {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+@media print {
+  body[data-anticopy="on"] * {
+    display: none !important;
+  }
+  body[data-anticopy="on"]::after {
+    content: "Printing and copying content from EduClass is disabled.";
+    display: block;
+    padding: 2rem;
+    font-size: 18px;
+    color: #000;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

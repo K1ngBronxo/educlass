@@ -1,30 +1,59 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CodeBox } from "@/components/code-box";
 import { FocusScreen } from "@/components/focus-screen";
 import { SubjectIcon } from "@/components/icons";
-import { LinkButton, Problem, Thinking } from "@/components/ui";
+import { Button, Field, LinkButton, Problem, SelectField, Thinking } from "@/components/ui";
+import { resources } from "@/lib/curriculum";
 import { distinct, shuffle } from "@/lib/games";
 import { useProfile, useSession } from "@/lib/session";
-import { subjectById } from "@/lib/subjects";
+import { curriculumIds, mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
 import { call } from "@/lib/together";
-import { getQuestions, problemText } from "@/lib/tutor";
+import { addTopic, getQuestions, problemText } from "@/lib/tutor";
 import type { Question } from "@/lib/types";
 import { useAll, vault } from "@/lib/vault";
 
 const COUNT = 6;
 
+function quizTopicsFor(subjectId: string): string[] {
+  const ids = new Set(curriculumIds([subjectId]));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const r of resources) {
+    if (!ids.has(r.subject)) continue;
+    for (const t of r.topics) {
+      const clean = t.trim();
+      const key = clean.toLowerCase();
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+  }
+  return out;
+}
+
 export default function LiveQuizPage() {
   const router = useRouter();
   const { accounts } = useSession();
-  const { name } = useProfile();
-  const topics = useAll("topic")
+  const profile = useProfile();
+  const { name } = profile;
+  const allTopics = useAll("topic");
+  const topics = allTopics
     .filter((t) => t.mastery !== null || t.stage !== null)
     .sort((a, b) => (b.lastStudied ?? 0) - (a.lastStudied ?? 0));
+
+  const subjects = useMemo(() => offeredSubjects(profile), [profile]);
+  const defaultSubject = mySubjects(profile)[0] || subjects[0]?.id || "core_maths";
+  const [subjectId, setSubjectId] = useState(defaultSubject);
+  const [topicInput, setTopicInput] = useState("");
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
+
+  const activeSubject = subjects.some((s) => s.id === subjectId) ? subjectId : defaultSubject;
+  const suggestions = useMemo(() => quizTopicsFor(activeSubject), [activeSubject]);
 
   async function start(topicId: string, title: string) {
     setBusy(title);
@@ -43,16 +72,36 @@ export default function LiveQuizPage() {
         title,
         questions: questions.map(({ prompt, options, answer, explanation }) => ({ prompt, options, answer, explanation })),
       });
-      const group=new URLSearchParams(location.search).get("group");
-      if(group&&confirm("Share this quiz code with the room’s group chat?")){
-        try{await call("say",{group,text:"Live quiz · "+title+" · Enter "+code+" under Together to join."})}
-        catch{alert("Could not share automatically. Share the quiz code with your group.")}
+      const group = new URLSearchParams(location.search).get("group");
+      if (group && confirm("Share this quiz code with the room’s group chat?")) {
+        try {
+          await call("say", { group, text: "Live quiz · " + title + " · Enter " + code + " under Together to join." });
+        } catch {
+          alert("Could not share automatically. Share the quiz code with your group.");
+        }
       }
       router.push(`/app/quiz/${code}`);
     } catch (err) {
       setProblem(problemText(err));
       setBusy("");
     }
+  }
+
+  async function startAnyTopic(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const title = topicInput.trim() || suggestions[0] || `${subjectById(activeSubject).name} live quiz`;
+    const match = allTopics.find(
+      (t) => t.subjectId === activeSubject && t.title.trim().toLowerCase() === title.toLowerCase(),
+    );
+    const topicId =
+      match?.id ??
+      addTopic({
+        title,
+        summary: `Live multiplayer quiz on ${title} (${subjectById(activeSubject).name})`,
+        subjectId: activeSubject,
+      });
+    await start(topicId, title);
   }
 
   if (!accounts) {
@@ -71,32 +120,95 @@ export default function LiveQuizPage() {
       <h2 className="text-[34px] md:text-[44px]">Play it together</h2>
       <p className="mt-2 mb-8 text-[18px] text-ink-2">Everyone answers on their own phone. The faster you are right, the more you score.</p>
       <CodeBox quizOnly />
+
       <section className="mt-12 pb-16">
         <h3 className="text-[22px]">Start one yourself</h3>
         {busy ? (
           <div className="mt-6">
             <Thinking label={`Writing questions on ${busy}`} />
           </div>
-        ) : topics.length ? (
-          <>
-            <p className="mt-1 text-ink-2">Pick something you have started learning.</p>
-            {problem && <Problem text={problem} className="mt-4" />}
-            <ul className="mt-4 divide-y divide-line border-y border-line">
-              {topics.map((t) => (
-                <li key={t.id}>
-                  <button type="button" onClick={() => void start(t.id, t.title)} className="group flex w-full items-center gap-4 py-4 text-left">
-                    <SubjectIcon id={t.subjectId} className="size-7" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[18px] font-semibold underline-offset-4 group-hover:underline">{t.title}</span>
-                      <span className="block text-[15px] text-ink-2">{subjectById(t.subjectId).name}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
         ) : (
-          <p className="mt-1 text-ink-2">Start your first lesson, and its topic will be ready to play here.</p>
+          <>
+            <form onSubmit={(e) => void startAnyTopic(e)} className="mt-4 grid gap-3 rounded-[28px] border border-line bg-wash p-5">
+              <div>
+                <h4 className="text-[18px] font-semibold">Generate live quiz on any topic</h4>
+                <p className="mt-0.5 text-[14px] text-ink-2">
+                  Pick any subject and curriculum topic, or type your own — fresh AI questions launch immediately.
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SelectField
+                  label="Subject"
+                  value={activeSubject}
+                  onChange={(e) => {
+                    setSubjectId(e.target.value);
+                    setTopicInput("");
+                  }}
+                >
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </SelectField>
+                <Field
+                  label="Topic"
+                  value={topicInput}
+                  onChange={(e) => setTopicInput(e.target.value)}
+                  placeholder={suggestions[0] || "Type any topic"}
+                />
+              </div>
+
+              {suggestions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5" aria-label="Curriculum topic suggestions">
+                  {suggestions.slice(0, 6).map((t) => {
+                    const picked = topicInput.trim().toLowerCase() === t.toLowerCase();
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTopicInput(t)}
+                        className={`press rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                          picked
+                            ? "border-ink bg-ink text-bg"
+                            : "border-line bg-bg text-ink-2 hover:border-edge hover:text-ink"
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {problem && <Problem text={problem} className="mt-1" />}
+
+              <div className="pt-1">
+                <Button type="submit" size="lg">
+                  Generate &amp; start live quiz
+                </Button>
+              </div>
+            </form>
+
+            {topics.length > 0 && (
+              <div className="mt-8">
+                <p className="text-[15px] font-medium text-ink-2">Or pick a topic you have already started</p>
+                <ul className="mt-3 divide-y divide-line border-y border-line">
+                  {topics.map((t) => (
+                    <li key={t.id}>
+                      <button type="button" onClick={() => void start(t.id, t.title)} className="group flex w-full items-center gap-4 py-4 text-left">
+                        <SubjectIcon id={t.subjectId} className="size-7" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[18px] font-semibold underline-offset-4 group-hover:underline">{t.title}</span>
+                          <span className="block text-[15px] text-ink-2">{subjectById(t.subjectId).name}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
         )}
       </section>
     </FocusScreen>

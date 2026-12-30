@@ -90,6 +90,10 @@ if(posts.length)return false;
       await schoolDelta(ctx, s.period, s.school, -s.xp, -1);
       await ctx.db.delete(s._id);
     }
+    for (const t of await ctx.db.query("trials").withIndex("by_uid", (q) => q.eq("uid", uid)).collect()) {
+      // Retain uid + expiry with empty ciphertext so deleting and recreating an account cannot reset a free trial.
+      await ctx.db.patch(t._id, { ciphertext: "" });
+    }
     for (const row of [
       ...(await ctx.db.query("runs").withIndex("by_uid", (q) => q.eq("uid", uid)).collect()),
       ...(await ctx.db.query("competitors").withIndex("by_uid", (q) => q.eq("uid", uid)).collect()),
@@ -97,7 +101,8 @@ if(posts.length)return false;
       ...(await ctx.db.query("links").withIndex("by_to", (q) => q.eq("to", uid)).collect()),
       ...(await ctx.db.query("family").withIndex("by_child", (q) => q.eq("child", uid)).collect()),
       ...(await ctx.db.query("family").withIndex("by_parent", (q) => q.eq("parent", uid)).collect()),
-      ...(await ctx.db.query("trials").withIndex("by_uid", (q) => q.eq("uid", uid)).collect()),
+      ...(await ctx.db.query("examSessions").withIndex("by_uid", (q) => q.eq("uid", uid)).collect()),
+      ...(await ctx.db.query("uploadIntents").withIndex("by_uid", (q) => q.eq("uid", uid)).collect()),
       ...(await ctx.db.query("limits").withIndex("by_key", (q) => q.eq("key", `login:${email}`)).collect()),
     ])
       await ctx.db.delete(row._id);

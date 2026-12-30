@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { SUBJECTS } from "./subjects";
 import { TutorProblem } from "./problem";
-import type { Profile } from "./types";
+import type { Profile, Role } from "./types";
 import { newId, useOne, vault } from "./vault";
 
 export interface Session {
@@ -27,6 +27,14 @@ interface SessionState {
   /** Excluded from the forced allow/trial flow (owner account) */
   trialExempt: boolean;
   trialStatus: TrialState;
+  /** Unique @username tied to this account */
+  username: string;
+  /** True when signed-in user must claim or change a duplicate username before using the app */
+  usernameRequired: boolean;
+  /** True when another older account already owns this user's handle */
+  usernameDuplicate: boolean;
+  /** Authoritative role locked on the server */
+  serverRole: Role | null;
   /** Runs EduClass, so can check schools */
   owner?: boolean;
   ai: boolean;
@@ -123,6 +131,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     bridge: false,
     trialExempt: false,
     trialStatus: "off" as TrialState,
+    username: "",
+    usernameRequired: false,
+    usernameDuplicate: false,
+    serverRole: null as Role | null,
     owner: false,
   });
 
@@ -140,6 +152,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         bridge: boolean;
         trialExempt?: boolean;
         trialStatus?: TrialState;
+        username?: string;
+        usernameRequired?: boolean;
+        usernameDuplicate?: boolean;
+        serverRole?: Role | null;
         ai: boolean;
         owner: boolean;
       };
@@ -161,6 +177,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         ...data,
         trialExempt: Boolean(data.trialExempt),
         trialStatus: data.trialStatus ?? "off",
+        username: data.username ?? "",
+        usernameRequired: Boolean(data.usernameRequired),
+        usernameDuplicate: Boolean(data.usernameDuplicate),
+        serverRole: data.serverRole ?? null,
       });
       return data.session;
     } catch {
@@ -199,7 +219,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem(LAST);
     if (erase) vault.erase();
     else vault.close();
-    setState((s) => ({ ...s, session: null }));
+    setState((s) => ({ ...s, session: null, username: "", usernameRequired: false, usernameDuplicate: false, serverRole: null }));
   }, []);
 
   const deleteAccount = useCallback(async (password: string) => {
@@ -211,7 +231,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!res.ok) throw new TutorProblem(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? "That did not work. Try again.");
     localStorage.removeItem(LAST);
     vault.erase();
-    setState((s) => ({ ...s, session: null }));
+    setState((s) => ({ ...s, session: null, username: "", usernameRequired: false, usernameDuplicate: false, serverRole: null }));
   }, []);
 
   const value = useMemo(() => ({ ...state, refresh, signOut, deleteAccount }), [state, refresh, signOut, deleteAccount]);
@@ -226,7 +246,13 @@ export function useSession(): SessionState {
 
 export function useProfile(): Profile {
   const p = useOne("profile", "me");
-  return useMemo(() => ({ ...BLANK_PROFILE, ...p }), [p]);
+  const ctx = useContext(Ctx);
+  const lockedRole = ctx?.serverRole;
+  return useMemo(() => {
+    const merged = { ...BLANK_PROFILE, ...p };
+    if (lockedRole) merged.role = lockedRole;
+    return merged;
+  }, [p, lockedRole]);
 }
 
 export function saveProfile(change: Partial<Profile>) {

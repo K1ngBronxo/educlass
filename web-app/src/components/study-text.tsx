@@ -66,7 +66,31 @@ export function toHtml(content: string): string {
   return out.join("").replace(/\u0000(\d+)\u0000/g, (_, i: string) => held[Number(i)]);
 }
 
+import { useGradualText } from "@/lib/gradual";
+
 export const StudyText = memo(function StudyText({ text, className = "" }: { text: string; className?: string }) {
   const html = useMemo(() => toHtml(text), [text]);
   return <div className={`prose-study ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+/** Reveals AI replies smoothly like natural typing with a live caret instead of copy-paste dumps. */
+export const GradualStudyText = memo(function GradualStudyText({
+  text,
+  streaming = false,
+  startEmpty = false,
+  className = "",
+}: {
+  text: string;
+  streaming?: boolean;
+  startEmpty?: boolean;
+  className?: string;
+}) {
+  const { shown, typing } = useGradualText(text, streaming, { startEmpty });
+  const html = useMemo(() => toHtml(shown), [shown]);
+  return (
+    <div className={`prose-study ${typing ? "typing-live" : ""} ${className}`}>
+      <div dangerouslySetInnerHTML={{ __html: html }} />
+      {typing && <span className="typing-caret" aria-hidden="true" />}
+    </div>
+  );
 });

@@ -44,12 +44,31 @@ function format(n: number) {
 function MathPad({ seed, graph }: { seed: string; graph: boolean }) {
   const [expr, set] = useState("");
   const [x, move] = useState(0);
+  const [degrees, setDegrees] = useState(true);
   useEffect(() => set(seed.slice(0, 200) || (graph ? "x^2 - 4" : "")), [seed, graph]);
-  const f = /\d*\.\d*\./.test(expr) ? null : readFormula(expr),
+  const f = /\d*\.\d*\./.test(expr) ? null : readFormula(expr, { degrees }),
     y = f?.(x) ?? NaN;
   const variable = graph || expr.replaceAll("exp", "").includes("x");
   return (
     <>
+      <div className="flex items-center justify-between gap-2">
+        <div role="group" aria-label="Angle unit" className="inline-flex rounded-full bg-wash p-0.5 text-xs font-semibold">
+          {(["DEG", "RAD"] as const).map((unit) => {
+            const active = unit === "DEG" ? degrees : !degrees;
+            return (
+              <button
+                key={unit}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setDegrees(unit === "DEG")}
+                className={`rounded-full px-3 py-1 transition-colors ${active ? "bg-ink text-bg" : "text-ink-2 hover:text-ink"}`}
+              >
+                {unit}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <input
         aria-label="Expression"
         maxLength={200}
@@ -119,7 +138,10 @@ function MathPad({ seed, graph }: { seed: string; graph: boolean }) {
           </button>
         ))}
       </div>
-      <p>Angles in radians. Use ^ for powers.</p>
+      <p>
+        Angles in {degrees ? "degrees" : "radians"}
+        {graph && degrees ? " (graph plots curves in radians)" : ""}. Use ^ for powers.
+      </p>
     </>
   );
 }

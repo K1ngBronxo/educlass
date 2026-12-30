@@ -168,6 +168,7 @@ export function Mistakes() {
     .filter((a) => a.chosen !== a.answer && !a.fixed)
     .sort((a, b) => dueAt(a) - dueAt(b));
   const [picked, choose] = useState<Record<string, number>>({}),
+    [early, setEarly] = useState<Record<string, number>>({}),
     ai = useAI();
   const [selected, select] = useState("");
   const [limit, more] = useState(10);
@@ -185,22 +186,48 @@ export function Mistakes() {
             {dueAt(a) <= now ? "Due now" : "Next " + new Date(dueAt(a)).toLocaleDateString()} · {a.reviewLevel || 0}/4
           </p>
           <StudyText text={a.prompt} />
-          {a.options.map((o, i) => (
-            <button
-              key={i}
-              className="rounded-xl bg-wash p-3 text-left"
-              disabled={picked[a.id] != null}
-              onClick={() => {
-                choose({ ...picked, [a.id]: i });
-                if (dueAt(a) <= now) vault.patch("attempt", a.id, revisit(a, i === a.answer, Date.now()));
-              }}
-            >
-              {o}
-            </button>
-          ))}
+          {a.options.map((o, i) => {
+            const chosen = picked[a.id];
+            const done = chosen != null;
+            const isAnswer = done && i === a.answer;
+            const isMiss = done && i === chosen && chosen !== a.answer;
+            const look = isAnswer
+              ? "border-yes bg-yes-wash font-medium"
+              : isMiss
+                ? "border-no bg-no-wash"
+                : "border-transparent bg-wash hover:border-edge";
+            return (
+              <button
+                key={i}
+                type="button"
+                className={`rounded-xl border-2 p-3 text-left transition-colors ${look}`}
+                disabled={done}
+                onClick={() => {
+                  const due = dueAt(a);
+                  choose((prev) => ({ ...prev, [a.id]: i }));
+                  if (due <= now) {
+                    vault.patch("attempt", a.id, revisit(a, i === a.answer, Date.now()));
+                  } else {
+                    setEarly((prev) => ({ ...prev, [a.id]: due }));
+                  }
+                }}
+              >
+                {o}
+              </button>
+            );
+          })}
           {picked[a.id] != null && (
             <>
-              <b>{picked[a.id] === a.answer ? "Correct" : "Try again next time"}</b>
+              <b className={picked[a.id] === a.answer ? "text-yes" : "text-no"}>
+                {picked[a.id] === a.answer ? "Correct" : "Try again next time"}
+              </b>
+              {early[a.id] && (
+                <p role="status" className="rounded-2xl bg-wash px-3.5 py-2.5 text-sm text-ink-2">
+                  Early practice — good warm-up! This question is next due on{" "}
+                  {new Date(early[a.id]).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, so your
+                  scheduled SRS level will update once it is due.
+                </p>
+              )}
               <p>Original answer · {a.options[a.chosen] ?? "Skipped"}</p>
               <p>Correct · {a.options[a.answer]}</p>
               <StudyText text={a.explanation} />

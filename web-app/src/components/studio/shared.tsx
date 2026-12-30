@@ -1,11 +1,12 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useCallback, useId, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { offeredSubjects } from "@/lib/subjects";
 import { useProfile } from "@/lib/session";
 import { newId, vault } from "@/lib/vault";
-import { streamTutor, visibleText, problemText } from "@/lib/tutor";
-import { StudyText } from "../study-text";
-import { SelectField, Button, Problem } from "../ui";
+import { studioRuntime } from "@/lib/tutor-runtime";
+import { GradualStudyText, StudyText } from "../study-text";
+import { SelectField, Button, Problem, Thinking } from "../ui";
 export function Subject({ value, pick }: { value: string; pick: (s: string) => void }) {
   return (
     <SelectField label="Subject" value={value} onChange={(e) => pick(e.target.value)}>
@@ -17,43 +18,32 @@ export function Subject({ value, pick }: { value: string; pick: (s: string) => v
     </SelectField>
   );
 }
-export function useAI() {
-  const [answer, set] = useState(""),
-    [issue, warn] = useState(""),
-    [busy, wait] = useState(false),
-    control = useRef<AbortController | null>(null);
-  useEffect(() => () => control.current?.abort(), []);
-  async function ask(text: string) {
-    control.current?.abort();
-    const c = new AbortController();
-    control.current = c;
-    wait(true);
-    warn("");
-    set("");
-    try {
-      const response = visibleText(
-        await streamTutor({ messages: [{ id: newId(), role: "student", text }], signal: c.signal }, (s) => set(visibleText(s))),
-      );
-      if (!c.signal.aborted) {
-        set(response);
-        return response;
-      }
-    } catch (e) {
-      if (!c.signal.aborted) warn(problemText(e));
-    } finally {
-      if (!c.signal.aborted) wait(false);
-    }
-  }
+export function useAI(storageKey?: string) {
+  const fallbackKey = useId();
+  const pathname = usePathname();
+  const key = storageKey ?? (pathname ? `page:${pathname}` : fallbackKey);
+  const slot = useSyncExternalStore(
+    studioRuntime.subscribe,
+    () => studioRuntime.get(key),
+    () => studioRuntime.get(key),
+  );
+  const ask = useCallback((text: string) => studioRuntime.ask(key, text), [key]);
+  const set = useCallback((text: string) => studioRuntime.setAnswer(key, text), [key]);
   return {
     ask,
-    busy,
-    answer,
+    busy: slot.busy,
+    answer: slot.answer,
     set,
     output: (
       <>
-        {issue && <Problem text={issue} />}
-        {busy && <p role="status">Preparing a response…</p>}
-        {answer && <StudyText text={answer} />}
+        {slot.issue && <Problem text={slot.issue} />}
+        {slot.busy && !slot.answer && <Thinking label="Writing response" />}
+        {slot.answer &&
+          (slot.busy || slot.fresh ? (
+            <GradualStudyText text={slot.answer} streaming={slot.busy} startEmpty={slot.fresh} />
+          ) : (
+            <StudyText text={slot.answer} />
+          ))}
       </>
     ),
   };

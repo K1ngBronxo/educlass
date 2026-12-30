@@ -4,7 +4,7 @@ import { getClientIp, readVerifiedSession, VerifiedSession } from "@/lib/auth-se
 import { subjectById } from "@/lib/subjects";
 import { GRADES, NEEDS, ROLES, STYLES, WORRIES } from "@/lib/about";
 import type { Feeling, TutorContext } from "@/lib/types";
-import { allow } from "./db";
+import { allow, dbReady, stillOpen } from "./db";
 import { Photo, TutorError } from "./gemini";
 
 const TEN_MINUTES = 10 * 60 * 1000;
@@ -12,8 +12,15 @@ const TEN_MINUTES = 10 * 60 * 1000;
 export async function requireStudent(req: NextRequest): Promise<VerifiedSession> {
   const session = readVerifiedSession(req);
   if (!session) throw new TutorError("Sign in again to continue.", 401);
+  if (session.provider !== "guest" && dbReady && !(await stillOpen(session))) {
+    throw new TutorError("This account was deleted. Sign in again to start fresh.", 401);
+  }
+  const ip = getClientIp(req);
+  if (session.provider === "guest" && !(await allow(`ai-guest-ip:${ip}`, 40, TEN_MINUTES))) {
+    throw new TutorError("That is a lot in a short time. Take a ten minute break, then carry on.", 429);
+  }
   const ok =
-    (await allow(`ai-ip:${getClientIp(req)}`, 1500, TEN_MINUTES)) && (await allow(`ai:${session.uid}`, 60, TEN_MINUTES));
+    (await allow(`ai-ip:${ip}`, 1500, TEN_MINUTES)) && (await allow(`ai:${session.uid}`, 60, TEN_MINUTES));
   if (!ok) throw new TutorError("That is a lot in a short time. Take a ten minute break, then carry on.", 429);
   return session;
 }

@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { preparePhoto } from "@/lib/files";
 import { PhotoFile, problemText, visibleText } from "@/lib/tutor";
 import type { ChatMessage } from "@/lib/types";
-import { StudyText } from "./study-text";
+import { GradualStudyText, StudyText } from "./study-text";
 import { VisualReply } from "./visual-reply";
 import { IconButton, Problem, Thinking } from "./ui";
 
@@ -16,6 +16,8 @@ export function Messages({
   problem,
   onRetry,
   onAsk,
+  onStop,
+  renderTutorActions,
 }: {
   messages: ChatMessage[];
   live: string;
@@ -24,6 +26,8 @@ export function Messages({
   onRetry: () => void;
   /** Set in the open tutor chat, where replies can be drawn and can offer a next question. */
   onAsk?: (text: string) => void;
+  onStop?: () => void;
+  renderTutorActions?: (message: ChatMessage) => React.ReactNode;
 }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -48,26 +52,56 @@ export function Messages({
   return (
     <div className="flex flex-col gap-6">
       {messages.map((m) => (
-        <Bubble key={m.id} message={m} onAsk={onAsk} />
+        <Bubble key={m.id} message={m} onAsk={onAsk} actions={m.role === "tutor" ? renderTutorActions?.(m) : null} />
       ))}
-      {busy &&
-        (!text ? (
-          <Thinking label="Thinking" />
-        ) : onAsk ? (
-          <VisualReply text={text} streaming />
-        ) : (
-          <StudyText text={text} className="max-w-[62ch] text-[17px]" />
-        ))}
+      {busy && (
+        <div className="flex flex-col gap-2">
+          {!text ? (
+            <Thinking label="Thinking" />
+          ) : onAsk ? (
+            <VisualReply text={text} streaming />
+          ) : (
+            <GradualStudyText text={text} streaming className="max-w-[62ch] text-[17px]" />
+          )}
+          {onStop && (
+            <div>
+              <button
+                type="button"
+                onClick={onStop}
+                className="press rounded-full border border-line px-3 py-1 text-[13px] font-medium text-ink-2 hover:bg-wash hover:text-ink"
+              >
+                Stop typing
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {problem && <Problem text={problem} onRetry={onRetry} />}
       <div ref={end} className="scroll-mb-44" />
     </div>
   );
 }
 
-function Bubble({ message, onAsk }: { message: ChatMessage; onAsk?: (text: string) => void }) {
+function Bubble({
+  message,
+  onAsk,
+  actions,
+}: {
+  message: ChatMessage;
+  onAsk?: (text: string) => void;
+  actions?: React.ReactNode;
+}) {
   if (message.role === "tutor") {
-    if (onAsk) return <VisualReply text={message.text} onAsk={onAsk} />;
-    return <StudyText text={visibleText(message.text)} className="max-w-[62ch] text-[17px]" />;
+    return (
+      <div className="flex flex-col gap-2">
+        {onAsk ? (
+          <VisualReply text={message.text} onAsk={onAsk} />
+        ) : (
+          <StudyText text={visibleText(message.text)} className="max-w-[62ch] text-[17px]" />
+        )}
+        {actions}
+      </div>
+    );
   }
   return (
     <div className="max-w-[85%] self-end rounded-3xl rounded-br-lg bg-wash px-4 py-2.5 text-[17px]">

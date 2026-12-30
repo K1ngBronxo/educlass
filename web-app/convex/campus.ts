@@ -54,6 +54,22 @@ export const contribute = mutation({
     const announcement = kind === "Announcement";
     if (announcement && (!school || scope !== "School · " + school))
       throw stop("Only verified teachers of this school can make announcements.");
+    if (scope.startsWith("School · ") && !announcement) {
+      const targetSchool = scope.slice(9).trim();
+      let profileSchool = "";
+      const row = await ctx.db
+        .query("records")
+        .withIndex("by_uid_key", (q) => q.eq("uid", uid).eq("key", "profile:me"))
+        .first();
+      if (row && !row.deleted) {
+        try {
+          profileSchool = String((JSON.parse(row.data) as { school?: unknown }).school ?? "").trim();
+        } catch {}
+      }
+      if (school !== targetSchool && profileSchool !== targetSchool) {
+        throw stop("You can only post to your own school's board.");
+      }
+    }
     const parent = ctx.db.normalizeId("bulletins", reply);
     const original = parent ? await ctx.db.get(parent) : null;
     if (reply && (!original?.approved || original.scope !== scope)) throw stop("Post no longer available.");

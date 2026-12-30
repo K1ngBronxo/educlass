@@ -1,6 +1,8 @@
 "use client";
+import { AntiCopyGuard } from "@/components/anti-copy";
 import { Toolkit } from "@/components/tools";
 import { TrialCard } from "@/components/trial-card";
+import { UsernameGate } from "@/components/username-gate";
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -11,7 +13,7 @@ import { useSaveFailed } from "@/lib/vault";
 
 export default function AppGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { ready, session, offline, refresh, bridge, trialExempt, trialStatus } = useSession();
+  const { ready, session, offline, refresh, accounts, bridge, trialExempt, trialStatus, usernameRequired } = useSession();
   const { onboarded } = useProfile();
   const saveFailed = useSaveFailed();
   const allowed = ready && session && onboarded;
@@ -22,6 +24,7 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
       session.provider !== "guest" &&
       (trialStatus === "new" || trialStatus === "google_required"),
   );
+  const needsUsername = Boolean(accounts && session && session.provider !== "guest" && usernameRequired);
 
   useEffect(() => {
     if (!ready || offline) return;
@@ -50,6 +53,7 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
   if (needsConsent) {
     return (
       <div className="flex min-h-dvh flex-col">
+        <AntiCopyGuard />
         <header className="mx-auto flex h-16 w-full max-w-5xl items-center px-5 md:px-8">
           <Wordmark />
         </header>
@@ -59,8 +63,22 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+  if (needsUsername) {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <AntiCopyGuard />
+        <header className="mx-auto flex h-16 w-full max-w-5xl items-center px-5 md:px-8">
+          <Wordmark />
+        </header>
+        <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-5 pb-16">
+          <UsernameGate />
+        </main>
+      </div>
+    );
+  }
   return (
     <>
+      <AntiCopyGuard />
       {saveFailed && (
         <p role="alert" className="bg-ink px-5 py-3 text-center text-[15px] text-bg">
           This device is out of space, so new work is not being saved. Remove some notes from your library.

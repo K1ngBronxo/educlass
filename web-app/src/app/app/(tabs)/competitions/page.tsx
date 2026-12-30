@@ -1,5 +1,6 @@
 "use client";
 import { motion, useReducedMotion } from "framer-motion";
+import { AlertTriangle, Clock, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Face } from "@/components/face";
 import { Bulb, Flame, SubjectIcon, Sun, Trophy } from "@/components/icons";
@@ -300,6 +301,19 @@ function Contest() {
   );
 }
 
+const ROUND_SECONDS = 300;
+const MAX_STRIKES = 3;
+const STRIKE_DEBOUNCE_MS = 1200;
+
+const formatClock = (seconds: number) => {
+  const safe = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+};
+
+const fairPlayKey = (week: string, subject: Track) => `educlass:fairplay:${week}:${subject}`;
+
 function Round({
   subject,
   arena,
@@ -317,36 +331,192 @@ function Round({
 }) {
   const [playing, play] = useState(false);
   const [answers, set] = useState<number[]>([]);
+  const [secondsLeft, setSecondsLeft] = useState(ROUND_SECONDS);
+  const [strikes, setStrikes] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [autoReason, setAutoReason] = useState("");
+  const [verifiedFairPlay, setVerifiedFairPlay] = useState(false);
+
   const run = arena.runs.find((r) => r.subject === subject);
   const over = run?.tries === 2;
   const panel = useRef<HTMLDivElement>(null);
+
+  const answersRef = useRef(answers);
+  const strikesRef = useRef(strikes);
+  const runRef = useRef(run);
+  const onScoreRef = useRef(onScore);
+  const submittingRef = useRef(false);
+  const lastStrikeAtRef = useRef(0);
+
+  answersRef.current = answers;
+  strikesRef.current = strikes;
+  runRef.current = run;
+  onScoreRef.current = onScore;
+
+  // Hydrate Verified Fair Play status for completed rounds this week.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(fairPlayKey(arena.week, subject));
+      setVerifiedFairPlay(saved === "1");
+    } catch {
+      setVerifiedFairPlay(false);
+    }
+  }, [arena.week, subject]);
+
   // The questions fold away when a round ends, so bring the result back into view.
   useEffect(() => {
     if (result !== null) panel.current?.scrollIntoView({ block: "start" });
   }, [result]);
+
+  async function submitRound(autoSubmittedBecause?: string) {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      const total = arena.questions.length;
+      const payload = Array.from({ length: total }, (_, i) => {
+        const picked = answersRef.current[i];
+        return typeof picked === "number" ? picked : -1;
+      });
+      const ok = await onScoreRef.current(payload, runRef.current?.tries ?? 0);
+      if (ok) {
+        const clean = !autoSubmittedBecause && strikesRef.current === 0;
+        setVerifiedFairPlay(clean);
+        try {
+          window.localStorage.setItem(fairPlayKey(arena.week, subject), clean ? "1" : "0");
+        } catch {}
+        setAutoReason(autoSubmittedBecause ?? "");
+        setNotice("");
+        play(false);
+        set([]);
+      }
+    } finally {
+      submittingRef.current = false;
+    }
+  }
+
+  // Countdown timer while a timed round is active (wall-clock deadline avoids drift & updater side effects).
+  useEffect(() => {
+    if (!playing || over) return;
+    const deadline = Date.now() + ROUND_SECONDS * 1000;
+    setSecondsLeft(ROUND_SECONDS);
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (remaining === 0) {
+        window.clearInterval(timer);
+        void submitRound("Time expired — your round was submitted automatically.");
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [playing, over]);
+
+  // Lightweight 3-strike anti-tab-switch guard (visibilitychange + blur).
+  useEffect(() => {
+    if (!playing || over) return;
+    const recordStrike = () => {
+      const now = Date.now();
+      if (now - lastStrikeAtRef.current < STRIKE_DEBOUNCE_MS) return;
+      lastStrikeAtRef.current = now;
+      const next = strikesRef.current + 1;
+      strikesRef.current = next;
+      setStrikes(next);
+      if (next >= MAX_STRIKES) {
+        void submitRound("Auto-submitted after 3 tab switches (Fair Play limit).");
+      } else {
+        setNotice(
+          `Tab switch detected (${next}/${MAX_STRIKES}). Stay on this page — reaching ${MAX_STRIKES} switches auto-submits your round.`,
+        );
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) recordStrike();
+    };
+    const onBlur = () => recordStrike();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [playing, over]);
+
+  const blockClipboard = (e: React.SyntheticEvent) => {
+    if (!playing || over) return;
+    e.preventDefault();
+    setNotice("Copy and paste are disabled during timed competition rounds.");
+  };
+
   const left = arena.questions.filter((_, i) => answers[i] === undefined).length;
   return (
     <div ref={panel} className="study-panel relative mt-4 scroll-mt-20 overflow-hidden">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[22px]">{TRACKS[subject].name}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-[22px]">{TRACKS[subject].name}</h3>
+          {run && verifiedFairPlay && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-yes-wash px-3 py-1 text-[13px] font-semibold text-yes">
+              <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+              Verified Fair Play
+            </span>
+          )}
+        </div>
         <span className="text-[15px] text-ink-2">{run ? `Round ${run.tries} of 2 done · ${run.xp} XP` : "Two rounds left"}</span>
       </div>
       <p className="mt-1 text-ink-2">{TRACKS[subject].line}</p>
-      {result !== null && run && <Celebration score={result} run={run} usual={arena.usual} />}
+      {autoReason && !playing && (
+        <div role="status" className="mt-4 flex items-start gap-2.5 rounded-2xl border border-line bg-wash p-3.5 text-[14px]">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-no" aria-hidden="true" />
+          <span>{autoReason}</span>
+        </div>
+      )}
+      {result !== null && run && <Celebration score={result} run={run} usual={arena.usual} verified={verifiedFairPlay} />}
 
       {playing || over ? (
         <form
           className="mt-5 grid gap-7"
+          onPaste={blockClipboard}
+          onCopy={blockClipboard}
+          onCut={blockClipboard}
+          onContextMenu={blockClipboard}
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await onScore(answers, run?.tries ?? 0)) {
-              play(false);
-              set([]);
-            }
+            await submitRound();
           }}
         >
+          {playing && !over && (
+            <div className="rounded-2xl border border-line bg-wash p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[14px] font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="size-4 shrink-0 text-yes" aria-hidden="true" />
+                  Timed Fair Play mode
+                </span>
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span className={strikes > 0 ? "text-no" : "text-ink-2"}>
+                    Tab switches: {strikes}/{MAX_STRIKES}
+                  </span>
+                  <span
+                    role="timer"
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 ${
+                      secondsLeft <= 30 ? "bg-no-wash text-no" : "bg-bg text-ink"
+                    }`}
+                  >
+                    <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                    {formatClock(secondsLeft)}
+                  </span>
+                </div>
+              </div>
+              <p className="mt-1.5 text-[13px] text-ink-2">
+                Stay on this tab to earn a Verified Fair Play badge. Copy/paste is blocked, and {MAX_STRIKES} tab switches or running out of time auto-submits your round.
+              </p>
+              {notice && (
+                <p role="alert" className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-no">
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                  {notice}
+                </p>
+              )}
+            </div>
+          )}
           {arena.questions.map((q, i) => (
-            <fieldset key={q.prompt} disabled={busy || over}>
+            <fieldset key={q.prompt} disabled={busy || over} className={playing && !over ? "select-none" : undefined}>
               <legend className="mb-3 font-semibold">
                 {i + 1}. {q.prompt}
               </legend>
@@ -387,24 +557,47 @@ function Round({
           )}
         </form>
       ) : (
-        <Button
-          size="lg"
-          className="mt-5"
-          disabled={busy}
-          onClick={() => {
-            onPlay();
-            play(true);
-          }}
-        >
-          {run ? "Play your second round" : "Start"}
-        </Button>
+        <div className="mt-5 grid gap-3">
+          <p className="flex items-center gap-2 text-[14px] text-ink-2">
+            <ShieldCheck className="size-4 shrink-0 text-yes" aria-hidden="true" />
+            Timed 5-minute Fair Play round · Stay on this tab without switching to earn a Verified Fair Play badge.
+          </p>
+          <div>
+            <Button
+              size="lg"
+              disabled={busy}
+              onClick={() => {
+                onPlay();
+                strikesRef.current = 0;
+                lastStrikeAtRef.current = 0;
+                setStrikes(0);
+                setSecondsLeft(ROUND_SECONDS);
+                setNotice("");
+                setAutoReason("");
+                play(true);
+              }}
+            >
+              {run ? "Play your second round" : "Start"}
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
 /** Loose pages thrown in the air. Everyone who finishes gets them, and a better round throws more. */
-function Celebration({ score, run, usual }: { score: number; run: Arena["runs"][number]; usual: number | null }) {
+function Celebration({
+  score,
+  run,
+  usual,
+  verified,
+}: {
+  score: number;
+  run: Arena["runs"][number];
+  usual: number | null;
+  verified: boolean;
+}) {
   const still = useReducedMotion();
   const better = run.tries === 2 && run.best > run.first;
   const self = usual !== null && run.first > usual;
@@ -435,7 +628,15 @@ function Celebration({ score, run, usual }: { score: number; run: Arena["runs"][
           );
         })}
       </div>
-      <p className="relative font-display text-[26px] font-semibold">{title}</p>
+      <div className="relative flex flex-wrap items-center gap-2.5">
+        <p className="font-display text-[26px] font-semibold">{title}</p>
+        {verified && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-yes-wash px-3 py-1 text-[13px] font-semibold text-yes">
+            <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+            Verified Fair Play
+          </span>
+        )}
+      </div>
       <p className="relative mt-1">{line}</p>
     </div>
   );

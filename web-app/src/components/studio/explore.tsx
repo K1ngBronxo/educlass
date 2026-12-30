@@ -1,133 +1,412 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useProfile } from "@/lib/session";
 import { useAll } from "@/lib/vault";
 import { dayKey, daysBetween } from "@/lib/path";
-import { subjectById } from "@/lib/subjects";
-import { aggregate, circuit } from "@/lib/studio";
-import { Button, SelectField, Field, LinkButton } from "../ui";
+import { CORE, offeredSubjects, subjectById } from "@/lib/subjects";
+import { circuit } from "@/lib/studio";
+import {
+  buildDefaultSlots,
+  CUTOFF_DISCLAIMER,
+  estimateSubjectGrades,
+  GHANA_PROGRAMMES,
+  matchProgramme,
+  overallAggregate,
+  TRACKS,
+  WAEC_GRADES,
+  type GradeSlot,
+  type TrackKind,
+} from "@/lib/cutoffs";
+import { ArrowRight } from "@/components/icons";
+import { Button, SelectField, Field } from "../ui";
 import { useAI, Save } from "./shared";
 import { saveAs } from "@/lib/report";
-const routes = [
-  [
-    "Build and repair",
-    "engineering,robotics,physics,auto_metal,t_vehicle,electrical_electronic",
-    "Mechanical engineering, mechatronics or a trade apprenticeship",
-    "KNUST",
-    "https://www.knust.edu.gh/",
-  ],
-  [
-    "Health and care",
-    "biology,chemistry,biomedical,food",
-    "Nursing, public health or biomedical science",
-    "University of Ghana",
-    "https://www.ug.edu.gh/",
-  ],
-  [
-    "Technology",
-    "computing,ict,emaths,robotics",
-    "Computer science, information systems or software engineering",
-    "University of Cape Coast",
-    "https://ucc.edu.gh/",
-  ],
-  [
-    "Finance and enterprise",
-    "fin_accounting,business,economics",
-    "Accounting, procurement or business administration",
-    "UPSA",
-    "https://upsa.edu.gh/",
-  ],
-  [
-    "Teaching and creativity",
-    "literature,art_studio,music,english,performing",
-    "Education, communication design or performing arts",
-    "University of Education, Winneba",
-    "https://uew.edu.gh/",
-  ],
-  [
-    "Practical skills",
-    "clothing,living,agric,agriculture,building_wood",
-    "Garment making, agricultural technology or construction",
-    "Ghana TVET Service",
-    "https://gtvets.gov.gh/",
-  ],
-];
+
+const STATUS_RANK = { on_track: 0, close: 1, stretch: 2, incomplete: 3 } as const;
+
 export function Careers() {
-  const p = useProfile(),
-    [interest, select] = useState(""),
-    [grades, set] = useState<number[]>(Array(7).fill(0)),
-    ai = useAI();
-  const match = (r: string[]) => r[1].split(",").filter((s) => p.subjects.includes(s));
-  const value = aggregate(grades.slice(0, 3), grades.slice(3).filter(Boolean));
+  const router = useRouter();
+  const p = useProfile();
+  const topics = useAll("topic");
+  const attempts = useAll("attempt");
+  const papers = useAll("paper");
+  const ai = useAI("careers");
+
+  const [slots, setSlots] = useState<GradeSlot[]>(() => buildDefaultSlots(p.subjects));
+  const [query, setQuery] = useState("");
+  const [track, setTrack] = useState<TrackKind | "All">("All");
+  const [autofillNote, setAutofillNote] = useState("");
+
+  const electiveOptions = useMemo(() => {
+    const coreSet = new Set(CORE);
+    return offeredSubjects(p).filter((s) => !coreSet.has(s.id));
+  }, [p]);
+
+  const estimated = useMemo(
+    () => estimateSubjectGrades(topics, attempts, papers),
+    [topics, attempts, papers],
+  );
+
+  const agg = useMemo(() => overallAggregate(slots), [slots]);
+  const anyFilled = slots.some((s) => s.grade > 0);
+
+  function autofillFromScores() {
+    const estKeys = Object.keys(estimated);
+    if (!estKeys.length) {
+      setAutofillNote("Complete a lesson check, timed quiz, or exam paper first to autofill your estimated grades.");
+      return;
+    }
+    const coreSet = new Set(CORE);
+    const scoredElectives = estKeys
+      .filter((id) => !coreSet.has(id))
+      .sort((a, b) => estimated[a].gradeNum - estimated[b].gradeNum);
+
+    let filled = 0;
+    const next = slots.map((slot) => {
+      if (slot.slot.startsWith("core_")) {
+        const hit = estimated[slot.subjectId];
+        if (hit) {
+          filled += 1;
+          return { ...slot, grade: hit.gradeNum };
+        }
+        return slot;
+      }
+      return slot;
+    });
+
+    const usedElectives = new Set<string>();
+    const finalSlots = next.map((slot) => {
+      if (!slot.slot.startsWith("elective_")) return slot;
+      const direct = estimated[slot.subjectId];
+      if (direct && !usedElectives.has(slot.subjectId)) {
+        usedElectives.add(slot.subjectId);
+        filled += 1;
+        return { ...slot, grade: direct.gradeNum };
+      }
+      const spare = scoredElectives.find((id) => !usedElectives.has(id));
+      if (spare) {
+        usedElectives.add(spare);
+        filled += 1;
+        return { ...slot, subjectId: spare, grade: estimated[spare].gradeNum };
+      }
+      return slot;
+    });
+
+    setSlots(finalSlots);
+    setAutofillNote(
+      filled > 0
+        ? `Autofilled ${filled} ${filled === 1 ? "subject" : "subjects"} from your EduClass checks and exam papers. Tweak any grade to run what-if scenarios.`
+        : "No matching subject scores found yet — select grades below or take a quick quiz first.",
+    );
+  }
+
+  function setSlotGrade(slotKey: string, grade: number) {
+    setSlots((prev) => prev.map((s) => (s.slot === slotKey ? { ...s, grade } : s)));
+  }
+
+  function setElectiveSubject(slotKey: string, subjectId: string) {
+    setSlots((prev) =>
+      prev.map((s) => {
+        if (s.slot !== slotKey) return s;
+        const est = estimated[subjectId];
+        return { ...s, subjectId, grade: est ? est.gradeNum : s.grade };
+      }),
+    );
+  }
+
+  function boostSubject(subjectId: string, programmeName: string, shortInst: string) {
+    const subjectName = subjectById(subjectId).name;
+    try {
+      sessionStorage.setItem(
+        "educlass:custom-quiz-seed",
+        JSON.stringify({
+          subjectId,
+          topic: `WASSCE ${subjectName} grade boost`,
+          notes: `Targeted WASSCE revision quiz to raise ${subjectName} for ${programmeName} (${shortInst}). Focus on high-frequency examination questions with clear worked explanations.`,
+          questionCount: 5,
+          durationMinutes: 10,
+        }),
+      );
+    } catch {}
+    router.push("/app/studio/custom-quiz");
+  }
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return GHANA_PROGRAMMES.filter((prog) => {
+      if (track !== "All" && prog.track !== track) return false;
+      if (!q) return true;
+      return (
+        prog.name.toLowerCase().includes(q) ||
+        prog.institution.toLowerCase().includes(q) ||
+        prog.shortInst.toLowerCase().includes(q) ||
+        prog.track.toLowerCase().includes(q) ||
+        prog.requirementNote.toLowerCase().includes(q)
+      );
+    })
+      .map((prog) => matchProgramme(prog, slots, p.subjects))
+      .sort(
+        (a, b) =>
+          STATUS_RANK[a.status] - STATUS_RANK[b.status] ||
+          b.subjectFit - a.subjectFit ||
+          (a.gap ?? 99) - (b.gap ?? 99) ||
+          a.programme.cutoffMin - b.programme.cutoffMin,
+      );
+  }, [query, track, slots, p.subjects]);
+
+  const onTrackCount = matches.filter((m) => m.status === "on_track").length;
+  const closeCount = matches.filter((m) => m.status === "close").length;
+
   return (
     <>
-      <SelectField label="What interests you?" value={interest} onChange={(e) => select(e.target.value)}>
-        <option value="">Best subject matches first</option>
-        {routes.map((r) => (
-          <option key={r[0]}>{r[0]}</option>
-        ))}
-      </SelectField>
-      {routes
-        .filter((r) => !interest || r[0] === interest)
-        .sort((a, b) => match(b).length - match(a).length)
-        .map((r) => (
-          <section key={r[0]} className="grid gap-2 rounded-3xl bg-wash p-5">
-            <h2 className="text-xl">{r[0]}</h2>
-            <p>{r[2]}</p>
-            {!!match(r).length && (
-              <p className="text-sm text-ink-2">
-                Related subjects ·{" "}
-                {match(r)
-                  .map((s) => subjectById(s).name)
-                  .join(", ")}
-              </p>
-            )}
-            <a className="font-semibold underline" target="_blank" rel="noreferrer" href={r[4]}>
-              Explore {r[3]} ↗
-            </a>
-          </section>
-        ))}
-      <h2 className="text-2xl">WASSCE aggregate</h2>
-      <p>
-        Enter English, Mathematics, the third core required by your programme and three or four eligible electives. The best three
-        electives count. Check current requirements with the institution.
-      </p>
-      <div className="grid grid-cols-2 gap-3">
-        {["English", "Mathematics", "Third core", "Elective 1", "Elective 2", "Elective 3", "Elective 4"].map((label, i) => (
-          <SelectField
-            key={label}
-            label={label}
-            value={grades[i]}
-            onChange={(e) => set(grades.map((g, j) => (i === j ? +e.target.value : g)))}
+      <section className="grid gap-4 rounded-3xl border border-line bg-wash p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-2xl">WASSCE aggregate simulator</h2>
+            <p className="mt-1 text-sm text-ink-2">
+              English, Core Maths, required 3rd core (General Science or Social Studies), and your best 3 electives count.
+            </p>
+          </div>
+          <div className="rounded-2xl bg-bg px-4 py-2.5 text-right border border-line">
+            <span className="block text-xs font-semibold uppercase tracking-wide text-ink-3">Best-6 aggregate</span>
+            <strong className="font-display text-2xl tabular-nums">{agg ?? "—"}</strong>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={autofillFromScores}>Autofill from my EduClass scores</Button>
+          {anyFilled && (
+            <Button
+              look="soft"
+              onClick={() => {
+                setSlots((prev) => prev.map((s) => ({ ...s, grade: 0 })));
+                setAutofillNote("");
+              }}
+            >
+              Clear grades
+            </Button>
+          )}
+        </div>
+        {autofillNote && (
+          <p role="status" className="text-sm text-ink-2">
+            {autofillNote}
+          </p>
+        )}
+
+        <div className="grid gap-3 pt-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-ink-3">Core subjects</p>
+          <div className="grid grid-cols-2 gap-3">
+            {slots
+              .filter((s) => s.slot.startsWith("core_"))
+              .map((s) => (
+                <SelectField
+                  key={s.slot}
+                  label={subjectById(s.subjectId).name}
+                  value={s.grade}
+                  onChange={(e) => setSlotGrade(s.slot, Number(e.target.value))}
+                >
+                  <option value={0}>Grade</option>
+                  {WAEC_GRADES.map((g, idx) => (
+                    <option key={g} value={idx + 1}>
+                      {g}
+                    </option>
+                  ))}
+                </SelectField>
+              ))}
+          </div>
+
+          <p className="pt-2 text-xs font-semibold uppercase tracking-wide text-ink-3">
+            Electives (best 3 count)
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {slots
+              .filter((s) => s.slot.startsWith("elective_"))
+              .map((s, idx) => (
+                <div key={s.slot} className="grid grid-cols-[1fr_92px] gap-2 rounded-2xl border border-line bg-bg p-3">
+                  <SelectField
+                    label={`Elective ${idx + 1}`}
+                    value={s.subjectId}
+                    onChange={(e) => setElectiveSubject(s.slot, e.target.value)}
+                  >
+                    {!electiveOptions.some((o) => o.id === s.subjectId) && (
+                      <option value={s.subjectId}>{subjectById(s.subjectId).name}</option>
+                    )}
+                    {electiveOptions.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <SelectField
+                    label="Grade"
+                    value={s.grade}
+                    onChange={(e) => setSlotGrade(s.slot, Number(e.target.value))}
+                  >
+                    <option value={0}>—</option>
+                    {WAEC_GRADES.map((g, gIdx) => (
+                      <option key={g} value={gIdx + 1}>
+                        {g}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+              ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="grid gap-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-2xl">Ghana university &amp; TVET cutoff matcher</h2>
+          {agg !== null && (
+            <p className="text-sm font-medium text-ink-2">
+              {onTrackCount} on track · {closeCount} close
+            </p>
+          )}
+        </div>
+
+        <p className="rounded-2xl border border-line bg-gold-wash px-4 py-3 text-sm text-ink">
+          {CUTOFF_DISCLAIMER}
+        </p>
+
+        <Field
+          label="Search university or programme"
+          hideLabel
+          placeholder="Search KNUST, UG, Nursing, Computer Science, Ashesi, ATU..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by career track">
+          {(["All", ...TRACKS] as const).map((t) => (
+            <Button key={t} look={track === t ? "solid" : "soft"} onClick={() => setTrack(t)}>
+              {t}
+            </Button>
+          ))}
+        </div>
+
+        {matches.length === 0 ? (
+          <p className="rounded-3xl bg-wash p-6 text-center text-ink-2">
+            No programmes match “{query}”. Try another university or clear the track filter.
+          </p>
+        ) : (
+          <div className="grid gap-3">
+            {matches.map((m) => {
+              const { programme: prog, status, aggregate: progAgg, gap, hasWeakCredit, weakestCounted } = m;
+              const badgeClass =
+                status === "on_track"
+                  ? "bg-yes-wash text-yes"
+                  : status === "close"
+                    ? "bg-gold-wash text-ink"
+                    : "bg-wash text-ink-2";
+              const badgeText =
+                status === "on_track"
+                  ? `On track · Agg ${progAgg}`
+                  : status === "close"
+                    ? hasWeakCredit && gap === 0
+                      ? `Lift D7–F9 credit · Agg ${progAgg}`
+                      : `${gap} ${gap === 1 ? "pt" : "pts"} away — push!`
+                    : status === "stretch"
+                      ? `Stretch · ${gap} pts away`
+                      : "Enter 6 grades";
+              const showBoost =
+                weakestCounted && (status === "close" || status === "stretch" || weakestCounted.grade >= 3);
+
+              return (
+                <article
+                  key={prog.id}
+                  className="grid gap-3 rounded-3xl border border-line bg-bg p-5 transition-colors hover:bg-wash/40"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-ink-3">
+                        {prog.institution} · {prog.track}
+                      </p>
+                      <h3 className="mt-0.5 font-display text-xl">{prog.name}</h3>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${badgeClass}`}>
+                      {badgeText}
+                    </span>
+                  </div>
+
+                  <p className="text-sm text-ink-2">{prog.requirementNote}</p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="font-medium text-ink">
+                      Typical cutoff · <strong className="tabular-nums">{prog.cutoffMin}–{prog.cutoffMax}</strong>
+                    </span>
+                    <a
+                      className="font-semibold underline underline-offset-4"
+                      target="_blank"
+                      rel="noreferrer"
+                      href={prog.url}
+                    >
+                      Explore {prog.shortInst} ↗
+                    </a>
+                  </div>
+
+                  {showBoost && weakestCounted && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-wash px-4 py-3">
+                      <span className="text-sm text-ink-2">
+                        Biggest lift: <strong className="text-ink">{weakestCounted.name}</strong> (currently{" "}
+                        {weakestCounted.label})
+                      </span>
+                      <Button
+                        look="solid"
+                        onClick={() => boostSubject(weakestCounted.subjectId, prog.name, prog.shortInst)}
+                      >
+                        Boost {weakestCounted.name} with Timed Quiz <ArrowRight className="size-4" />
+                      </Button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="grid gap-3 rounded-3xl bg-wash p-5">
+        <h2 className="font-display text-xl">Ask EduClass Pathfinder</h2>
+        <p className="text-sm text-ink-2">
+          Get tailored advice on Ghanaian career paths, TVET progressions, and scholarship preparation using your
+          subjects and current aggregate.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            disabled={ai.busy}
+            onClick={() => {
+              const topNames = matches
+                .slice(0, 3)
+                .map((m) => `${m.programme.name} (${m.programme.shortInst})`)
+                .join(", ");
+              ai.ask(
+                "Help me plan Ghanaian university, TVET, and career paths based on my subjects (" +
+                  p.subjects.map((id) => subjectById(id).name).join(", ") +
+                  ") and interest in " +
+                  (track === "All" ? p.programme || "my courses" : track) +
+                  ". Estimated WASSCE aggregate: " +
+                  (agg ?? "not entered yet") +
+                  ". Top matched programmes I am looking at: " +
+                  (topNames || "general options") +
+                  ". Suggest three concrete paths, how to strengthen my weakest subjects, and practical funding/scholarship steps without fabricating official admission deadlines.",
+              );
+            }}
           >
-            <option value={0}>Grade</option>
-            {["A1", "B2", "B3", "C4", "C5", "C6", "D7", "E8", "F9"].map((g, j) => (
-              <option key={g} value={j + 1}>
-                {g}
-              </option>
-            ))}
-          </SelectField>
-        ))}
-      </div>
-      <strong>{value ? "Estimated aggregate · " + value : "Complete six grades"}</strong>
-      <Button
-        disabled={ai.busy}
-        onClick={() =>
-          ai.ask(
-            "Help me explore Ghanaian careers based on my subjects and interest in " +
-              (interest || p.programme) +
-              ". Estimated aggregate " +
-              (value ?? "unknown") +
-              ". Suggest three paths and steps for researching funding, without guessing admission rules, deadlines or cutoffs.",
-          )
-        }
-      >
-        Explore my options
-      </Button>
-      {ai.output}
-      <a className="underline" target="_blank" rel="noreferrer" href="https://www.scholarships.gov.gh/">
-        Ghana Scholarships Secretariat ↗
-      </a>
+            Explore my options
+          </Button>
+          <a
+            className="text-sm font-semibold underline underline-offset-4"
+            target="_blank"
+            rel="noreferrer"
+            href="https://www.scholarships.gov.gh/"
+          >
+            Ghana Scholarships Secretariat ↗
+          </a>
+        </div>
+        {ai.output}
+      </section>
     </>
   );
 }

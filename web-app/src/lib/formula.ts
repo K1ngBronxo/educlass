@@ -1,8 +1,45 @@
 /** Reads a formula in x, such as "x^2 - 4x + 3", without ever running it as code. Null if it cannot be read. */
-export function readFormula(source: string): ((x: number) => number) | null {
+export function readFormula(source: string, opts: { degrees?: boolean } = {}): ((x: number) => number) | null {
   type Fn = (x: number) => number;
+  const deg = Boolean(opts.degrees);
+  const rad = (v: number) => (v * Math.PI) / 180;
   const names: Record<string, (v: number) => number> = {
-    sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, abs: Math.abs, exp: Math.exp, ln: Math.log, log: Math.log10,
+    sin: deg
+      ? (v) => {
+          if (!Number.isFinite(v)) return NaN;
+          const m = ((v % 360) + 360) % 360;
+          if (m === 0 || m === 180) return 0;
+          if (m === 90) return 1;
+          if (m === 270) return -1;
+          return Number(Math.sin(rad(v)).toPrecision(12));
+        }
+      : Math.sin,
+    cos: deg
+      ? (v) => {
+          if (!Number.isFinite(v)) return NaN;
+          const m = ((v % 360) + 360) % 360;
+          if (m === 90 || m === 270) return 0;
+          if (m === 0) return 1;
+          if (m === 180) return -1;
+          return Number(Math.cos(rad(v)).toPrecision(12));
+        }
+      : Math.cos,
+    tan: deg
+      ? (v) => {
+          if (!Number.isFinite(v)) return NaN;
+          const m = ((v % 180) + 180) % 180;
+          if (m === 90) return NaN;
+          if (m === 0) return 0;
+          if (m === 45) return 1;
+          if (m === 135) return -1;
+          return Number(Math.tan(rad(v)).toPrecision(12));
+        }
+      : Math.tan,
+    sqrt: Math.sqrt,
+    abs: Math.abs,
+    exp: Math.exp,
+    ln: Math.log,
+    log: Math.log10,
   };
   const text = source.replace(/^\s*(y|f\(x\))\s*=/, "").replace(/−/g, "-").replace(/[×·]/g, "*").replace(/÷/g, "/").replace(/\*\*/g, "^");
   if (text.length > 200) return null;

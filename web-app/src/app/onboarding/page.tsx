@@ -1,8 +1,7 @@
 "use client";
-import {Username} from "@/components/connect";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Calendar, FileText, MessageCircle, MoreHorizontal, ROLE_ICONS, School as SchoolIcon, SubjectIcon, Users, Volume2, VolumeX } from "@/components/icons";
+import { ArrowLeft, Calendar, FileText, MessageCircle, ROLE_ICONS, SubjectIcon, Volume2, VolumeX } from "@/components/icons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,7 +18,6 @@ import { SunArc } from "@/components/onboarding/sun-arc";
 import { SubjectPicker } from "@/components/subject-picker";
 import { Button, Choice, IconButton, Mark, Meter, Problem, Sheet, TextArea, Thinking, Wordmark } from "@/components/ui";
 import { TrialCard } from "@/components/trial-card";
-import { LOGOS } from "@/data/logos";
 import { GRADES, gradeById, MINUTES, NEEDS, ROLES, STYLES, stressLevel, stressWord, studyTime, suggestMinutes, TIMES, WORRIES } from "@/lib/about";
 import { DAY, dayKey, daysToExam } from "@/lib/path";
 import { saveProfile, useProfile, useSession } from "@/lib/session";
@@ -35,23 +33,9 @@ const FEELINGS: { id: Feeling; label: string }[] = [
   { id: "good", label: "Good" },
 ];
 
-const HEARD: { id: string; label: string; icon?: typeof Users }[] = [
-  { id: "tiktok", label: "TikTok" },
-  { id: "instagram", label: "Instagram" },
-  { id: "youtube", label: "YouTube" },
-  { id: "whatsapp", label: "WhatsApp" },
-  { id: "facebook", label: "Facebook" },
-  { id: "snapchat", label: "Snapchat" },
-  { id: "x", label: "X" },
-  { id: "google", label: "Google" },
-  { id: "friend", label: "A friend", icon: Users },
-  { id: "school", label: "My school", icon: SchoolIcon },
-  { id: "other", label: "Somewhere else", icon: MoreHorizontal },
-];
-
 /** The steps, in chapters. Each chapter is one bar at the top. */
 const CHAPTERS = [
-  ["role", "heard", "name", "age", "hello"],
+  ["role", "name", "age", "hello"],
   ["need", "school", "class", "subjects", "feelings"],
   ["exam", "stress", "worry", "promise", "hard", "goal", "minutes", "pace"],
   ["when", "style", "look", "notes", "build", "ready"],
@@ -282,35 +266,6 @@ function Steps() {
         </>
       ),
     },
-    heard: {
-      body: (
-        <>
-          {heading("Where did you hear about us?")}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {HEARD.map((h) => {
-              const Icon = h.icon;
-              return (
-                <button key={h.id} type="button" aria-pressed={p.heardFrom === h.id} onClick={() => choose({ heardFrom: h.id })} className={`${card(p.heardFrom === h.id)} min-h-17 gap-3 px-4`}>
-                  {Icon ? (
-                    <Icon className="size-6 shrink-0" />
-                  ) : (
-                    <svg viewBox="0 0 24 24" className="size-6 shrink-0" fill="currentColor" aria-hidden="true">
-                      <path d={LOGOS[h.id as keyof typeof LOGOS]} />
-                    </svg>
-                  )}
-                  <span className="min-w-0 text-[16px] leading-tight font-semibold">{h.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          {foot(
-            <Button look="plain" onClick={next} className="md:-ml-5">
-              Skip
-            </Button>,
-          )}
-        </>
-      ),
-    },
     name: {
       submit: () => {
         saveProfile({ name: name.trim() });
@@ -331,7 +286,7 @@ function Steps() {
             placeholder="First name"
             className="w-full border-b-2 border-edge bg-transparent pb-3 font-display text-[44px] font-semibold tracking-[-0.03em] placeholder:text-ink-3/50 focus:border-ink focus:outline-none md:text-[68px]"
           />
-          <Username name={name} compact/>{cta("Continue", !name.trim())}
+          {cta("Continue", !name.trim())}
         </>
       ),
     },

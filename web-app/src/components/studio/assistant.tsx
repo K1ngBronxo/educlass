@@ -1,24 +1,60 @@
 "use client";
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Subject, useAI, Save } from "./shared";
-import { useProfile } from "@/lib/session";
-import { subjectById } from "@/lib/subjects";
+import { useProfile, useSession } from "@/lib/session";
+import { SUBJECTS, subjectById } from "@/lib/subjects";
 import { Button, Field, TextArea, SelectField, Problem, LinkButton } from "../ui";
 import { preparePhoto } from "@/lib/files";
 import { readPages, problemText, addTopic, makeCards } from "@/lib/tutor";
 import { newId, vault } from "@/lib/vault";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { call, useLive, type Home } from "@/lib/together";
+
+const RESOURCE_TYPES = [
+  "Lesson plan",
+  "Scheme of learning",
+  "Homework",
+  "Quiz",
+  "Marking scheme",
+  "Differentiated activities",
+  "Progress report",
+  "End-of-term comment",
+] as const;
+
 export function Teacher() {
+  return (
+    <Suspense fallback={null}>
+      <TeacherInner />
+    </Suspense>
+  );
+}
+
+function TeacherInner() {
   const p = useProfile(),
-    [subject, pick] = useState(p.subjects[0] || "core_maths"),
-    [topic, set] = useState(""),
-    [type, choose] = useState("Lesson plan"),
+    { owner } = useSession(),
+    params = useSearchParams();
+  const initialSubject = params.get("subject");
+  const initialTopic = params.get("topic");
+  const initialKind = params.get("kind");
+  const validSubject = initialSubject && SUBJECTS.some((s) => s.id === initialSubject) ? initialSubject : null;
+  const validKind = initialKind
+    ? RESOURCE_TYPES.find((t) => t.toLowerCase() === initialKind.trim().toLowerCase()) ?? null
+    : null;
+  const [subject, pick] = useState(validSubject || p.subjects[0] || "core_maths"),
+    [topic, set] = useState((initialTopic ?? "").slice(0, 1800)),
+    [type, choose] = useState<string>(validKind || "Lesson plan"),
     [draft, edit] = useState(""),
     [status, say] = useState(""),
     [year, level] = useState("SHS 1"),
     ai = useAI();
-  const classes = useLive<Home>("home", {}, 120000, p.role === "teacher").data?.groups.filter((g) => g.mine && g.teacher);
+  useEffect(() => {
+    if (validSubject) pick(validSubject);
+    if (initialTopic) set(initialTopic.slice(0, 1800));
+    if (validKind) choose(validKind);
+  }, [validSubject, initialTopic, validKind]);
+  const classes = useLive<Home>("home", {}, 120000, p.role === "teacher" || Boolean(owner)).data?.groups.filter(
+    (g) => g.mine && g.teacher,
+  );
   const [group, select] = useState(""),
     [busy, wait] = useState(false);
   async function share() {
@@ -48,16 +84,7 @@ export function Teacher() {
         ))}
       </SelectField>
       <SelectField label="Resource" value={type} onChange={(e) => choose(e.target.value)}>
-        {[
-          "Lesson plan",
-          "Scheme of learning",
-          "Homework",
-          "Quiz",
-          "Marking scheme",
-          "Differentiated activities",
-          "Progress report",
-          "End-of-term comment",
-        ].map((t) => (
+        {RESOURCE_TYPES.map((t) => (
           <option key={t}>{t}</option>
         ))}
       </SelectField>

@@ -35,18 +35,62 @@ const change = v.object({
   deleted: v.boolean(),
 });
 
+const VALID_ROLES = new Set(["student", "teacher", "parent", "other"] as const);
+type RoleVal = "student" | "teacher" | "parent" | "other";
+type AgeBandVal = "under13" | "teen" | "adult";
+
+function ageBandFrom(age: unknown): AgeBandVal | undefined {
+  if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 100) return undefined;
+  return age >= 18 ? "adult" : age >= 13 ? "teen" : "under13";
+}
+
 export const push = mutation({
   args: { secret: v.string(), uid: v.string(), changes: v.array(change) },
   handler: async (ctx, { secret, uid, changes }) => {
     assertServer(secret);
     const syncedAt = Date.now();
     for (const c of changes) {
+      let data = c.data;
+      if (c.key === "profile:me" && !c.deleted) {
+        try {
+          const parsed = JSON.parse(c.data) as Record<string, unknown>;
+          const personRow = await ctx.db
+            .query("people")
+            .withIndex("by_uid", (q) => q.eq("uid", uid))
+            .unique();
+          const incomingRole =
+            typeof parsed.role === "string" && VALID_ROLES.has(parsed.role as RoleVal) ? (parsed.role as RoleVal) : undefined;
+          const incomingBand = ageBandFrom(parsed.age);
+
+          if (personRow) {
+            const patch: { role?: RoleVal; ageBand?: AgeBandVal } = {};
+            if (!personRow.role && incomingRole) {
+              patch.role = incomingRole;
+            } else if (personRow.role && incomingRole && personRow.role !== incomingRole) {
+              // Prevent client-side role spoofing/escalation (e.g., student changing to teacher).
+              parsed.role = personRow.role;
+              data = JSON.stringify(parsed);
+            }
+            if (incomingBand) {
+              if (!personRow.ageBand) {
+                patch.ageBand = incomingBand;
+              } else if (personRow.ageBand !== "adult" && incomingBand === "adult") {
+                // Aging up from under13/teen -> adult is allowed; adult -> teen is never allowed.
+                patch.ageBand = "adult";
+              } else if (personRow.ageBand === "under13" && incomingBand === "teen") {
+                patch.ageBand = "teen";
+              }
+            }
+            if (patch.role || patch.ageBand) await ctx.db.patch(personRow._id, patch);
+          }
+        } catch {}
+      }
       const existing = await ctx.db
         .query("records")
         .withIndex("by_uid_key", (q) => q.eq("uid", uid).eq("key", c.key))
         .unique();
-      if (!existing) await ctx.db.insert("records", { uid, ...c, syncedAt });
-      else if (c.updatedAt > existing.updatedAt) await ctx.db.patch(existing._id, { ...c, syncedAt });
+      if (!existing) await ctx.db.insert("records", { uid, ...c, data, syncedAt });
+      else if (c.updatedAt > existing.updatedAt) await ctx.db.patch(existing._id, { ...c, data, syncedAt });
     }
   },
 });

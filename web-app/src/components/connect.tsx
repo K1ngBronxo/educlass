@@ -11,25 +11,29 @@ import { Button, Field, SelectField, Sheet, TextArea, Problem } from "./ui";
 import { TutorProblem } from "@/lib/problem";
 import dynamic from "next/dynamic";
 const ShareBook = dynamic(() => import("./studio/share-book"));
-import { StudyText } from "./study-text";
+import { GradualStudyText, StudyText } from "./study-text";
 
 export function Username({ name, compact = false }: { name?: string; compact?: boolean }) {
   const p = useProfile(),
-    { accounts, session, owner } = useSession();
+    { accounts, session, owner, refresh: refreshSession } = useSession();
   const enabled = !!accounts && !!session && session.provider !== "guest";
-  const { data, refresh, problem } = useLive<{ handle: string }>("myTag", {}, 120000, enabled);
+  const { data, refresh, problem } = useLive<{ handle: string; duplicate?: boolean }>("myTag", {}, 120000, enabled);
   const [tag, set] = useState(""),
     [issue, warn] = useState(""),
     [busy, wait] = useState(false);
   if (enabled && !compact && problem) return <Problem text={problem} />;
-  if (!enabled || !data || (compact && data.handle)) return null;
+  if (!enabled || !data || (compact && data.handle && !data.duplicate)) return null;
+  const needsChange = !data.handle || Boolean(data.duplicate);
   async function claim() {
     wait(true);
     warn("");
     try {
-      await call("hello", { name: p.role === "parent" ? "Parent" : name || p.name });
-      await call("claimTag", { handle: tag });
+      const displayName = p.role === "parent" ? "Parent" : name || p.name;
+      await call("hello", { name: displayName, role: p.role, age: p.age ?? undefined });
+      await call("claimTag", { handle: tag, name: displayName });
       await refresh();
+      await refreshSession();
+      set("");
     } catch (e) {
       warn(problemText(e));
     } finally {
@@ -38,12 +42,20 @@ export function Username({ name, compact = false }: { name?: string; compact?: b
   }
   return (
     <div className="my-4 grid gap-3 rounded-3xl border border-line p-4">
-      {data.handle ? (
-        <strong>@{data.handle}</strong>
+      {!needsChange ? (
+        <div className="flex items-center justify-between gap-2">
+          <strong>@{data.handle}</strong>
+          <span className="rounded-full bg-wash px-2.5 py-0.5 text-[12px] font-medium text-ink-2">Unique username</span>
+        </div>
       ) : (
         <>
+          {data.duplicate && (
+            <p className="text-sm font-medium text-no">
+              @{data.handle} is already claimed by an earlier account. Choose a new unique username.
+            </p>
+          )}
           <Field
-            label="Choose a permanent username"
+            label={data.duplicate ? "Choose a new unique username" : "Choose a permanent unique username"}
             value={tag}
             maxLength={21}
             onChange={(e) => set(e.target.value)}
@@ -51,22 +63,26 @@ export function Username({ name, compact = false }: { name?: string; compact?: b
             placeholder="@your.name"
           />
           <p className="text-sm text-ink-2">
-            Friends can request you worldwide by exact username. Use a nickname without personal details.
+            One person, one unique username across EduClass. Use a nickname without personal details.
           </p>
           <Button type="button" disabled={busy || !tag.trim() || !(name ?? p.name).trim()} onClick={claim}>
-            Claim username
+            {data.duplicate ? "Update username" : "Claim username"}
           </Button>
         </>
       )}
-      {!compact && p.role === "student" && (
+      {!compact && p.role === "student" && p.age === null && (
         <Field
           label="Age for study chat"
-          min={1}
+          min={8}
           max={100}
           type="number"
-          defaultValue={p.age ?? ""}
+          defaultValue=""
           onBlur={(e) => {
-            if (e.target.validity.valid) saveProfile({ age: Number(e.target.value) || null });
+            const val = Number(e.target.value);
+            if (e.target.validity.valid && Number.isInteger(val) && val >= 8) {
+              saveProfile({ age: val });
+              void call("hello", { name: p.name, role: p.role, age: val }).catch(() => {});
+            }
           }}
         />
       )}
@@ -327,7 +343,7 @@ function Conversation({ friend }: { friend: Person }) {
               </article>
             ))}
           </div>
-          {answer && <StudyText text={answer} />}
+          {answer && <GradualStudyText text={answer} streaming={busy} />}
           <SelectField label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)}>
             {offeredSubjects(profile).map((s) => (
               <option value={s.id} key={s.id}>

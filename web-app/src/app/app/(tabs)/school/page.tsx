@@ -41,7 +41,9 @@ type Act = (action: string, body?: object, said?: string) => Promise<boolean>;
 
 export default function SchoolPage() {
   const { accounts, session, owner } = useSession();
+  const { role } = useProfile();
   const online = accounts && !!session && session.provider !== "guest";
+  const allowed = role === "teacher" || Boolean(owner);
   return (
     <div className="grid max-w-2xl gap-12">
       <div>
@@ -51,7 +53,17 @@ export default function SchoolPage() {
           then show the school’s name.
         </p>
       </div>
-      {online ? (
+      {!allowed ? (
+        <div className="study-panel">
+          <p className="font-semibold">Teacher accounts only</p>
+          <p className="mt-2 text-ink-2">
+            School administration is locked to teacher accounts. Your account is scoped to your {role} workspace.
+          </p>
+          <LinkButton className="mt-4" href="/app/together">
+            Back to Together
+          </LinkButton>
+        </div>
+      ) : online ? (
         <>
           <MySchool />
           {owner && <Desk />}
@@ -93,6 +105,7 @@ function MySchool() {
   // The server answers with nothing for someone who has no school, so "nothing" is wrapped to tell it from "not loaded".
   const live = useLive<Mine | null>("mySchool", {}, 30_000);
   const [asked, ask] = useState(false);
+  const [copied, setCopied] = useState(false);
   const { act, busy, problem } = useAct(live.refresh);
   if (!live.data && !live.loaded) return live.problem ? <Problem text={live.problem} onRetry={() => void live.refresh()} /> : <Thinking label="Finding your school" />;
   const school = live.data;
@@ -152,7 +165,23 @@ function MySchool() {
           <div>
             <h3 className="text-[20px]">Staff code</h3>
             <p className="mt-1 mb-3 text-ink-2">Give this to your teachers only. You still approve each one yourself.</p>
-            <p className="rounded-3xl bg-wash p-4 pl-5 font-display text-[22px] font-semibold tracking-wide select-all">{school.code}</p>
+            <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-wash p-4 pl-5">
+              <p className="min-w-0 flex-1 font-display text-[22px] font-semibold tracking-wide select-all">{school.code}</p>
+              <Button
+                look="soft"
+                onClick={() => {
+                  void navigator.clipboard
+                    ?.writeText(school.code)
+                    .then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    })
+                    .catch(() => {});
+                }}
+              >
+                {copied ? "Copied" : "Copy code"}
+              </Button>
+            </div>
             <Button
               look="plain"
               className="mt-1 -ml-5"

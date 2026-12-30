@@ -48,7 +48,8 @@ export async function POST(req: NextRequest) {
     }
 
     const context = readContext(body.context);
-    const system = !stage ? visualInstructions(tutorSystem(context, stage, true)) : tutorSystem(context, stage);
+    const useVisual = !stage && body.format === "visual";
+    const system = useVisual ? visualInstructions(tutorSystem(context, stage, true)) : tutorSystem(context, stage, false);
     const pieces = await withFirst(geminiText(ai, system, turns, req.signal));
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({

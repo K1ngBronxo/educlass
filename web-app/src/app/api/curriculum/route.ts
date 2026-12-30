@@ -1,8 +1,11 @@
 import type { NextRequest } from "next/server";
 import { readVerifiedSession } from "@/lib/auth-server";
+import { allow, stillOpen } from "@/lib/server/db";
 import { files } from "@/data/curriculum";
 import { discover } from "@/lib/portal-index";
 import { portal, root } from "@/lib/curriculum";
+
+const TEN_MINUTES = 10 * 60 * 1000;
 
 // PDF.js can request byte ranges. Never accept a host, URL or unlisted file.
 const allowed = new Set(files.map((row) => row[3]));
@@ -27,9 +30,21 @@ async function additions() {
   return [...unique.values()];
 }
 export async function GET(req: NextRequest) {
-  if (!readVerifiedSession(req)) return new Response(null, { status: 401 });
+  const session = readVerifiedSession(req);
+  if (!session) return new Response(null, { status: 401 });
+  if (session.provider !== "guest" && !(await stillOpen(session))) {
+    return new Response(null, { status: 401 });
+  }
+  if (!(await allow(`curriculum:${session.uid}`, 180, TEN_MINUTES))) {
+    return new Response(null, { status: 429 });
+  }
   if (req.nextUrl.searchParams.has("index"))
-    return Response.json(await additions(), { headers: { "Cache-Control": "private, max-age=3600" } });
+    return Response.json(await additions(), {
+      headers: {
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
   const file = req.nextUrl.searchParams.get("file") ?? "";
   if (
     !allowed.has(file) &&
@@ -54,9 +69,9 @@ export async function GET(req: NextRequest) {
     }
     const headers = new Headers({
       "Content-Type": "application/pdf",
-      "Content-Disposition": "attachment",
+      "Content-Disposition": "inline",
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "private, max-age=3600",
+      "Cache-Control": "private, no-store",
     });
     for (const key of ["content-length", "accept-ranges", "content-range"]) {
       const val = response.headers.get(key);

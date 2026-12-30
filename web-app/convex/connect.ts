@@ -3,45 +3,92 @@ import { internalMutationGeneric } from "convex/server";
 import { assertServer, mutation, query, type Read, type Write } from "./shared";
 import { chatSpace, removeDirect, who, enter, person, stop, linkFrom, HOUR } from "./common";
 const day = 24 * HOUR;
+const RESERVED_HANDLES = /^(admin|support|educlass|moderator|official|staff|system)/;
+
+async function usernameStatusFor(ctx: Read, uid: string) {
+  const me = await person(ctx, uid);
+  const handle = me?.handle ?? "";
+  if (!me || !handle) {
+    return { handle: "", required: true, duplicate: false, reason: "missing" as const, role: me?.role ?? null };
+  }
+  const holders = await ctx.db
+    .query("people")
+    .withIndex("by_handle", (q) => q.eq("handle", handle))
+    .collect();
+  holders.sort((a, b) => (a.handleClaimedAt ?? a._creationTime) - (b.handleClaimedAt ?? b._creationTime) || a._id.localeCompare(b._id));
+  const isLaterDuplicate = holders.length > 1 && holders[0]?.uid !== uid;
+  return {
+    handle,
+    required: isLaterDuplicate,
+    duplicate: isLaterDuplicate,
+    reason: isLaterDuplicate ? ("duplicate" as const) : ("ok" as const),
+    role: me.role ?? null,
+  };
+}
+
 export const myTag = query({
   args: { ...who, owner: v.boolean() },
   handler: async (ctx, { uid, secret, owner }) => {
     assertServer(secret);
-    return { handle: (await person(ctx, uid))?.handle ?? "", owner };
+    const status = await usernameStatusFor(ctx, uid);
+    return { ...status, owner };
   },
 });
+
 export const claimTag = mutation({
-  args: { ...who, handle: v.string() },
-  handler: async (ctx, { secret, uid, handle }) => {
+  args: { ...who, handle: v.string(), name: v.optional(v.string()), code: v.optional(v.string()) },
+  handler: async (ctx, { secret, uid, handle, name, code }) => {
     assertServer(secret);
     const tag = handle.trim().toLowerCase().replace(/^@/, "");
-    if (!/^[a-z][a-z0-9_.]{2,18}[a-z0-9]$/.test(tag) || /^(admin|support|educlass|moderator|official)/.test(tag))
+    if (!/^[a-z][a-z0-9_.]{2,18}[a-z0-9]$/.test(tag) || RESERVED_HANDLES.test(tag))
       throw stop("Use 4–20 characters, starting with a letter and ending with a letter or digit.");
-    const me = await person(ctx, uid);
+    let me = await person(ctx, uid);
+    if (!me && name && code) {
+      const id = await ctx.db.insert("people", { uid, name: name.trim().slice(0, 40) || "Student", code });
+      me = await ctx.db.get(id);
+    }
     if (!me || me.suspended) throw stop("Sign in to set up your profile.");
-    if (me.handle && me.handle !== tag) throw stop("Your username is already set.");
+    const status = await usernameStatusFor(ctx, uid);
+    if (me.handle && me.handle !== tag && !status.duplicate) {
+      throw stop("Your username is already set.");
+    }
     const used = await ctx.db
       .query("people")
       .withIndex("by_handle", (q) => q.eq("handle", tag))
-      .unique();
-    if (used && used.uid !== uid) throw stop("That username is taken.");
-    await ctx.db.patch(me._id, { handle: tag });
+      .collect();
+    used.sort((a, b) => (a.handleClaimedAt ?? a._creationTime) - (b.handleClaimedAt ?? b._creationTime) || a._id.localeCompare(b._id));
+    if (used.some((u) => u.uid !== uid)) {
+      throw stop("That username is already taken. Choose another one.");
+    }
+    await ctx.db.patch(me._id, { handle: tag, handleClaimedAt: Date.now() });
     return tag;
   },
 });
+
 async function band(ctx: Read, uid: string) {
   const p = await person(ctx, uid);
+  if (!p || p.suspended) return "";
   const row = await ctx.db
     .query("records")
     .withIndex("by_uid_key", (q) => q.eq("uid", uid).eq("key", "profile:me"))
     .first();
-  if (!p || p.suspended || !row || row.deleted) return "";
-  try {
-    const { age, role } = JSON.parse(row.data);
-    return role === "student" && Number.isInteger(age) && age >= 13 ? (age >= 18 ? "adult" : "teen") : "";
-  } catch {
-    return "";
+  let profileRole: string | undefined;
+  let profileAge: number | undefined;
+  if (row && !row.deleted) {
+    try {
+      const parsed = JSON.parse(row.data) as { age?: unknown; role?: unknown };
+      if (typeof parsed.role === "string") profileRole = parsed.role;
+      if (typeof parsed.age === "number" && Number.isInteger(parsed.age)) profileAge = parsed.age;
+    } catch {}
   }
+  const effectiveRole = p.role ?? profileRole;
+  if (effectiveRole !== "student") return "";
+  // Once locked as adult on the server, never allow downgrading back to teen.
+  if (p.ageBand === "adult") return "adult";
+  if (typeof profileAge === "number" && profileAge >= 18) return "adult";
+  if (typeof profileAge === "number" && profileAge >= 13) return "teen";
+  if (p.ageBand === "teen") return "teen";
+  return "";
 }
 async function pair(ctx: Read, uid: string, other: string) {
   const a = await linkFrom(ctx, uid, other),

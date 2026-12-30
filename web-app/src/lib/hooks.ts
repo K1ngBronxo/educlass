@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buildPath, dayKey, splitToday, streak } from "./path";
 import { useProfile } from "./session";
 import { subjectById } from "./subjects";
-import { PhotoFile, problemText, streamTutor } from "./tutor";
+import { PhotoFile } from "./tutor";
+import { tutorRuntime } from "./tutor-runtime";
 import type { Activity, ChatMessage, Stage } from "./types";
 import { newId, useAll, useOne, vault } from "./vault";
 
@@ -56,26 +57,22 @@ export function useStudyClock() {
   }, []);
 }
 
-/** A conversation with the tutor, saved as it happens. */
+/** A conversation with the tutor, streamed in the background and saved progressively so navigating away never drops replies. */
 export function useTutor(kind: "lesson" | "chat", id: string, opts: { topicId?: string; stage?: Stage } = {}) {
   const chat = useOne(kind, id);
-  const messages = useMemo(() => chat?.messages ?? [], [chat]);
-  const [live, setLive] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const control = useRef<AbortController | null>(null);
+  const slot = useSyncExternalStore(
+    tutorRuntime.subscribe,
+    () => tutorRuntime.get(kind, id),
+    () => tutorRuntime.get(kind, id),
+  );
+  const rawMessages = useMemo(() => chat?.messages ?? [], [chat]);
+  // Hide the progressively persisted message from the static list while its live typing bubble is active to avoid duplicates.
+  const messages = useMemo(
+    () => (slot.busy && slot.messageId ? rawMessages.filter((m) => m.id !== slot.messageId) : rawMessages),
+    [rawMessages, slot.busy, slot.messageId],
+  );
   const photos = useRef<PhotoFile[]>([]);
   const { topicId, stage } = opts;
-
-  useEffect(
-    () => () => {
-      control.current?.abort();
-      control.current = null;
-      setBusy(false);
-      setLive("");
-    },
-    [id, stage],
-  );
 
   const append = useCallback(
     (message: Omit<ChatMessage, "id">) => {
@@ -90,40 +87,32 @@ export function useTutor(kind: "lesson" | "chat", id: string, opts: { topicId?: 
   );
 
   const run = useCallback(async () => {
-    if (control.current) return;
-    const mine = new AbortController();
-    control.current = mine;
-    setBusy(true);
-    setProblem("");
-    setLive("");
-    try {
-      const text = await streamTutor(
-        { messages: vault.get(kind, id)?.messages ?? [], topicId, stage, photos: photos.current, signal: mine.signal },
-        setLive,
-      );
-      if (mine.signal.aborted) return;
-      append({ role: "tutor", text, stage });
-      photos.current = [];
-    } catch (err) {
-      if (!mine.signal.aborted) setProblem(problemText(err));
-    } finally {
-      if (control.current === mine) {
-        control.current = null;
-        setBusy(false);
-        setLive("");
-      }
-    }
-  }, [append, kind, id, topicId, stage]);
+    const queuedPhotos = photos.current;
+    photos.current = [];
+    await tutorRuntime.start({ kind, id, topicId, stage, photos: queuedPhotos, format: "text" });
+  }, [kind, id, topicId, stage]);
+
+  const stop = useCallback(() => {
+    tutorRuntime.stop(kind, id);
+  }, [kind, id]);
 
   const send = useCallback(
     (text: string, photo?: { photo: PhotoFile; preview: string }) => {
-      if (control.current) return;
+      if (tutorRuntime.get(kind, id).busy) return;
       photos.current = photo ? [photo.photo] : [];
       append({ role: "student", text: text || "Help me with this problem.", photo: photo?.preview, stage });
       void run();
     },
-    [append, run, stage],
+    [append, id, kind, run, stage],
   );
 
-  return { messages, live, busy, problem, send, run };
+  return {
+    messages,
+    live: slot.live,
+    busy: slot.busy,
+    problem: slot.problem,
+    send,
+    run,
+    stop,
+  };
 }

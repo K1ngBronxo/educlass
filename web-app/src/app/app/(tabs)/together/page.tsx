@@ -71,11 +71,11 @@ function Everyone() {
     setStart(new URLSearchParams(location.search).get("code") ?? takeInvite());
   }, []);
   useEffect(() => {
-    call("hello", { name, avatar }).then(
+    call("hello", { name, avatar, role, age: profile.age ?? undefined }).then(
       () => setKnown(true),
       (err) => setProblem(problemText(err)),
     );
-  }, [name, avatar]);
+  }, [name, avatar, role, profile.age]);
 
   async function friend(other: string, answer: "yes" | "remove" | "block") {
     setProblem("");
@@ -311,9 +311,11 @@ function NewGroup() {
           </option>
         ))}
       </SelectField>
-      <label className="flex items-center gap-3">
-        <input type="checkbox" checked={teacher} onChange={(e) => setTeacher(e.target.checked)} /> I teach this class
-      </label>
+      {profile.role === "teacher" && (
+        <label className="flex items-center gap-3">
+          <input type="checkbox" checked={teacher} onChange={(e) => setTeacher(e.target.checked)} /> I teach this class
+        </label>
+      )}
       <p className="text-sm text-ink-2">
         Everyone who joins sees the board, chat, files and who is here. Classes show a school’s name only when the teacher has joined a school
         that EduClass has checked.

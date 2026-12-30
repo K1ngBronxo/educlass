@@ -88,7 +88,14 @@ export function visibleText(text: string): string {
 }
 
 export async function streamTutor(
-  opts: { messages: ChatMessage[]; topicId?: string; stage?: Stage; photos?: PhotoFile[]; signal: AbortSignal },
+  opts: {
+    messages: ChatMessage[];
+    topicId?: string;
+    stage?: Stage;
+    photos?: PhotoFile[];
+    format?: "text" | "visual";
+    signal: AbortSignal;
+  },
   onText: (text: string) => void,
 ): Promise<string> {
   const res = await post(
@@ -96,6 +103,7 @@ export async function streamTutor(
     {
       messages: opts.messages.map(({ role, text }) => ({ role, text })),
       stage: opts.stage,
+      format: opts.format ?? "text",
       photos: opts.photos,
       context: contextFor(opts.topicId),
     },

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 export const SESSION_COOKIE_NAME = "educlass_session";
 export const OAUTH_STATE_COOKIE_NAME = "educlass_oauth_state";
@@ -18,10 +18,20 @@ export interface VerifiedSession {
   exp: number;
 }
 
+let warnedSecretFallback = false;
+
 function getSessionSecret(): string {
-  const secret =
-    process.env.AUTH_SECRET || process.env.GOOGLE_CLIENT_SECRET || process.env.AUTH_GOOGLE_SECRET;
-  if (secret) return secret;
+  if (process.env.AUTH_SECRET) return process.env.AUTH_SECRET;
+  const fallback = process.env.GOOGLE_CLIENT_SECRET || process.env.AUTH_GOOGLE_SECRET;
+  if (fallback) {
+    if (!warnedSecretFallback) {
+      warnedSecretFallback = true;
+      console.warn(
+        "[auth] AUTH_SECRET is not set; falling back to Google OAuth client secret for session signing. Set AUTH_SECRET to isolate session keys.",
+      );
+    }
+    return fallback;
+  }
   // A shared default would let anyone forge a session, so production must set one.
   if (process.env.NODE_ENV === "production") throw new Error("AUTH_SECRET is not set");
   return "educlass-local-development-only";
@@ -163,10 +173,60 @@ export function verifyPasswordScrypt(password: string, stored: string): boolean 
   return crypto.timingSafeEqual(derived, storedBuf);
 }
 
+function rightmostIp(header: string | null): string {
+  if (!header) return "";
+  const parts = header
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length ? parts[parts.length - 1].slice(0, 64) : "";
+}
+
 export function getClientIp(req: NextRequest): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown"
-  );
+  const vercelIp = rightmostIp(req.headers.get("x-vercel-forwarded-for"));
+  if (vercelIp) return vercelIp;
+  const realIp = req.headers.get("x-real-ip")?.trim().slice(0, 64);
+  if (realIp) return realIp;
+  const forwardedIp = rightmostIp(req.headers.get("x-forwarded-for"));
+  if (forwardedIp) return forwardedIp;
+  return "unknown";
+}
+
+function parseOrigin(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "null") return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+/** Verifies mutating or destructive requests originate from this app (CSRF protection). */
+export function assertSameOrigin(req: NextRequest): boolean {
+  const allowed = new Set<string>();
+  const reqOrigin = parseOrigin(req.nextUrl?.origin);
+  if (reqOrigin) allowed.add(reqOrigin);
+  const publicSite = parseOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  if (publicSite) allowed.add(publicSite);
+  const siteUrl = parseOrigin(process.env.SITE_URL);
+  if (siteUrl) allowed.add(siteUrl);
+  if (!allowed.size) return false;
+
+  const originHeader = req.headers.get("origin");
+  if (originHeader !== null) {
+    const parsed = parseOrigin(originHeader);
+    return parsed !== null && allowed.has(parsed);
+  }
+
+  const refererHeader = req.headers.get("referer");
+  if (refererHeader !== null) {
+    const parsed = parseOrigin(refererHeader);
+    return parsed !== null && allowed.has(parsed);
+  }
+
+  return req.headers.get("sec-fetch-site")?.trim().toLowerCase() === "same-origin";
 }

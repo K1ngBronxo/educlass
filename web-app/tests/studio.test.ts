@@ -20,6 +20,10 @@ test("revision intervals, aggregate and simulator boundaries", () => {
   assert.equal(aggregate([2, 3, 4], [5, 2, 3, 1]), 15);
   assert.equal(aggregate([2, 0, 4], [1, 2, 3]), null);
   assert.equal(grade(80), "A1");
+  assert.equal(grade(75), "A1");
+  assert.equal(grade(74), "B2");
+  assert.equal(grade(-5), "F9");
+  assert.equal(grade(Number.NaN), "F9");
   assert.equal(circuit(10, 10, 10, true).current, 2);
   assert.equal(circuit(10, 10, 10, false).current, 0.5);
   assert.deepEqual(readCode("@Study.Pal"), { kind: "friend", code: "@study.pal" });

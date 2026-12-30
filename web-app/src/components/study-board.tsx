@@ -247,7 +247,7 @@ function Composer({ group, thread, initial = "question", done }: { group: Group;
       </label>
       {!thread && (
         <p className="text-sm text-ink-2">
-          Review before posting. Everyone in {group.name} can read and copy this. Leave out personal details.
+          Review before posting. Everyone in {group.name} can read and save this to their library. Leave out personal details.
         </p>
       )}
       {problem && <Problem text={problem} />}

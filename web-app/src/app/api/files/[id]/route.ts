@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readVerifiedSession } from "@/lib/auth-server";
 import { FILE_KINDS } from "@/lib/file-kinds";
-import { allow, callTogether, dbReady } from "@/lib/server/db";
+import { allow, callTogether, dbReady, stillOpen } from "@/lib/server/db";
 import { errorResponse } from "@/lib/server/request";
 
 export const runtime = "nodejs";
@@ -11,6 +11,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const session = readVerifiedSession(req);
   if (!session) return NextResponse.json({ error: "Sign in again to continue." }, { status: 401 });
   if (!dbReady || session.provider === "guest") return NextResponse.json({ error: "Sign in to open files." }, { status: 403 });
+  if (!(await stillOpen(session)))
+    return NextResponse.json({ error: "This account was deleted. Sign in again to start fresh." }, { status: 401 });
   const { id } = await params;
   try {
     if (!(await allow(`download:${session.uid}`, 200, 600_000)))

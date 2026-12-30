@@ -65,7 +65,7 @@ const ACTIONS: Record<string, Action> = {
   contribute:{on:"campus",kind:"mutation",limit:5,args:b=>({scope:str(b.scope,160),subject:subjectById(id(b.subject)).id,kind:id(b.kind),text:str(b.text,800),reply:id(b.reply)})},
   bulletinAction:{on:"campus",kind:"mutation",owner:true,limit:60,args:b=>({op:id(b.op),id:id(b.id)})},
   myTag:{on:"connect",kind:"query",args:()=>({}),owner:true},
-  claimTag:{on:"connect",kind:"mutation",args:b=>({handle:str(b.handle,40)}),limit:6},
+  claimTag:{on:"connect",kind:"mutation",args:b=>({handle:str(b.handle,40),name:name(b),code:code("F")}),limit:12},
   markRead:{on:"connect",kind:"mutation",args:b=>({other:id(b.other),latest:id(b.latest)})},
   thread:{on:"connect",kind:"query",args:b=>({other:id(b.other),before:Number(b.before)||0})},
   sendDirect:{on:"connect",kind:"mutation",args:b=>({other:id(b.other),text:str(b.text,1001),subject:id(b.subject)}),limit:40},
@@ -202,7 +202,23 @@ const ACTIONS: Record<string, Action> = {
       attempt: b.attempt,
     }),
   },
-  hello: { kind: "mutation", args: (b) => ({ name: name(b), code: code("F"), avatar: str(b.avatar, 20) || undefined }) },
+  hello: {
+    kind: "mutation",
+    args: (b) => {
+      const role = ["student", "teacher", "parent", "other"].includes(String(b.role))
+        ? (String(b.role) as "student" | "teacher" | "parent" | "other")
+        : undefined;
+      const rawAge = Number(b.age);
+      const age = Number.isInteger(rawAge) && rawAge >= 1 && rawAge <= 100 ? rawAge : undefined;
+      return {
+        name: name(b),
+        code: code("F"),
+        avatar: str(b.avatar, 20) || undefined,
+        ...(role ? { role } : {}),
+        ...(age !== undefined ? { age } : {}),
+      };
+    },
+  },
   home: { kind: "query", args: () => ({}) },
   askFriend: { kind: "mutation", limit: 15, args: (b) => ({ code: str(b.code,40).startsWith("@")?str(b.code,40):given(b, "friend") }) },
   answerFriend: {
@@ -303,9 +319,10 @@ const ACTIONS: Record<string, Action> = {
     },
   },
   joinQuiz: { kind: "mutation", limit: 30, guest: true, args: (b) => ({ name: name(b), code: given(b, "quiz") }) },
-  quiz: { kind: "query", guest: true, args: (b) => ({ code: given(b, "quiz") }) },
+  quiz: { kind: "query", limit: 240, guest: true, args: (b) => ({ code: given(b, "quiz") }) },
   answerQuiz: {
     kind: "mutation",
+    limit: 120,
     guest: true,
     args: (b) => ({
       code: given(b, "quiz"),
@@ -315,6 +332,7 @@ const ACTIONS: Record<string, Action> = {
   },
   nextQuestion: {
     kind: "mutation",
+    limit: 120,
     guest: true,
     args: (b) => ({ code: given(b, "quiz"), turn: Math.floor(Number(b.turn)) || 0 }),
   },
@@ -329,8 +347,10 @@ export async function together(session: VerifiedSession, body: Body): Promise<un
   if (!action) throw new TutorError("Unknown request.", 400);
   if (guest && !action.guest) throw new TutorError("Sign in to use groups and friends.", 403);
   const args = { ...action.args(body), ...(action.owner ? { owner: isOwner(session) } : {}) };
-  // A device that was signed in before the account was deleted must not bring it back.
-  if (key === "hello" && !(await stillOpen(session))) throw new TutorError("This account was deleted. Sign in again to start fresh.", 401);
+  // A device signed in before the account was deleted must not keep calling any signed-in action.
+  if (!guest && !(await stillOpen(session))) {
+    throw new TutorError("This account was deleted. Sign in again to start fresh.", 401);
+  }
   if (action.limit && !(await allow(`${key}:${uid}`, action.limit, 600_000))) {
     throw new TutorError("That is a lot in a short time. Wait ten minutes, then try again.", 429);
   }

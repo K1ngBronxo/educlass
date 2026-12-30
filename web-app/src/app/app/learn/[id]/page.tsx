@@ -52,7 +52,7 @@ function Lesson() {
     return (
       <div className="grid min-h-dvh place-items-center p-6 text-center">
         <div>
-          <h1 className="text-[28px]">This topic is no longer here</h1><ToolsButton />
+          <h1 className="text-[28px]">This topic is no longer here</h1>
           <p className="mt-2 mb-5 text-ink-2">Its notes may have been removed.</p>
           <LinkButton href="/app">Back to today</LinkButton>
         </div>
@@ -69,6 +69,7 @@ function Lesson() {
             <X className="size-6" />
           </IconButton>
           <h1 className="min-w-0 flex-1 truncate text-[18px]">{topic.title}</h1>
+          <ToolsButton />
         </div>
         {!quick && (
           <ol className="mx-auto grid max-w-2xl grid-cols-4 gap-1.5 px-5 pt-1 pb-3">

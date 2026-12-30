@@ -168,15 +168,30 @@ function Overview({ group, all, look, start, open }: { group: Group; all: Study;
         <section>
           <h3 className="text-xl">Topics, hardest first</h3>
           <ul className="mt-3 grid gap-4">
-            {topics.slice(0, 8).map((t) => (
-              <li key={t.topic}>
-                <div className="flex justify-between gap-3">
-                  <span className="min-w-0 wrap-anywhere">{t.topic}</span>
-                  <b>{t.score}%</b>
-                </div>
-                <Bar value={t.score} />
-              </li>
-            ))}
+            {topics.slice(0, 8).map((t) => {
+              const params = new URLSearchParams({
+                ...(group.subjectId ? { subject: group.subjectId } : {}),
+                topic: t.topic,
+                kind: "Homework",
+              });
+              return (
+                <li key={t.topic}>
+                  <div className="flex justify-between gap-3">
+                    <span className="min-w-0 wrap-anywhere">{t.topic}</span>
+                    <b>{t.score}%</b>
+                  </div>
+                  <Bar value={t.score} />
+                  {t.score < 65 && (
+                    <Link
+                      href={`/app/studio/teacher?${params.toString()}`}
+                      className="mt-1.5 inline-block text-sm font-semibold underline underline-offset-4 hover:opacity-80"
+                    >
+                      Draft remedial work →
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

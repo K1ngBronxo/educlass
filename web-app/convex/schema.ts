@@ -73,6 +73,9 @@ export default defineSchema({
   people: defineTable({
     chatUsage: v.optional(v.object({ start: v.number(), count: v.number(), files: v.number(), bytes: v.number() })),
     handle: v.optional(v.string()),
+    handleClaimedAt: v.optional(v.number()),
+    role: v.optional(v.union(v.literal("student"), v.literal("teacher"), v.literal("parent"), v.literal("other"))),
+    ageBand: v.optional(v.union(v.literal("under13"), v.literal("teen"), v.literal("adult"))),
     suspended: v.optional(v.boolean()),
     avatar: v.optional(v.string()),
     subjects: v.optional(v.array(v.string())),
@@ -284,4 +287,31 @@ export default defineSchema({
     windowStart: v.number(),
     count: v.number(),
   }).index("by_key", ["key"]),
+
+  // Server-authoritative timed WASSCE / BECE / Custom Quiz sessions (answers & timer never trust the client).
+  examSessions: defineTable({
+    uid: v.string(),
+    kind: v.union(v.literal("wassce"), v.literal("bece"), v.literal("custom")),
+    subject: v.string(),
+    topic: v.string(),
+    mode: v.string(),
+    difficulty: v.string(),
+    questionsJson: v.string(),
+    startedAt: v.number(),
+    expiresAt: v.number(),
+    submittedAt: v.optional(v.number()),
+    strikes: v.number(),
+    flagged: v.boolean(),
+    autoSubmitted: v.boolean(),
+    scorePct: v.optional(v.number()),
+    resultJson: v.optional(v.string()),
+  }).index("by_uid", ["uid", "startedAt"]),
+
+  // Tracks file upload slot ownership so one user cannot claim or delete another user's unattached storage upload.
+  uploadIntents: defineTable({
+    uid: v.string(),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+    used: v.boolean(),
+  }).index("by_uid", ["uid"]),
 });

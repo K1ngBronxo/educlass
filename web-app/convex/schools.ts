@@ -23,11 +23,33 @@ async function asHead(ctx: Read, uid: string, id: string) {
   return school;
 }
 
+async function requireTeacherRole(ctx: Read, uid: string) {
+  const me = await person(ctx, uid);
+  if (me?.role && me.role !== "teacher") {
+    throw stop("Only teacher accounts can register or join a school staff desk.");
+  }
+  const row = await ctx.db
+    .query("records")
+    .withIndex("by_uid_key", (q) => q.eq("uid", uid).eq("key", "profile:me"))
+    .first();
+  if (row && !row.deleted) {
+    try {
+      const parsed = JSON.parse(row.data) as { role?: unknown };
+      if (typeof parsed.role === "string" && parsed.role !== "teacher") {
+        throw stop("Only teacher accounts can register or join a school staff desk.");
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("Only teacher accounts")) throw err;
+    }
+  }
+}
+
 /** Someone who runs a school asks for it to be set up. It means nothing to anyone else until it is checked. */
 export const askSchool = mutation({
   args: { ...who, name: v.string(), region: v.string(), post: v.string(), proof: v.string(), code: v.string() },
   handler: async (ctx, { secret, uid, name, region, post, proof, code }) => {
     assertServer(secret);
+    await requireTeacherRole(ctx, uid);
     if (!(await person(ctx, uid))) throw stop("Open Together once first, so your school knows your name.");
     if ((await jobs(ctx, uid)).length) throw stop("You already belong to a school. Leave it first.");
     const same = await ctx.db
@@ -44,6 +66,7 @@ export const joinSchool = mutation({
   args: { ...who, code: v.string() },
   handler: async (ctx, { secret, uid, code }) => {
     assertServer(secret);
+    await requireTeacherRole(ctx, uid);
     const school = await ctx.db
       .query("schools")
       .withIndex("by_code", (q) => q.eq("code", code))

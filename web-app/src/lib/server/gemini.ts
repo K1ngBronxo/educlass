@@ -79,7 +79,7 @@ export async function streamReply(ai: GoogleGenAI, system: string, turns: Turn[]
         model: model(),
         system_instruction: system,
         input: toSteps(turns),
-        generation_config: { thinking_level: thinkingLevelFor(turns) },
+        generation_config: { thinking_level: thinkingLevelFor(turns), max_output_tokens: 1600 },
         store: false,
         stream: true,
       },
@@ -98,6 +98,7 @@ export async function askJson(ai: GoogleGenAI, opts: {
   schema: object;
   photos?: Photo[];
   effort?: Effort;
+  maxOutputTokens?: number;
 }): Promise<unknown> {
   try {
     const res = await ai.interactions.create({
@@ -105,7 +106,7 @@ export async function askJson(ai: GoogleGenAI, opts: {
       system_instruction: opts.system,
       input: toSteps([{ role: "student", text: opts.prompt, photos: opts.photos }]),
       response_format: { type: "text", mime_type: "application/json", schema: opts.schema } as Interactions.TextResponseFormat,
-      generation_config: { thinking_level: opts.effort ?? "minimal" },
+      generation_config: { thinking_level: opts.effort ?? "minimal", max_output_tokens: opts.maxOutputTokens ?? 4096 },
       store: false,
     });
     const text = (res.output_text ?? "").trim();

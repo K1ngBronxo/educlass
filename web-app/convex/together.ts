@@ -56,16 +56,66 @@ async function classesOf(ctx: Read, group: GroupId, admin: boolean) {
   );
 }
 
-/** Saves the name others see. Returns nothing the student did not send. */
+const VALID_ROLES = new Set(["student", "teacher", "parent", "other"] as const);
+type RoleVal = "student" | "teacher" | "parent" | "other";
+type AgeBandVal = "under13" | "teen" | "adult";
+
+function toAgeBand(age: number | undefined): AgeBandVal | undefined {
+  if (typeof age !== "number" || !Number.isInteger(age) || age < 1 || age > 100) return undefined;
+  return age >= 18 ? "adult" : age >= 13 ? "teen" : "under13";
+}
+
+async function effectiveRoleOf(ctx: Read, uid: string): Promise<RoleVal | null> {
+  const me = await person(ctx, uid);
+  if (me?.role) return me.role;
+  const row = await ctx.db
+    .query("records")
+    .withIndex("by_uid_key", (q) => q.eq("uid", uid).eq("key", "profile:me"))
+    .first();
+  if (!row || row.deleted) return null;
+  try {
+    const parsed = JSON.parse(row.data) as { role?: unknown };
+    if (typeof parsed.role === "string" && VALID_ROLES.has(parsed.role as RoleVal)) return parsed.role as RoleVal;
+  } catch {}
+  return null;
+}
+
+/** Saves the name others see and locks role/ageBand on first setup. Returns nothing the student did not send. */
 export const hello = mutation({
-  args: { ...who, name: v.string(), code: v.string(), avatar: v.optional(v.string()) },
-  handler: async (ctx, { secret, uid, name, code, avatar }) => {
+  args: {
+    ...who,
+    name: v.string(),
+    code: v.string(),
+    avatar: v.optional(v.string()),
+    role: v.optional(v.union(v.literal("student"), v.literal("teacher"), v.literal("parent"), v.literal("other"))),
+    age: v.optional(v.number()),
+  },
+  handler: async (ctx, { secret, uid, name, code, avatar, role, age }) => {
     assertServer(secret);
     const row = await person(ctx, uid);
     const face = avatar && avatar !== row?.avatar ? writeLook(onlyEarned(readLook(avatar, uid), await earned(ctx, uid))) : row?.avatar;
+    const incomingBand = toAgeBand(age);
     if (row) {
-      if (row.name !== name || row.avatar !== face) await ctx.db.patch(row._id, { name, avatar: face });
-    } else await ctx.db.insert("people", { uid, name, code, avatar: face });
+      const patch: Partial<{ name: string; avatar: string | undefined; role: RoleVal; ageBand: AgeBandVal }> = {};
+      if (row.name !== name) patch.name = name;
+      if (row.avatar !== face) patch.avatar = face;
+      if (!row.role && role) patch.role = role;
+      if (incomingBand) {
+        if (!row.ageBand) patch.ageBand = incomingBand;
+        else if (row.ageBand !== "adult" && incomingBand === "adult") patch.ageBand = "adult";
+        else if (row.ageBand === "under13" && incomingBand === "teen") patch.ageBand = "teen";
+      }
+      if (Object.keys(patch).length) await ctx.db.patch(row._id, patch);
+    } else {
+      await ctx.db.insert("people", {
+        uid,
+        name,
+        code,
+        avatar: face,
+        ...(role ? { role } : {}),
+        ...(incomingBand ? { ageBand: incomingBand } : {}),
+      });
+    }
     if (face && face !== row?.avatar) {
       const c = await competitor(ctx, uid);
       if (c) {
@@ -176,10 +226,20 @@ export const askFriend = mutation({
   args: { ...who, code: v.string() },
   handler: async (ctx, { secret, uid, code }) => {
     assertServer(secret);
-    const other = code.startsWith("@")?await ctx.db.query("people").withIndex("by_handle",q=>q.eq("handle",code.slice(1).toLowerCase())).unique():await ctx.db
-      .query("people")
-      .withIndex("by_code", (q) => q.eq("code", code))
-      .unique();
+    let other = null;
+    if (code.startsWith("@")) {
+      const holders = await ctx.db
+        .query("people")
+        .withIndex("by_handle", (q) => q.eq("handle", code.slice(1).toLowerCase()))
+        .collect();
+      holders.sort((a, b) => (a.handleClaimedAt ?? a._creationTime) - (b.handleClaimedAt ?? b._creationTime) || a._id.localeCompare(b._id));
+      other = holders[0] ?? null;
+    } else {
+      other = await ctx.db
+        .query("people")
+        .withIndex("by_code", (q) => q.eq("code", code))
+        .unique();
+    }
     if (!other) throw stop("That code does not match anyone. Check it with your friend.");
     if (other.uid === uid) throw stop("That is your own code. Send it to a friend instead.");
     const mine = await linkFrom(ctx, uid, other.uid);
@@ -226,6 +286,12 @@ export const makeGroup = mutation({
   },
   handler: async (ctx, { secret, uid, name, code, parent, people, subjectId, teacher }) => {
     assertServer(secret);
+    if (teacher) {
+      const role = await effectiveRoleOf(ctx, uid);
+      if (role && role !== "teacher") {
+        throw stop("Only teacher accounts can create a teacher classroom.");
+      }
+    }
     const mine = await ctx.db
       .query("members")
       .withIndex("by_uid", (q) => q.eq("uid", uid))
@@ -484,12 +550,62 @@ const playersOf = (ctx: Read, quiz: GenericId<"quizzes">) =>
     .withIndex("by_quiz", (q) => q.eq("quiz", quiz))
     .take(MAX_PLAYERS);
 
+function parseAndShuffleQuizQuestions(raw: string): Ask[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw stop("Invalid quiz questions.");
+  }
+  if (!Array.isArray(parsed) || parsed.length < 3 || parsed.length > 10) {
+    throw stop("A live quiz needs between 3 and 10 questions.");
+  }
+  return parsed.map((item) => {
+    const q = item as Partial<Ask>;
+    if (
+      !q ||
+      typeof q.prompt !== "string" ||
+      !q.prompt.trim() ||
+      !Array.isArray(q.options) ||
+      q.options.length < 2 ||
+      q.options.length > 4 ||
+      q.options.some((o) => typeof o !== "string" || !o.trim()) ||
+      typeof q.answer !== "number" ||
+      !Number.isInteger(q.answer) ||
+      q.answer < 0 ||
+      q.answer >= q.options.length
+    ) {
+      throw stop("Invalid quiz question format.");
+    }
+    const order = q.options.map((text, idx) => ({ text, correct: idx === q.answer }));
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    return {
+      prompt: q.prompt,
+      options: order.map((o) => o.text),
+      answer: order.findIndex((o) => o.correct),
+      explanation: typeof q.explanation === "string" ? q.explanation : "",
+    };
+  });
+}
+
 export const makeQuiz = mutation({
   args: { ...who, name: v.string(), code: v.string(), title: v.string(), questions: v.string() },
-  handler: async (ctx, { secret, uid, name, code, title, questions }) => {
+  handler: async (ctx, { secret, uid, code, title, questions }) => {
     assertServer(secret);
-    const quiz = await ctx.db.insert("quizzes", { code, host: uid, title, questions, turn: -1, since: 0, over: false });
-    await ctx.db.insert("players", { quiz, uid, name, score: 0, turn: -1, chosen: -1, gained: 0 });
+    const cleaned = parseAndShuffleQuizQuestions(questions);
+    // The host supplies the questions and controls pacing, so the host moderates without competing for points.
+    await ctx.db.insert("quizzes", {
+      code,
+      host: uid,
+      title,
+      questions: JSON.stringify(cleaned),
+      turn: -1,
+      since: 0,
+      over: false,
+    });
   },
 });
 
@@ -498,6 +614,7 @@ export const joinQuiz = mutation({
   handler: async (ctx, { secret, uid, name, code }) => {
     assertServer(secret);
     const quiz = await quizByCode(ctx, code);
+    if (quiz.host === uid) throw stop("The quiz host runs the round and cannot join as a competing player.");
     const players = await playersOf(ctx, quiz._id);
     if (players.some((p) => p.uid === uid)) return;
     if (quiz.over) throw stop("This quiz has finished.");
@@ -513,15 +630,17 @@ export const quiz = query({
     const q = await quizByCode(ctx, code);
     const players = await playersOf(ctx, q._id);
     const me = players.find((p) => p.uid === uid);
+    const isHost = q.host === uid;
+    const canView = Boolean(me) || isHost;
     const questions = JSON.parse(q.questions) as Ask[];
     const left = Math.max(0, q.since + QUESTION_MS - Date.now());
     const answered = players.filter((p) => p.turn === q.turn).length;
-    const ask = me && !q.over && q.turn >= 0 ? questions[q.turn] : null;
-    const shown = q.over || q.turn < 0 ? false : left === 0 || answered === players.length;
+    const ask = canView && !q.over && q.turn >= 0 ? questions[q.turn] : null;
+    const shown = q.over || q.turn < 0 ? false : left === 0 || (players.length > 0 && answered === players.length);
     return {
       title: q.title,
-      host: q.host === uid,
-      in: Boolean(me),
+      host: isHost,
+      in: canView,
       over: q.over,
       turn: q.turn,
       total: questions.length,
@@ -533,9 +652,9 @@ export const quiz = query({
         options: ask.options,
         ...(shown ? { answer: ask.answer, explanation: ask.explanation } : {}),
       },
-      chosen: me && me.turn === q.turn ? me.chosen : null,
+      chosen: isHost ? -1 : me && me.turn === q.turn ? me.chosen : null,
       gained: shown && me && me.turn === q.turn ? me.gained : 0,
-      players: me
+      players: canView
         ? players
             // A score that moves before the answer is shown would give the answer away.
             .map((p) => ({
@@ -554,13 +673,16 @@ export const answerQuiz = mutation({
   handler: async (ctx, { secret, uid, code, turn, chosen }) => {
     assertServer(secret);
     const q = await quizByCode(ctx, code);
+    if (q.host === uid) throw stop("The quiz host cannot submit scored answers.");
     const me = await ctx.db
       .query("players")
       .withIndex("by_quiz", (x) => x.eq("quiz", q._id).eq("uid", uid))
       .unique();
-    const late = Date.now() - q.since;
+    const late = Math.max(0, Date.now() - q.since);
     if (!me || q.over || turn !== q.turn || turn < 0 || me.turn === turn || late > QUESTION_MS) return;
-    const right = (JSON.parse(q.questions) as Ask[])[turn].answer === chosen;
+    const ask = (JSON.parse(q.questions) as Ask[])[turn];
+    if (!ask || !Number.isInteger(chosen) || chosen < 0 || chosen >= ask.options.length) return;
+    const right = ask.answer === chosen;
     const gained = right ? 500 + Math.round(500 * (1 - late / QUESTION_MS)) : 0;
     await ctx.db.patch(me._id, { turn, chosen, gained, score: me.score + gained });
   },
@@ -574,6 +696,17 @@ export const nextQuestion = mutation({
     if (q.host !== uid) throw stop("Only the person who started the quiz can do that.");
     // A second tap on the same button must not skip a question.
     if (q.over || q.turn !== turn) return;
+    const players = await playersOf(ctx, q._id);
+    if (turn === -1 && players.length === 0) {
+      throw stop("Wait for at least one player to join before starting.");
+    }
+    if (turn >= 0) {
+      const left = Math.max(0, q.since + QUESTION_MS - Date.now());
+      const answered = players.filter((p) => p.turn === q.turn).length;
+      if (left > 0 && answered < players.length) {
+        throw stop("Wait until everyone answers or the timer ends.");
+      }
+    }
     if (turn + 1 >= (JSON.parse(q.questions) as Ask[]).length) await ctx.db.patch(q._id, { over: true });
     else await ctx.db.patch(q._id, { turn: turn + 1, since: Date.now() });
   },
@@ -1029,7 +1162,8 @@ export const compete = mutation({
     const now = periods(Date.now());
     if (week !== now.week) throw stop("A new challenge has started. Refresh to begin.");
     const questions = paper(week, subject);
-    if (answers.length !== questions.length || answers.some((n) => !Number.isInteger(n) || n < 0 || n > 3))
+    // -1 represents an unanswered slot on timed or anti-cheat auto-submit and always scores 0.
+    if (answers.length !== questions.length || answers.some((n) => !Number.isInteger(n) || n < -1 || n > 3))
       throw stop("Answer all five questions.");
     const previous = await ctx.db
       .query("runs")

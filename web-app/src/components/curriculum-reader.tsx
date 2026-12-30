@@ -2,23 +2,31 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { useRouter } from "next/navigation";
-import { Button, Field, Problem, Thinking } from "./ui";
-import { newId, vault } from "@/lib/vault";
-import { portal, root, titleOf, type Resource } from "@/lib/curriculum";
+import { Button, Problem, Thinking } from "./ui";
+import { useProfile, useSession } from "@/lib/session";
+import { addTopic } from "@/lib/tutor";
+import { vault } from "@/lib/vault";
+import { titleOf, type Resource } from "@/lib/curriculum";
 
-export default function Reader({ item,initialPage=1 }: { item: Resource;initialPage?:number }) {
+const WATERMARK_TILES = Array.from({ length: 9 }, (_, i) => i);
+
+export default function Reader({ item, initialPage = 1 }: { item: Resource; initialPage?: number }) {
   const router = useRouter();
+  const profile = useProfile();
+  const { session, username } = useSession();
   const [pdf, ready] = useState<PDFDocumentProxy | null>(null);
-  const [page, turn] = useState(1),
-    [zoom, scaleBy] = useState(1),
-    [issue, warn] = useState(""),
-    [busy, wait] = useState(false);
+  const [page, turn] = useState(1);
+  const [zoom, scaleBy] = useState(1);
+  const [issue, warn] = useState("");
   const [source, setSource] = useState(item.paths[0]);
-  useEffect(()=>{if(pdf)turn(Math.max(1,Math.min(initialPage,pdf.numPages)))},[initialPage,pdf]);
-  const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    let disposed = false,
-      task: ReturnType<typeof import("pdfjs-dist").getDocument> | undefined;
+    if (pdf) turn(Math.max(1, Math.min(initialPage, pdf.numPages)));
+  }, [initialPage, pdf]);
+  const canvas = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    let task: ReturnType<typeof import("pdfjs-dist").getDocument> | undefined;
     async function open() {
       const lib = await import("pdfjs-dist");
       if (disposed) return;
@@ -37,17 +45,18 @@ export default function Reader({ item,initialPage=1 }: { item: Resource;initialP
       if (!disposed) ready(doc);
     }
     void open().catch(() => {
-      if (!disposed) warn("This PDF could not open here. Try the source link or browse the Ministry page.");
+      if (!disposed) warn("This curriculum reader could not load right now. Please try again in a moment.");
     });
     return () => {
       disposed = true;
       void task?.destroy();
     };
   }, [source]);
+
   useEffect(() => {
     if (!pdf) return;
-    let cancelled = false,
-      render: import("pdfjs-dist").RenderTask | undefined;
+    let cancelled = false;
+    let render: import("pdfjs-dist").RenderTask | undefined;
     async function draw(doc: PDFDocumentProxy) {
       const sheet = await doc.getPage(page);
       if (cancelled || !canvas.current) return;
@@ -62,63 +71,84 @@ export default function Reader({ item,initialPage=1 }: { item: Resource;initialP
       await render.promise;
     }
     void draw(pdf).catch(() => {
-      if (!cancelled) warn("Could not display this page. Try the original PDF.");
+      if (!cancelled) warn("Could not display this page right now. Try another page or reload.");
     });
     return () => {
       cancelled = true;
       render?.cancel();
     };
   }, [page, pdf, zoom]);
-  async function save(doc: PDFDocumentProxy, from: number, to: number) {
-    wait(true);
-    warn("");
-    try {
-      const pages = [];
-      for (let n = from; n <= to; n++) {
-        const content = await (await doc.getPage(n)).getTextContent();
-        const text = content.items
-          .map((t) => ("str" in t ? t.str + (t.hasEOL ? "\n" : " ") : ""))
-          .join("")
-          .trim();
-        if (text) pages.push("[Page " + n + "]\n" + text);
-      }
-      if (!pages.length)
-        return warn("These pages have no selectable text. Download the PDF and use Add notes for scanned pages.");
-      const text = pages.join("\n\n");
-      if (text.length > 200000) return warn("Choose fewer pages. This excerpt is too long.");
-      if (!canvas.current) return;
-      const id = newId();
-      vault.put("material", id, {
-        title: titleOf(item) + " · pp. " + from + "–" + to,
-        subjectId: item.subject,
-        text,
-        from: "pdf",
-        createdAt: Date.now(),
-        topicsReady: false,
-        curriculumPath: source,
-        ...(pages.length < to - from + 1 ? { notice: "Some pages had no selectable text and were skipped." } : {}),
-      });
-      router.push("/app/library/" + id);
-    } catch {
-      warn("Could not save these pages. Try a smaller range.");
-    } finally {
-      wait(false);
+
+  const readerTag = username ? `@${username}` : profile.name || session?.name || "Student";
+  const watermark = `EduClass · Protected Reader · ${readerTag}`;
+  const studyTitle = item.topics[0] || titleOf(item);
+  const topicSummary = `${titleOf(item)}${pdf ? ` (page ${page} of ${pdf.numPages})` : ""}${
+    item.topics.length ? ` · Topics: ${item.topics.slice(0, 6).join(", ")}` : ""
+  }`;
+
+  function ensureTopicStub(): string {
+    const existing = vault
+      .all("topic")
+      .find(
+        (t) =>
+          t.subjectId === item.subject &&
+          t.title.trim().toLowerCase() === studyTitle.trim().toLowerCase(),
+      );
+    if (existing) {
+      vault.patch("topic", existing.id, { asked: true, summary: topicSummary.slice(0, 280) });
+      return existing.id;
     }
+    return addTopic({
+      title: studyTitle,
+      summary: topicSummary.slice(0, 280),
+      subjectId: item.subject,
+      asked: true,
+      ...(item.year ? { curriculumYear: item.year } : {}),
+    });
   }
+
+  function practiceCustomQuiz() {
+    try {
+      sessionStorage.setItem(
+        "educlass:custom-quiz-seed",
+        JSON.stringify({
+          subjectId: item.subject,
+          topic: titleOf(item),
+          notes: `Official Ghana SHS curriculum reference: ${topicSummary}. Focus on core concepts, worked applications, and WASSCE-style questions.`,
+        }),
+      );
+    } catch {}
+    router.push("/app/studio/custom-quiz");
+  }
+
+  function askAiTutor() {
+    ensureTopicStub();
+    router.push(`/app/tutor?topic=${encodeURIComponent(studyTitle)}`);
+  }
+
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4">
-      <div className="flex flex-wrap gap-4 text-sm font-semibold underline">
-        <a href={root + source} target="_blank" rel="noreferrer">
-          Original PDF ↗
-        </a>
-        <a
-          href={item.year ? portal + "year" + item.year + "/" : "https://nacca.gov.gh/secondary-education-curriculum/"}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Ministry page ↗
-        </a>
+    <div
+      className="grid min-w-0 grid-cols-1 gap-4 select-none"
+      onCopy={(e) => e.preventDefault()}
+      onCut={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-wash px-3.5 py-2.5 text-[13px] text-ink-2">
+        <span>
+          Ministry of Education / NaCCA Curriculum Reference{item.year ? ` · SHS Year ${item.year}` : ""} · Protected Reader
+        </span>
       </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button size="md" onClick={practiceCustomQuiz}>
+          Practice this topic (Custom Quiz)
+        </Button>
+        <Button size="md" look="soft" onClick={askAiTutor}>
+          Ask AI Tutor
+        </Button>
+      </div>
+
       {item.paths.length > 1 && (
         <select
           className="rounded-xl bg-wash p-3"
@@ -139,7 +169,7 @@ export default function Reader({ item,initialPage=1 }: { item: Resource;initialP
         </select>
       )}
       {issue && <Problem text={issue} />}
-      {!pdf && !issue && <Thinking label="Opening PDF" />}
+      {!pdf && !issue && <Thinking label="Opening protected reader" />}
       {pdf && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
@@ -150,11 +180,11 @@ export default function Reader({ item,initialPage=1 }: { item: Resource;initialP
               key={page}
               onSubmit={(e) => {
                 e.preventDefault();
-                turn(Number(new FormData(e.currentTarget).get("page")));
+                turn(Math.max(1, Math.min(pdf.numPages, Number(new FormData(e.currentTarget).get("page")) || 1)));
               }}
             >
               <input
-                className="w-14 rounded-lg bg-wash py-2 text-center"
+                className="w-14 rounded-lg bg-wash py-2 text-center select-text"
                 aria-label="Page number"
                 name="page"
                 inputMode="numeric"
@@ -170,32 +200,39 @@ export default function Reader({ item,initialPage=1 }: { item: Resource;initialP
             <Button look="soft" disabled={page >= pdf.numPages} onClick={() => turn(page + 1)}>
               Next
             </Button>
-            <button className="min-h-11 px-2 underline" onClick={() => scaleBy(zoom === 1 ? 2 : 1)}>
+            <button type="button" className="min-h-11 px-2 underline" onClick={() => scaleBy(zoom === 1 ? 2 : 1)}>
               {zoom === 1 ? "Zoom" : "Fit"}
             </button>
           </div>
-          <div key={page} className="max-h-[48dvh] overflow-auto rounded-xl border border-line">
-            <canvas ref={canvas} className="max-w-none" style={{ width: zoom * 100 + "%" }} aria-label={"PDF page " + page} />
+          <div
+            key={page}
+            className="max-h-[54dvh] overflow-auto rounded-xl border border-line bg-bg select-none"
+            onContextMenu={(e) => e.preventDefault()}
+            onDragStart={(e) => e.preventDefault()}
+          >
+            <div className="relative inline-block min-w-full">
+              <canvas
+                ref={canvas}
+                className="block max-w-none pointer-events-none select-none"
+                style={{ width: zoom * 100 + "%" }}
+                aria-label={"Protected curriculum page " + page}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3 place-items-center overflow-hidden select-none"
+              >
+                {WATERMARK_TILES.map((tile) => (
+                  <span
+                    key={tile}
+                    className="-rotate-24 text-[12px] font-semibold tracking-wide whitespace-nowrap text-ink opacity-[0.09] sm:text-[14px]"
+                  >
+                    {watermark}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
           <FindPage key={source} doc={pdf} page={page} turn={turn} />
-          <form
-            key={"save" + page}
-            className="grid grid-cols-2 gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = new FormData(e.currentTarget);
-              const from = Number(f.get("from")),
-                to = Number(f.get("to"));
-              if (to < from || to - from >= 30) return warn("Select 1 to 30 consecutive pages.");
-              void save(pdf, from, to);
-            }}
-          >
-            <Field label="From page" type="number" name="from" defaultValue={page} min={1} max={pdf.numPages} required />
-            <Field label="To page" type="number" name="to" defaultValue={page} min={1} max={pdf.numPages} required />
-            <Button className="col-span-2" type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save text to my notes"}
-            </Button>
-          </form>
         </>
       )}
     </div>

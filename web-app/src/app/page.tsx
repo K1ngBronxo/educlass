@@ -101,7 +101,7 @@ export default function LandingPage() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-5 px-5 py-8 md:px-8">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px] text-ink-2">
-            <p>EduClass. Made in Ghana for SHS students.</p>
+            <p>EduClass. Made in Ghana for SHS, BECE &amp; TVET learners and teachers.</p>
             <Link href="/privacy" className="underline underline-offset-4 hover:text-ink">
               Privacy Policy
             </Link>

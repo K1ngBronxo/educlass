@@ -1,15 +1,40 @@
 "use client";
 
-import {ArenaLink,ProgressCards} from "@/components/learning-profile";
 import Link from "next/link";
-import { ArrowRight, Cards, Group, Puzzle, Repair, SubjectIcon, Swipe, Timer } from "@/components/icons";
-import { LinkButton, Meter } from "@/components/ui";
-import { useStudyPath } from "@/lib/hooks";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { ArrowRight, Cards, Group, PenLine, Puzzle, Repair, SubjectIcon, Swipe, Timer, Trophy } from "@/components/icons";
+import { ArenaLink, ProgressCards } from "@/components/learning-profile";
+import { Button, Field, LinkButton, Meter, Problem, SelectField, Thinking } from "@/components/ui";
+import { resources } from "@/lib/curriculum";
 import { distinct, ENOUGH } from "@/lib/games";
-import { subjectById } from "@/lib/subjects";
-import { useAll } from "@/lib/vault";
+import { useStudyPath } from "@/lib/hooks";
+import { useProfile } from "@/lib/session";
+import { curriculumIds, mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
+import { addTopic, makeCards, problemText } from "@/lib/tutor";
+import { useAll, vault } from "@/lib/vault";
+
+function curriculumTopicsFor(subjectId: string): string[] {
+  const ids = new Set(curriculumIds([subjectId]));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const r of resources) {
+    if (!ids.has(r.subject)) continue;
+    for (const t of r.topics) {
+      const clean = t.trim();
+      const key = clean.toLowerCase();
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+  }
+  return out;
+}
 
 export default function PracticePage() {
+  const router = useRouter();
+  const profile = useProfile();
   const { now } = useStudyPath();
   const due = useAll("card").filter((c) => c.due <= now).length;
   const cards = useAll("card").length;
@@ -17,47 +42,231 @@ export default function PracticePage() {
   const met = distinct(attempts).length;
   const best = new Map(useAll("best").map((b) => [b.id, b.value]));
   const missed = attempts.filter((a) => a.chosen !== a.answer && !a.fixed).length;
-  const topics = useAll("topic")
+  const allTopics = useAll("topic");
+  const topics = allTopics
     .filter((t) => t.mastery !== null)
     .sort((a, b) => (a.mastery ?? 0) - (b.mastery ?? 0));
 
-  if (!due && !missed && !topics.length) {
-    return (
-      <div className="max-w-xl">
-        <h1 className="text-[34px] md:text-[44px]">Practice</h1>
-      <Link href="/app/studio" className="my-4 block rounded-2xl bg-wash p-4 font-semibold">Study studio · Timed exams and revision ↗</Link>
-        <p className="mt-3 mb-7 text-[18px] text-ink-2">
-          You only practise what you have started learning. Finish your first lesson and its questions will be waiting here.
-        </p>
-        <LinkButton href="/app" size="lg">
-          Go to your path
-        </LinkButton>
-        <ArenaLink/>
-        <LiveQuizCard />
-      </div>
+  const subjects = useMemo(() => offeredSubjects(profile), [profile]);
+  const defaultSubject = mySubjects(profile)[0] || subjects[0]?.id || "core_maths";
+  const [subjectId, setSubjectId] = useState(defaultSubject);
+  const [topicInput, setTopicInput] = useState("");
+  const [busyAction, setBusyAction] = useState("");
+  const [actionProblem, setActionProblem] = useState("");
+
+  const activeSubject = subjects.some((s) => s.id === subjectId) ? subjectId : defaultSubject;
+  const suggestions = useMemo(() => curriculumTopicsFor(activeSubject), [activeSubject]);
+
+  function resolveTopicTitle(): string {
+    const typed = topicInput.trim();
+    if (typed) return typed;
+    if (suggestions[0]) return suggestions[0];
+    return `${subjectById(activeSubject).name} core review`;
+  }
+
+  function findOrCreateTopic(title: string): string {
+    const match = allTopics.find(
+      (t) => t.subjectId === activeSubject && t.title.trim().toLowerCase() === title.trim().toLowerCase(),
     );
+    if (match) return match.id;
+    return addTopic({
+      title,
+      summary: `Instant practice on ${title} (${subjectById(activeSubject).name})`,
+      subjectId: activeSubject,
+    });
+  }
+
+  function launchQuestions() {
+    setActionProblem("");
+    const title = resolveTopicTitle();
+    const id = findOrCreateTopic(title);
+    vault.patch("topic", id, { stage: "check", lastStudied: Date.now() });
+    router.push(`/app/learn/${id}?check=1`);
+  }
+
+  async function launchFlashcards() {
+    if (busyAction) return;
+    setActionProblem("");
+    const title = resolveTopicTitle();
+    setBusyAction(`Making flashcards for ${title}`);
+    try {
+      const id = findOrCreateTopic(title);
+      await makeCards(id);
+      router.push("/app/practice/cards");
+    } catch (err) {
+      setActionProblem(problemText(err));
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  function launchTimedQuiz() {
+    setActionProblem("");
+    const title = resolveTopicTitle();
+    try {
+      sessionStorage.setItem(
+        "educlass:custom-quiz-seed",
+        JSON.stringify({
+          subjectId: activeSubject,
+          topic: title,
+          notes: "",
+        }),
+      );
+    } catch {}
+    router.push("/app/studio/custom-quiz");
   }
 
   return (
     <div className="max-w-3xl">
       <h1 className="text-[34px] md:text-[44px]">Practice</h1>
-      <Link href="/app/studio" className="my-4 block rounded-2xl bg-wash p-4 font-semibold">Study studio · Timed exams and revision ↗</Link>
+
+      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <Link
+          href="/app/studio/exam"
+          className="press flex flex-col justify-between rounded-[28px] bg-ink p-5 text-bg"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <Trophy className="size-9 shrink-0" />
+            <ArrowRight className="size-5 shrink-0 opacity-80" />
+          </div>
+          <div className="mt-5">
+            <span className="block font-display text-[20px] leading-tight font-semibold">WASSCE &amp; BECE Simulator</span>
+            <span className="mt-1 block text-[14px] opacity-80">Instant AI topic papers with A1–F9 grading</span>
+          </div>
+        </Link>
+
+        <Link
+          href="/app/studio/custom-quiz"
+          className="press flex flex-col justify-between rounded-[28px] border border-line bg-gold-wash p-5 text-ink"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <PenLine className="size-9 shrink-0" />
+            <ArrowRight className="size-5 shrink-0 text-ink-2" />
+          </div>
+          <div className="mt-5">
+            <span className="block font-display text-[20px] leading-tight font-semibold">Custom Timed Quiz (AI Marked)</span>
+            <span className="mt-1 block text-[14px] text-ink-2">Build your own timed quiz from any topic or notes</span>
+          </div>
+        </Link>
+      </div>
+
+      <Link
+        href="/app/studio"
+        className="press mt-3 flex items-center justify-between rounded-2xl bg-wash px-4 py-3 text-[15px] font-semibold hover:bg-press"
+      >
+        <span>Study studio · All revision tools &amp; past papers</span>
+        <ArrowRight className="size-4 shrink-0 text-ink-2" />
+      </Link>
+
+      <section className="mt-6 rounded-[28px] border border-line bg-wash p-5 sm:p-6">
+        <h2 className="text-[22px]">Instant AI topic practice</h2>
+        <p className="mt-1 text-[15px] text-ink-2">
+          Jump straight into questions, flashcards, or a timed quiz on any topic — no lesson required first.
+        </p>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <SelectField
+            label="Subject"
+            value={activeSubject}
+            onChange={(e) => {
+              setSubjectId(e.target.value);
+              setTopicInput("");
+            }}
+          >
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </SelectField>
+          <Field
+            label="Topic"
+            value={topicInput}
+            onChange={(e) => setTopicInput(e.target.value)}
+            placeholder={suggestions[0] || "Type any topic"}
+          />
+        </div>
+
+        {suggestions.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Curriculum topic suggestions">
+            {suggestions.slice(0, 6).map((t) => {
+              const picked = topicInput.trim().toLowerCase() === t.toLowerCase();
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTopicInput(t)}
+                  className={`press rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                    picked
+                      ? "border-ink bg-ink text-bg"
+                      : "border-line bg-bg text-ink-2 hover:border-edge hover:text-ink"
+                  }`}
+                >
+                  {t}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {actionProblem && <Problem text={actionProblem} className="mt-4" />}
+
+        {busyAction ? (
+          <div className="mt-4">
+            <Thinking label={busyAction} />
+          </div>
+        ) : (
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Button onClick={launchQuestions}>Generate Questions</Button>
+            <Button look="soft" className="border border-line bg-bg hover:bg-press" onClick={() => void launchFlashcards()}>
+              Make Flashcards
+            </Button>
+            <Button look="soft" className="border border-line bg-bg hover:bg-press" onClick={launchTimedQuiz}>
+              Start Timed Quiz
+            </Button>
+          </div>
+        )}
+      </section>
+
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         <Pile icon={Repair} n={missed} href="/app/studio/mistakes" title="Questions you missed" none="Nothing left to fix" action="Try them again" />
         <Pile icon={Cards} n={due} href="/app/practice/cards" title="Cards to go over" none="No cards due" action="Go through them" />
       </div>
-      <ArenaLink/>
-      <ProgressCards/>
+
+      <ArenaLink />
+      <ProgressCards />
+
       <section className="mt-12">
         <h2 className="text-[22px]">Play</h2>
-        <p className="mt-1 text-ink-2">Quick games made from what you have already learned.</p>
+        <p className="mt-1 text-ink-2">Quick games from your study history — or generate a fresh AI set on the spot.</p>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Game id="swipe" icon={Swipe} name="Right or wrong" how="Swipe the answers" ready={met >= ENOUGH.questions} wait="Needs one lesson check" best={best.get("swipe")} />
-          <Game id="clock" icon={Timer} name="Beat the clock" how="One minute, no stopping" ready={met >= ENOUGH.questions} wait="Needs one lesson check" best={best.get("clock")} />
-          <Game id="match" icon={Puzzle} name="Match up" how="Find the pairs" ready={cards >= ENOUGH.pairs} wait="Needs four cards" best={best.get("match")} unit="s" wide />
+          <Game
+            id="swipe"
+            icon={Swipe}
+            name="Right or wrong"
+            how={met >= ENOUGH.questions ? "Swipe the answers" : "Instant AI set ready"}
+            best={best.get("swipe")}
+          />
+          <Game
+            id="clock"
+            icon={Timer}
+            name="Beat the clock"
+            how={met >= ENOUGH.questions ? "One minute, no stopping" : "Instant AI set ready"}
+            best={best.get("clock")}
+          />
+          <Game
+            id="match"
+            icon={Puzzle}
+            name="Match up"
+            how={cards >= ENOUGH.pairs ? "Find the pairs" : "Instant AI cards ready"}
+            best={best.get("match")}
+            unit="s"
+            wide
+          />
         </div>
         <LiveQuizCard />
       </section>
+
       {topics.length > 0 && (
         <section className="mt-12">
           <h2 className="text-[22px]">Test yourself on a topic</h2>
@@ -100,20 +309,29 @@ function Pile({ icon: Icon, n, href, title, none, action }: { icon: typeof Cards
   );
 }
 
-function Game({ id, icon: Icon, name, how, ready, wait, best, unit = "", wide }: { id: string; icon: typeof Cards; name: string; how: string; ready: boolean; wait: string; best?: number; unit?: string; wide?: boolean }) {
-  const inside = (
-    <>
-      <Icon className={`size-9 ${ready ? "" : "duo-off"}`} />
-      <span className="mt-6 block text-[18px] leading-tight font-semibold">{name}</span>
-      <span className="mt-1 block text-[15px] text-ink-2">{ready ? (best === undefined ? how : `Best ${best}${unit}`) : wait}</span>
-    </>
-  );
-  return ready ? (
+function Game({
+  id,
+  icon: Icon,
+  name,
+  how,
+  best,
+  unit = "",
+  wide,
+}: {
+  id: string;
+  icon: typeof Cards;
+  name: string;
+  how: string;
+  best?: number;
+  unit?: string;
+  wide?: boolean;
+}) {
+  return (
     <Link href={`/app/practice/play/${id}`} className={`press rounded-[28px] bg-wash p-5 hover:bg-press ${wide ? "max-sm:col-span-2" : ""}`}>
-      {inside}
+      <Icon className="size-9" />
+      <span className="mt-6 block text-[18px] leading-tight font-semibold">{name}</span>
+      <span className="mt-1 block text-[15px] text-ink-2">{best === undefined ? how : `Best ${best}${unit}`}</span>
     </Link>
-  ) : (
-    <div className={`rounded-[28px] border border-dashed border-line p-5 ${wide ? "max-sm:col-span-2" : ""}`}>{inside}</div>
   );
 }
 
@@ -123,7 +341,7 @@ function LiveQuizCard() {
       <Group className="size-9 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block text-[20px] font-semibold">Live quiz</span>
-        <span className="block text-[15px] opacity-80">Start one or join your friends with a code</span>
+        <span className="block text-[15px] opacity-80">Start one on any topic or join friends with a code</span>
       </span>
       <ArrowRight className="size-5 shrink-0" />
     </Link>

@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { clearSessionCookie, readVerifiedSession, verifyPasswordScrypt } from "@/lib/auth-server";
+import { assertSameOrigin, clearSessionCookie, readVerifiedSession, verifyPasswordScrypt } from "@/lib/auth-server";
 import { accountByEmail, allow, callTogether, dbReady } from "@/lib/server/db";
 import { errorResponse } from "@/lib/server/request";
 
@@ -11,6 +11,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 /** Deletes the signed-in person's account and everything in it. */
 export async function DELETE(req: NextRequest) {
+  if (!assertSameOrigin(req)) return fail("Cross-origin request blocked.", 403);
   const session = readVerifiedSession(req);
   if (!session) return fail("Sign in again to continue.", 401);
   if (!dbReady || session.provider === "guest") return fail("There is no account to delete.", 400);

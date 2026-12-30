@@ -53,11 +53,27 @@ async function mine(ctx: Read, uid: string, id: string) {
   return row;
 }
 
+async function foreignActiveUpload(ctx: Read, uid: string, createdAt: number): Promise<boolean> {
+  const now = Date.now();
+  const mine = await ctx.db
+    .query("uploadIntents")
+    .withIndex("by_uid", (q) => q.eq("uid", uid))
+    .take(10);
+  if (mine.some((i) => !i.used && i.expiresAt > now && createdAt >= i.createdAt - 5000)) return false;
+  // Check if another user actively owns a recent upload slot created right before this storage blob.
+  const allRecent = await ctx.db.query("uploadIntents").take(50);
+  return allRecent.some(
+    (i) => i.uid !== uid && !i.used && i.expiresAt > now && createdAt >= i.createdAt - 5000 && createdAt <= i.expiresAt,
+  );
+}
+
 export const slot = mutation({
   args: { ...who, group: v.string(), size: v.number(), replace: v.string() },
   handler: async (ctx, { secret, uid, group, size, replace }) => {
     assertServer(secret);
     await room(ctx, uid, group, size, replace ? await mine(ctx, uid, replace) : null);
+    const now = Date.now();
+    await ctx.db.insert("uploadIntents", { uid, createdAt: now, expiresAt: now + 20 * 60_000, used: false });
     return ctx.storage.generateUploadUrl();
   },
 });
@@ -65,11 +81,12 @@ export const slot = mutation({
 /** What just arrived, for the server to check before anyone can open it. */
 export const arrived = query({
   args: { ...who, storage: v.string() },
-  handler: async (ctx, { secret, storage }) => {
+  handler: async (ctx, { secret, uid, storage }) => {
     assertServer(secret);
     const id = ctx.db.system.normalizeId("_storage", storage);
     const meta = id && (await ctx.db.system.get("_storage", id));
     if (!id || !meta) return null;
+    if (await foreignActiveUpload(ctx, uid, meta._creationTime)) return null;
     const used = await ctx.db
       .query("files")
       .withIndex("by_storage", (q) => q.eq("storage", id))
@@ -100,8 +117,12 @@ export const keep = mutation({
         .withIndex("by_storage", (q) => q.eq("storage", id))
         .first());
     if (!id || !meta || used || await ctx.db.query("direct").withIndex("storage",q=>q.eq("media",id)).first()) throw stop("That upload did not finish. Try again.");
+    if (await foreignActiveUpload(ctx, uid, meta._creationTime)) throw stop("That upload belongs to another account.");
     const old = replace ? await mine(ctx, uid, replace) : null;
     const place = await room(ctx, uid, group, meta.size, old);
+    const myIntents = await ctx.db.query("uploadIntents").withIndex("by_uid", (q) => q.eq("uid", uid)).take(10);
+    const active = myIntents.find((i) => !i.used && i.expiresAt > Date.now());
+    if (active) await ctx.db.patch(active._id, { used: true });
     const file = { storage: id, name, kind, size: meta.size, at: Date.now() };
     if (old) {
       if (old.group !== place) throw stop("That file is no longer there.");
@@ -116,10 +137,13 @@ export const keep = mutation({
 /** Throws away an upload that failed its checks. */
 export const discard = mutation({
   args: { ...who, storage: v.string() },
-  handler: async (ctx, { secret, storage }) => {
+  handler: async (ctx, { secret, uid, storage }) => {
     assertServer(secret);
     const id = ctx.db.system.normalizeId("_storage", storage);
-    if (id) await freeStorage(ctx, id);
+    const meta = id && (await ctx.db.system.get("_storage", id));
+    if (!id || !meta) return;
+    if (await foreignActiveUpload(ctx, uid, meta._creationTime)) return;
+    await freeStorage(ctx, id);
   },
 });
 

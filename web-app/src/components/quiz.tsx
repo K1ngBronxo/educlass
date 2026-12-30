@@ -4,8 +4,16 @@ import { motion } from "framer-motion";
 import { Check, X } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import type { Question } from "@/lib/types";
-import { StudyText } from "./study-text";
+import { GradualStudyText, StudyText } from "./study-text";
 import { Button } from "./ui";
+
+function RevealExplanation({ text, className = "" }: { text: string; className?: string }) {
+  const [kick, setKick] = useState(true);
+  useEffect(() => {
+    setKick(false);
+  }, []);
+  return <GradualStudyText text={text} streaming={kick} startEmpty className={className} />;
+}
 
 /** One question at a time, with the explanation straight after each answer. */
 export function Quiz<Q extends Question>({
@@ -51,7 +59,16 @@ export function Quiz<Q extends Question>({
   }
 
   return (
-    <motion.div key={at} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} className="pb-32">
+    <motion.div
+      key={at}
+      initial={{ opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
+      onCopy={(e) => e.preventDefault()}
+      onCut={(e) => e.preventDefault()}
+      onPaste={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
+      className="pb-32 select-none"
+    >
       <div ref={heading} tabIndex={-1} className="focus:outline-none">
         <p className="mb-3 text-[15px] text-ink-2">
           Question {at + 1} of {questions.length}
@@ -94,7 +111,9 @@ export function Quiz<Q extends Question>({
             <p className={`font-display text-[21px] font-semibold ${right ? "text-yes" : "text-no"}`}>
               {right ? "Correct" : `Not quite. It is ${"ABCD"[q.answer]}.`}
             </p>
-            {q.explanation && <StudyText text={q.explanation} className="mt-1.5 max-w-[62ch] text-[17px] text-ink-2" />}
+            {q.explanation && (
+              <RevealExplanation key={`${at}-${q.explanation.length}`} text={q.explanation} className="mt-1.5 max-w-[62ch] text-[17px] text-ink-2" />
+            )}
           </motion.div>
         )}
       </div>

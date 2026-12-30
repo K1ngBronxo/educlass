@@ -1,37 +1,69 @@
 "use client";
-import {Username} from "@/components/connect";
 import { Card } from "@/components/shadcn/card";
 import { Progress } from "@/components/shadcn/progress";
 import { TrialCard } from "@/components/trial-card";
 
 import { motion } from "framer-motion";
-import { ArrowRight, Flame, Repair, SubjectIcon } from "@/components/icons";
+import { ArrowRight, Flame, Group, Repair, School, SquarePen, SubjectIcon } from "@/components/icons";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { Headlines } from "@/components/headlines";
 import { Button, LinkButton, Problem, Thinking } from "@/components/ui";
 import { useStudyPath } from "@/lib/hooks";
 import { DAY, dayKey, daysToExam, Step } from "@/lib/path";
+import { computeReadiness, type ReadinessSummary } from "@/lib/readiness";
 import { TIMES } from "@/lib/about";
 import { useProfile } from "@/lib/session";
 import { subjectById } from "@/lib/subjects";
 import { problemText, startPath } from "@/lib/tutor";
+import { useAll } from "@/lib/vault";
 
 const ACTION = { continue: "Carry on", review: "Quick check", repair: "Go over it", new: "Start lesson" };
 const linkFor = (s: Step) => `/app/learn/${s.topicId}${s.kind === "review" ? "?check=1" : ""}`;
 
 export default function TodayPage() {
+  const router = useRouter();
   const profile = useProfile();
   const { today, later, path, minutesToday, streak, byDay, now } = useStudyPath();
+  const topics = useAll("topic");
+  const attempts = useAll("attempt");
+  const cards = useAll("card");
+  const papers = useAll("paper");
+
+  const readiness = useMemo(
+    () => computeReadiness(profile, topics, attempts, cards, papers, now),
+    [profile, topics, attempts, cards, papers, now],
+  );
   const exam = daysToExam(profile, now);
   const [next, ...rest] = today.length ? today : later;
   const doneForToday = path.length > 0 && today.length === 0;
   const after = today.length ? later : later.slice(1);
+  const isTeacher = profile.role === "teacher";
+
+  function startWeakSprint() {
+    const subId = readiness.weakestSubject?.id || profile.subjects[0] || "core_maths";
+    const subName = readiness.weakestSubject?.name || subjectById(subId).name;
+    const topicTitle = readiness.weakestTopic?.title || `${subName} weak-topic sprint`;
+    try {
+      sessionStorage.setItem(
+        "educlass:custom-quiz-seed",
+        JSON.stringify({
+          subjectId: subId,
+          topic: topicTitle,
+          notes: `10-minute targeted weak-topic sprint in ${subName}${readiness.weakestTopic ? ` focusing on ${readiness.weakestTopic.title}` : ""}. Generate 5 crisp WASSCE-style questions with clear worked explanations.`,
+          questionCount: 5,
+          durationMinutes: 10,
+        }),
+      );
+    } catch {}
+    router.push("/app/studio/custom-quiz");
+  }
 
   return (
-    <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_260px] md:gap-16">
+    <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_280px] md:gap-14">
       <div className="min-w-0">
-        {profile.role === "teacher" && (
+        {isTeacher && (
           <Link href="/app/together" className="press mb-6 flex items-center gap-4 rounded-3xl border border-line bg-linear-to-br from-gold-wash to-wash p-5">
             <span className="flex-1">
               <strong className="block font-display text-xl">My classrooms</strong>
@@ -40,8 +72,8 @@ export default function TodayPage() {
             <ArrowRight className="size-6" />
           </Link>
         )}
-        <TrialCard home /><Username compact/>
-        <Link className="press mb-5 flex items-center justify-between rounded-3xl bg-wash p-4" href="/app/studio"><span><strong className="block text-xl">Study studio</strong><span className="text-sm text-ink-2">Coach, exams, scans and more</span></span><ArrowRight className="size-5"/></Link>
+        <TrialCard home />
+        <Link className="press mb-5 flex items-center justify-between rounded-3xl bg-wash p-4" href="/app/studio"><span><strong className="block text-xl">Study studio</strong><span className="text-sm text-ink-2">Coach, exams, formula sheets and more</span></span><ArrowRight className="size-5"/></Link>
         <p className="text-[16px] text-ink-2">
           {new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
         </p>
@@ -60,12 +92,19 @@ export default function TodayPage() {
       </div>
 
       <aside className="flex min-w-0 flex-col gap-6">
-        {exam !== null && (
-          <div className="rounded-3xl bg-gold-wash p-5">
-            <p className="font-display text-[34px] leading-none font-semibold md:text-[56px]">{exam}</p>
-            <p className="mt-1 text-[15px] text-ink-2">{exam === 1 ? "day" : "days"} to your exam</p>
-            {profile.goal && <p className="text-[15px] text-ink-2">Aiming for {profile.goal}</p>}
-          </div>
+        {isTeacher ? (
+          <TeacherQuickLaunch />
+        ) : (
+          <>
+            {exam !== null && (
+              <div className="rounded-3xl bg-gold-wash p-5">
+                <p className="font-display text-[34px] leading-none font-semibold md:text-[56px]">{exam}</p>
+                <p className="mt-1 text-[15px] text-ink-2">{exam === 1 ? "day" : "days"} to your exam</p>
+                {profile.goal && <p className="text-[15px] text-ink-2">Aiming for {profile.goal}</p>}
+              </div>
+            )}
+            <ReadinessCard readiness={readiness} onSprint={startWeakSprint} />
+          </>
         )}
         <Week
           byDay={byDay}
@@ -78,6 +117,124 @@ export default function TodayPage() {
         <Headlines />
       </aside>
     </div>
+  );
+}
+
+function ReadinessCard({ readiness, onSprint }: { readiness: ReadinessSummary; onSprint: () => void }) {
+  const radius = 28;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - readiness.readinessPct / 100);
+  const hasTriage = readiness.dueMistakes > 0 || readiness.dueCards > 0;
+  const sprintSubject = readiness.weakestSubject?.name;
+
+  return (
+    <Card className="min-w-0 gap-4 rounded-3xl border-line p-5">
+      <div className="flex items-center gap-4">
+        <div className="relative grid size-[68px] shrink-0 place-items-center">
+          <svg viewBox="0 0 68 68" className="size-full -rotate-90" aria-hidden="true">
+            <circle cx="34" cy="34" r={radius} fill="none" stroke="var(--press)" strokeWidth="6" />
+            <circle
+              cx="34"
+              cy="34"
+              r={radius}
+              fill="none"
+              stroke="var(--gold)"
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={offset}
+            />
+          </svg>
+          <span className="absolute font-display text-lg font-semibold tabular-nums">
+            {readiness.hasEvidence ? `${readiness.readinessPct}%` : "—"}
+          </span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-display text-lg">Exam readiness</h2>
+            {readiness.hasEvidence && (
+              <span className="rounded-full bg-gold-wash px-2.5 py-0.5 font-display text-xs font-semibold text-ink">
+                {readiness.projectedGrade}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-ink-2">
+            {readiness.hasEvidence
+              ? readiness.totalTopics > 0
+                ? `${readiness.masteredTopics} of ${readiness.totalTopics} topics at mastery`
+                : `Projected WAEC ${readiness.projectedGrade} from your quizzes`
+              : "Complete a check or timed quiz to unlock your projected WAEC grade."}
+          </p>
+        </div>
+      </div>
+
+      {hasTriage && (
+        <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+          {readiness.dueMistakes > 0 && (
+            <Link
+              href="/app/studio/mistakes"
+              className="press inline-flex items-center gap-1.5 rounded-full bg-gold-wash px-3 py-1 text-xs font-semibold text-ink"
+            >
+              {readiness.dueMistakes} missed due <ArrowRight className="size-3.5" />
+            </Link>
+          )}
+          {readiness.dueCards > 0 && (
+            <Link
+              href="/app/practice/cards"
+              className="press inline-flex items-center gap-1.5 rounded-full bg-wash px-3 py-1 text-xs font-semibold text-ink hover:bg-press"
+            >
+              {readiness.dueCards} cards due <ArrowRight className="size-3.5" />
+            </Link>
+          )}
+        </div>
+      )}
+
+      <div className="grid gap-2 border-t border-line pt-3">
+        {readiness.weakestSubject && (
+          <p className="text-xs text-ink-2">
+            Focus next: <strong className="text-ink">{readiness.weakestSubject.name}</strong>
+            {readiness.weakestSubject.pct !== null ? ` (${readiness.weakestSubject.pct}%)` : ""}
+          </p>
+        )}
+        <Button onClick={onSprint} className="w-full">
+          {sprintSubject ? `10-min ${sprintSubject} sprint` : "10-min weak-topic sprint"}
+          <ArrowRight className="size-4" />
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+function TeacherQuickLaunch() {
+  const links = [
+    { href: "/app/studio/teacher", label: "Teacher assistant", desc: "Lesson plans, quizzes & rubrics", Icon: SquarePen },
+    { href: "/app/together", label: "My classrooms", desc: "Manage classes & invite codes", Icon: Group },
+    { href: "/app/school", label: "School verification", desc: "Staff code & school workspace", Icon: School },
+  ] as const;
+
+  return (
+    <Card className="min-w-0 gap-3 rounded-3xl border-line bg-wash p-5">
+      <div>
+        <h2 className="font-display text-xl">Teacher quick-launch</h2>
+        <p className="mt-0.5 text-sm text-ink-2">Jump straight into your teaching tools.</p>
+      </div>
+      <div className="grid gap-2">
+        {links.map(({ href, label, desc, Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            className="press flex items-center gap-3 rounded-2xl border border-line bg-bg px-3.5 py-3 hover:bg-press/40"
+          >
+            <Icon className="size-5 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <strong className="block text-sm font-semibold">{label}</strong>
+              <span className="block text-xs text-ink-2">{desc}</span>
+            </span>
+            <ArrowRight className="size-4 shrink-0" />
+          </Link>
+        ))}
+      </div>
+    </Card>
   );
 }
 

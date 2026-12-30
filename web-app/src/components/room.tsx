@@ -6,8 +6,8 @@ import { useStudyClock } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { LinkButton, Button, Field, Problem, SelectField, TextArea } from "./ui";
 import { TutorProblem, problemText, streamTutor, visibleText } from "@/lib/tutor";
-import { newId } from "@/lib/vault";
-import { StudyText } from "./study-text";
+import { newId, vault } from "@/lib/vault";
+import { GradualStudyText } from "./study-text";
 import Reader from "./curriculum-reader";
 type State = { revision: number; notes: string; book: string; page: number; drawing: string; until: number; now: number };
 export default function Room({ group }: { group: Group }) {
@@ -18,7 +18,8 @@ export default function Room({ group }: { group: Group }) {
     [issue, warn] = useState(""),
     [left, tick] = useState(0),
     [busy, wait] = useState(false),
-    [answer, say] = useState("");
+    [answer, say] = useState(""),
+    [savedDraft, setSavedDraft] = useState(false);
   const drawing = useRef(false);
   useEffect(() => {
     if (!data?.until) {
@@ -33,7 +34,10 @@ export default function Room({ group }: { group: Group }) {
   }, [data]);
   if (!data || problem) return <p className="p-4">{problem || "Opening study room…"}</p>;
   const state = draft ?? data;
-  const edit = (patch: Partial<State>) => set((old) => ({ ...(old ?? data), ...patch }));
+  const edit = (patch: Partial<State>) => {
+    if ("notes" in patch) setSavedDraft(false);
+    set((old) => ({ ...(old ?? data), ...patch }));
+  };
   const can = group.teacher ? group.admin : !group.members.find((m) => m.uid === session?.uid)?.parentRole;
   const book = resources.find((r) => r.id === state.book && r.paths.length);
   async function save(minutes = 0) {
@@ -44,6 +48,7 @@ export default function Room({ group }: { group: Group }) {
       await call("updateRoom", { ...state, minutes, group: group.id });
       await refresh();
       set(null);
+      setSavedDraft(false);
     } catch (e) {
       warn(problemText(e));
     } finally {
@@ -189,12 +194,38 @@ export default function Room({ group }: { group: Group }) {
               look="soft"
               onClick={() => {
                 set(null);
+                setSavedDraft(false);
                 warn("");
               }}
             >
               Discard & reload
             </Button>
-            {draft.revision !== data.revision && <p>Another person saved changes. Copy any notes you need before reloading.</p>}
+            {draft.revision !== data.revision && (
+              <>
+                {draft.notes.trim() && (
+                  <Button
+                    look="soft"
+                    disabled={savedDraft}
+                    onClick={() => {
+                      vault.put("material", newId(), {
+                        title: `${group.name} · Room draft`,
+                        subjectId: group.subjectId || "other",
+                        from: "note",
+                        text: draft.notes,
+                        topicsReady: false,
+                        createdAt: Date.now(),
+                      });
+                      setSavedDraft(true);
+                    }}
+                  >
+                    {savedDraft ? "Draft saved to Library" : "Save draft to Library"}
+                  </Button>
+                )}
+                <p className="w-full text-sm text-ink-2">
+                  Another person saved changes. Save your draft to Library before reloading.
+                </p>
+              </>
+            )}
           </div>
         )}
         <LinkButton look="soft" href={"/app/quiz?group=" + encodeURIComponent(group.id)}>
@@ -205,7 +236,7 @@ export default function Room({ group }: { group: Group }) {
             Ask tutor privately about these notes
           </Button>
         )}
-        {answer && <StudyText text={answer} />}
+        {answer && <GradualStudyText text={answer} streaming={busy} />}
         {book && (
           <>
             <strong>

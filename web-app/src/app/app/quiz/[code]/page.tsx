@@ -72,7 +72,17 @@ export default function PlayPage() {
           <p className="font-display text-[64px] leading-tight font-semibold tracking-wide tabular-nums select-all">
             {code.slice(0, 3)} {code.slice(3)}
           </p>
-          <h2 className="mt-8 text-[22px]">{q.players.length === 1 ? "Just you so far" : `${q.players.length} players are in`}</h2>
+          <h2 className="mt-8 text-[22px]">
+            {q.host
+              ? q.players.length === 0
+                ? "Waiting for players to join"
+                : q.players.length === 1
+                  ? "1 player is in"
+                  : `${q.players.length} players are in`
+              : q.players.length === 1
+                ? "Just you so far"
+                : `${q.players.length} players are in`}
+          </h2>
           <ul className="mt-4 flex flex-wrap gap-2">
             <AnimatePresence>
               {q.players.map((p, i) => (
@@ -84,9 +94,18 @@ export default function PlayPage() {
           </ul>
           <div className="mt-10">
             {q.host ? (
-              <Button size="lg" disabled={busy} onClick={() => void act("nextQuestion", { turn: -1 })}>
-                Start the quiz
-              </Button>
+              <div className="grid gap-2">
+                <div>
+                  <Button size="lg" disabled={busy || q.players.length === 0} onClick={() => void act("nextQuestion", { turn: -1 })}>
+                    Start the quiz
+                  </Button>
+                </div>
+                <p className="text-[14px] text-ink-2">
+                  {q.players.length === 0
+                    ? "Waiting for at least one player to join before starting."
+                    : "You are hosting this round. Hosts moderate and do not compete for points."}
+                </p>
+              </div>
             ) : (
               <Thinking label="Waiting for the quiz to start" />
             )}
@@ -128,12 +147,18 @@ export default function PlayPage() {
             <div aria-live="polite">
               {q.shown ? (
                 <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-6">
-                  <p className={`font-display text-[24px] font-semibold ${q.gained ? "text-yes" : "text-no"}`}>
-                    {q.gained ? `Correct. ${q.gained} points` : chosen === null ? "Time ran out" : "Not quite"}
-                  </p>
+                  {q.host ? (
+                    <p className="font-display text-[24px] font-semibold">Round complete</p>
+                  ) : (
+                    <p className={`font-display text-[24px] font-semibold ${q.gained ? "text-yes" : "text-no"}`}>
+                      {q.gained ? `Correct. ${q.gained} points` : chosen === null ? "Time ran out" : "Not quite"}
+                    </p>
+                  )}
                   {q.ask.explanation && <StudyText text={q.ask.explanation} className="mt-1.5 text-ink-2" />}
                   <Board q={q} top={5} />
                 </motion.div>
+              ) : q.host ? (
+                <p className="mt-6 text-ink-2">Hosting — waiting for players to answer.</p>
               ) : (
                 chosen !== null && <p className="mt-6 text-ink-2">Your answer is in. Waiting for the others.</p>
               )}
@@ -201,7 +226,15 @@ function Result({ q }: { q: LiveQuiz }) {
   return (
     <div className="pb-16">
       <Trophy className="size-14" />
-      <h2 className="mt-4 text-[38px]">{q.players.length === 1 ? "Quiz done" : place === 1 ? "You won" : `You came ${place}${["th", "st", "nd", "rd"][place % 100 > 10 && place % 100 < 14 ? 0 : place % 10] ?? "th"}`}</h2>
+      <h2 className="mt-4 text-[38px]">
+        {q.host || place === 0
+          ? "Final standings"
+          : q.players.length === 1
+            ? "Quiz done"
+            : place === 1
+              ? "You won"
+              : `You came ${place}${["th", "st", "nd", "rd"][place % 100 > 10 && place % 100 < 14 ? 0 : place % 10] ?? "th"}`}
+      </h2>
       <Board q={q} top={60} />
       <div className="mt-8 flex flex-wrap gap-2">
         <LinkButton href="/app/quiz" size="lg">

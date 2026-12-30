@@ -48,7 +48,7 @@ export function TrialCard({ home = false, forced = false }: { home?: boolean; fo
         </div>
         <h2 className="text-2xl">Allow the tutor to use its best features</h2>
         <p className="text-ink-2">
-          Sign in with Google to allow Educlass to create a Gemini-only key in your Google Cloud project, verify it, and
+          Sign in with Google to allow EduClass to create a Gemini-only key in your Google Cloud project, verify it, and
           store it encrypted for seven days. You never need to paste an API key.
         </p>
         {google ? (
@@ -110,7 +110,7 @@ function Setup({ home, forced }: { home: boolean; forced: boolean }) {
       } else if (result) {
         setProblem(
           result === "account"
-            ? "Choose the same Google account you used for Educlass."
+            ? "Choose the same Google account you used for EduClass."
             : "Connection cancelled. Tap Allow to unlock the AI tutor.",
         );
       }
@@ -185,8 +185,8 @@ function Setup({ home, forced }: { home: boolean; forced: boolean }) {
         <>
           <h2 className="text-2xl">{active ? "Your tutor is connected" : "Your trial has ended"}</h2>
           <p>
-            {active ? "Access ends " + new Date(data.expires!).toLocaleString() + ". " : ""}Educlass erases its copy
-            when access ends. Delete the Educlass key separately in{" "}
+            {active ? "Access ends " + new Date(data.expires!).toLocaleString() + ". " : ""}EduClass erases its copy
+            when access ends. Delete the EduClass key separately in{" "}
             <a
               className="underline"
               href="https://console.cloud.google.com/apis/credentials"
@@ -217,7 +217,7 @@ function Setup({ home, forced }: { home: boolean; forced: boolean }) {
             ))}
           </select>
           <p className="text-sm text-ink-2">
-            Educlass will create a Gemini-only key, verify it live, and store it encrypted for your account for seven
+            EduClass will create a Gemini-only key, verify it live, and store it encrypted for your account for seven
             days. The key stays in Google Cloud until you delete it.
           </p>
           <Button disabled={!number} onClick={() => act("create")}>
@@ -238,11 +238,11 @@ function Setup({ home, forced }: { home: boolean; forced: boolean }) {
             </p>
           )}
           <p className="text-ink-2">
-            Tap <strong>Allow</strong> and Educlass will automatically create a Gemini-only key inside your own Google
+            Tap <strong>Allow</strong> and EduClass will automatically create a Gemini-only key inside your own Google
             Cloud project, verify it, and store it encrypted for seven days. You don’t need to paste an API key.
           </p>
           <p className="text-sm text-ink-2">
-            Google will ask for Cloud permission so Educlass can check billing is off and Gemini is enabled, then create
+            Google will ask for Cloud permission so EduClass can check billing is off and Gemini is enabled, then create
             and verify a restricted key. Setup access lasts up to five minutes. The key stays in your Google Cloud until
             you delete it.
           </p>

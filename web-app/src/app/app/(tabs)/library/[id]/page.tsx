@@ -86,8 +86,13 @@ export default function MaterialPage() {
         </Button>
       )}
       <FilePreview file={original ? (material.file ?? null) : null} onClose={() => setOriginal(false)} />
-      {material.curriculumPath && /^20\d\d\/\d\d\/[a-z0-9_.()-]{1,200}\.pdf$/i.test(material.curriculumPath) && (
-        <a className="mt-4 inline-block text-sm font-semibold underline" href={"https://curriculumresources.edu.gh/wp-content/uploads/"+material.curriculumPath} target="_blank" rel="noreferrer">View Ministry PDF ↗</a>
+      {material.curriculumPath && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <p className="text-sm text-ink-2">Source: Ghana NaCCA Curriculum</p>
+          <LinkButton href="/app/library?tab=curriculum" look="soft">
+            Open Curriculum Library
+          </LinkButton>
+        </div>
       )}
       {material.notice && <Problem text={material.notice} className="mt-5" />}
 

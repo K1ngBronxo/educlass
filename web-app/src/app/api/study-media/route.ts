@@ -1,20 +1,32 @@
 import { NextRequest } from "next/server";
 import { ConvexError } from "convex/values";
 import { InvalidMedia, prepareAttachment } from "@/lib/server/study-media";
-import { readVerifiedSession } from "@/lib/auth-server";
+import { assertSameOrigin, readVerifiedSession } from "@/lib/auth-server";
 import { callTogether, allow, stillOpen } from "@/lib/server/db";
 import { isOwner } from "@/lib/server/owner";
+const MAX_MEDIA_BYTES = 4_000_000;
+const MAX_CONTENT_LENGTH = 4_200_000;
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
 export async function POST(req: NextRequest) {
   if (process.env.NEXT_PUBLIC_DISABLE_STUDY_CHAT === "true") return fail("Study chat is paused.", 403);
+  if (!assertSameOrigin(req)) return fail("Cross-origin request blocked.", 403);
   const session = readVerifiedSession(req);
   if (!session || session.provider === "guest" || !(await stillOpen(session))) return fail("Sign in again.", 401);
   const { uid } = session;
-  if (!Number(req.headers.get("content-length")) || Number(req.headers.get("content-length")) > 4200000)
-    return fail("Choose a file below 4 MB.");
+  const rawLength = req.headers.get("content-length");
+  if (rawLength !== null) {
+    const parsedLength = Number(rawLength);
+    if (!Number.isFinite(parsedLength) || parsedLength <= 0 || parsedLength > MAX_CONTENT_LENGTH)
+      return fail("Choose a file below 4 MB.", 413);
+  }
   try {
     if (!(await allow("chatUpload:" + uid, 10, 86400000))) return fail("Ten uploads per day. Please try tomorrow.", 429);
     const data = await req.formData();
+    let totalBytes = 0;
+    for (const value of data.values()) {
+      totalBytes += value instanceof File ? value.size : Buffer.byteLength(String(value), "utf8");
+      if (totalBytes > MAX_CONTENT_LENGTH) return fail("Choose a file below 4 MB.", 413);
+    }
     const f = data.get("file"),
       other = String(data.get("other")),
       text = String(data.get("text") ?? ""),
@@ -22,14 +34,17 @@ export async function POST(req: NextRequest) {
     if (
       !(f instanceof File) ||
       !f.size ||
-      f.size > 4000000 ||
+      f.size > MAX_MEDIA_BYTES ||
       !text.trim() ||
       text.length > 1000 ||
       !subject ||
       subject.length > 60
     )
       return fail("Add a subject, caption and file under 4 MB.");
+    const actualBytes = (await f.arrayBuffer()).byteLength;
+    if (!actualBytes || actualBytes > MAX_MEDIA_BYTES) return fail("Choose a file below 4 MB.", 413);
     const blob = await prepareAttachment(f);
+    if (!blob.size || blob.size > MAX_MEDIA_BYTES) return fail("Choose a file below 4 MB.", 413);
     const url = (await callTogether("mutation", "uploadSlot", { uid, other }, "connect")) as string;
     const saved = await fetch(url, { method: "POST", body: blob });
     if (!saved.ok) return fail("Upload failed.", 502);
@@ -48,7 +63,7 @@ export async function POST(req: NextRequest) {
 }
 export async function GET(req: NextRequest) {
   const session = readVerifiedSession(req);
-  if (!session || session.provider === "guest") return fail("Sign in again.", 401);
+  if (!session || session.provider === "guest" || !(await stillOpen(session))) return fail("Sign in again.", 401);
   try {
     if (process.env.NEXT_PUBLIC_DISABLE_STUDY_CHAT === "true" && !isOwner(session)) return fail("Study chat is paused.", 403);
     const url = (await callTogether(

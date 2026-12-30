@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ConvexError } from "convex/values";
-import { readVerifiedSession } from "@/lib/auth-server";
+import { assertSameOrigin, readVerifiedSession } from "@/lib/auth-server";
 import { FILE_KINDS, fileName, kindFromName, looksRight, MAX_UPLOAD } from "@/lib/file-kinds";
-import { allow, callTogether, dbReady } from "@/lib/server/db";
+import { allow, callTogether, dbReady, stillOpen } from "@/lib/server/db";
 import { TutorError } from "@/lib/server/gemini";
 import { errorResponse, str } from "@/lib/server/request";
 
@@ -13,10 +13,13 @@ export const runtime = "nodejs";
  * goes straight to storage. "finish" checks what arrived and only then puts it where people can see it.
  */
 export async function POST(req: NextRequest) {
+  if (!assertSameOrigin(req)) return NextResponse.json({ error: "Cross-origin request blocked." }, { status: 403 });
   const session = readVerifiedSession(req);
   if (!session) return NextResponse.json({ error: "Sign in again to continue." }, { status: 401 });
   if (!dbReady || session.provider === "guest")
     return NextResponse.json({ error: "Sign in to upload files." }, { status: 403 });
+  if (!(await stillOpen(session)))
+    return NextResponse.json({ error: "This account was deleted. Sign in again to start fresh." }, { status: 401 });
   const { uid } = session;
   try {
     const body = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
