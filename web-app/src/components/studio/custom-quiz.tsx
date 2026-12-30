@@ -5,7 +5,7 @@ import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-j
 import { resources } from "@/lib/curriculum";
 import { useProfile } from "@/lib/session";
 import { curriculumIds, subjectById } from "@/lib/subjects";
-import { addTopic, problemText } from "@/lib/tutor";
+import { addTopic, problemText, TutorProblem } from "@/lib/tutor";
 import { newId, useAll, vault } from "@/lib/vault";
 import {
   ExamGuard,
@@ -60,7 +60,7 @@ async function quizApi<T>(payload: Record<string, unknown>): Promise<T> {
     body: JSON.stringify(payload),
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || "Quiz request failed. Try again.");
+  if (!res.ok) throw new TutorProblem(data.error || "Quiz request failed. Try again.");
   return data;
 }
 

@@ -26,7 +26,7 @@ export function tutorFailure(error: unknown) {
   return new TutorError("The tutor couldn’t finish this reply. Your question is still here.", 503);
 }
 
-type Event = {event_type:string; error?:unknown; delta?:{type?:string;text?:string}};
+type Event = { text?: string; promptFeedback?: { blockReason?: string }; candidates?: { finishReason?: string }[] };
 
 /** Only retry transient transport failures before visible output. Never replay a partial answer. */
 export async function* tutorStream(
@@ -39,11 +39,12 @@ export async function* tutorStream(
     signal.throwIfAborted();
     for await (const event of await open()) {
       signal.throwIfAborted();
-      if (event.event_type === "error") throw event.error;
-      if (event.event_type === "step.delta" && event.delta?.type === "text" && event.delta.text) {
-        if (!started && !event.delta.text.trim()) continue;
+      if (event.promptFeedback?.blockReason || ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "RECITATION"].includes(event.candidates?.[0]?.finishReason ?? ""))
+        throw new TutorError("Gemini couldn’t answer this question. Try rephrasing it.", 400);
+      const text = event.text;
+      if (text && (started || text.trim())) {
         started = true;
-        yield event.delta.text;
+        yield text;
       }
     }
     if (started) return;

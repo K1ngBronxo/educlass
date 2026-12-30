@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GEMINI_MODEL, isQuickTurn, rateLimitInfo, thinkingLevelFor } from "../src/lib/server/gemini-policy.ts";
+import { GEMINI_MODEL, newestFlash, isQuickTurn, rateLimitInfo, thinkingLevelFor } from "../src/lib/server/gemini-policy.ts";
 
 test("Gemini model is locked to gemini-flash-latest", () => {
   assert.equal(GEMINI_MODEL, "gemini-flash-latest");
@@ -33,4 +33,14 @@ test("rate limit errors explain next-day reset and offline study options", () =>
   assert.match(perMin.message, /reset tomorrow/i);
 
   assert.equal(rateLimitInfo({ status: 500, message: "Internal error" }), null);
+});
+
+test("missing alias resolves to the newest full Flash model with generation support", () => {
+  const models = ["gemini-2.5-flash", "gemini-3.9-flash", "gemini-3.10-flash", "gemini-4-flash-lite",
+    "gemini-5-pro", "gemini-5-flash-image", "gemini-6-flash-preview"].map(name => ({
+    name: "models/" + name, supportedGenerationMethods: ["generateContent"],
+  }));
+  assert.equal(newestFlash([...models, { name: "gemini-7-flash", supportedActions: ["embedContent"] }]), "gemini-3.10-flash");
+  assert.equal(newestFlash(models.slice(3)), undefined);
+  assert.equal(newestFlash([{name: "models/gemini-3-flash", supportedActions: ["generateContent"]}]), "gemini-3-flash");
 });

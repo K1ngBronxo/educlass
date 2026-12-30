@@ -6,7 +6,7 @@ import { resources } from "@/lib/curriculum";
 import { useProfile } from "@/lib/session";
 import { grade } from "@/lib/studio";
 import { curriculumIds, subjectById } from "@/lib/subjects";
-import { addTopic, problemText } from "@/lib/tutor";
+import { addTopic, problemText, TutorProblem } from "@/lib/tutor";
 import { newId, useAll, vault } from "@/lib/vault";
 import {
   ExamGuard,
@@ -52,7 +52,7 @@ async function examApi<T>(payload: Record<string, unknown>): Promise<T> {
     body: JSON.stringify(payload),
   });
   const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
-  if (!res.ok) throw new Error(data.error || "Exam request failed. Try again.");
+  if (!res.ok) throw new TutorProblem(data.error || "Exam request failed. Try again.");
   return data;
 }
 

@@ -16,7 +16,7 @@ import {
   type TabRoot,
 } from "./session-saver";
 import { call } from "./together";
-import { getQuestions, makeCards, problemText } from "./tutor";
+import { getQuestions, makeCards, problemText, TutorProblem } from "./tutor";
 import { newId, vault } from "./vault";
 
 export { TAB_ROOTS, tabRootForPath, type BackgroundJob, type BackgroundJobStatus, type TabRoot };
@@ -51,7 +51,7 @@ class EduClassBackgroundJobs extends BackgroundJobStore {
           body: JSON.stringify(opts.payload),
         });
         const data = (await res.json().catch(() => ({}))) as { error?: string } & ActiveExamSession;
-        if (!res.ok) throw new Error(data.error || "Could not generate paper. Try again.");
+        if (!res.ok) throw new TutorProblem(data.error || "Could not generate paper. Try again.");
         // Persist draft immediately outside React so even if the user is on another tab, the session is saved!
         if (typeof window !== "undefined") {
           try {

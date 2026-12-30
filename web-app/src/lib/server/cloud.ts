@@ -1,3 +1,5 @@
+import { GEMINI_MODEL, newestFlash } from "./gemini-policy.ts";
+
 const keys = "https://apikeys.googleapis.com/v2/";
 const service = "generativelanguage.googleapis.com";
 
@@ -168,7 +170,20 @@ export async function provision(token: string, number: string, model: string, sa
         saved = await save(key);
         return saved;
       }
-      if (check.status === 404) break;
+      if (check.status === 404) {
+        if (model !== GEMINI_MODEL) break;
+        const options = {
+          headers: { "x-goog-api-key": key },
+          cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
+        } as const;
+        const base = "https://" + service + "/v1beta/models";
+        const list = await fetch(base + "?pageSize=1000", options);
+        if (!list.ok) break;
+        const resolved = newestFlash((await list.json()).models ?? []);
+        if (!resolved || !(await fetch(base + "/" + resolved, options)).ok) break;
+        saved = await save(key);
+        return saved;
+      }
       await new Promise((resolve) => setTimeout(resolve, 1500));
     }
     return false;

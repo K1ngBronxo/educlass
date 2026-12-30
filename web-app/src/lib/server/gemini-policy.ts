@@ -57,3 +57,14 @@ export function rateLimitInfo(err: unknown): { status: 429; message: string; dai
     : "You've hit the free Gemini rate limit. Wait a minute and try again — if it keeps saying this, you've reached today's daily limit and it will reset tomorrow (next day). Meanwhile, your notes, flashcards, and practice games still work.";
   return { status: 429, message, daily };
 }
+
+/** Only full, stable Flash models with text generation, never Lite, image, audio or Pro. */
+export function newestFlash(models: Iterable<{ name?: string; supportedActions?: string[]; supportedGenerationMethods?: string[] }>) {
+  const names: string[] = [];
+  for (const m of models) {
+    const name = m.name?.replace(/^models\//, "");
+    if (name && /^gemini-\d+(?:\.\d+)?-flash(?:-\d{3})?$/.test(name)
+      && (m.supportedActions ?? m.supportedGenerationMethods)?.includes("generateContent")) names.push(name);
+  }
+  return names.sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0];
+}
