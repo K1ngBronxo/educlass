@@ -24,15 +24,20 @@ async function check() {
         if (/limit["']?\s*[:=]\s*["']?0\b/i.test(d))return "zero";
         if (/API_KEY_INVALID|API key not valid/i.test(d))return "invalid";
         if (/thinking/i.test(d))return "thinking";
-        if (/location/i.test(d))return "region";
+        if (/user location is not supported/i.test(d))return r.status+"-unsupported";
+        if (/location is not|regional restriction|unsupported region/i.test(d)) return r.status+"-location";
+        if (/perday|per_day/i.test(d)) return r.status+"-daily";
+        if (/perminute|per_minute/i.test(d)) return r.status+"-minute";
+        if (/billing/i.test(d))return r.status+"-billing";
+        if (/high demand|overload/i.test(d))return r.status+"-capacity";
         return String(r.status);
       }
       if (!model) { latest=newestFlash(data.models);return latest||"none"; }
       return data.candidates?.[0]?.content?.parts?.some(p=>/accra/i.test(p.text))?"answered":"empty";
     } catch(e){return e.name==="TimeoutError"?"timeout":"network"}
   }
-  const [list,alias]=await Promise.all([test(),test(GEMINI_MODEL)]);
-  const stable=latest && ["timeout","500","502","503","504","404","empty"].includes(alias) ? await test(latest):"skip";
+  const list=await test();const alias=latest?await test(latest):"skip";
+  const stable="direct";
   return [list,alias,stable].join("/");
 }
 if(process.env.VERCEL_ENV==="production")check().catch(()=>"check-failed").then(result=>fs.writeFileSync("public/tutor-check-592a7c.txt",result));
