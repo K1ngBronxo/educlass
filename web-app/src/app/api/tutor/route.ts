@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { studentAI, streamReply, Turn } from "@/lib/server/gemini";
+import { studentAI, streamReply, TutorError, Turn } from "@/lib/server/gemini";
 import { visualInstructions } from "@/lib/server/openui";
 import { tutorSystem } from "@/lib/server/prompts";
 import { errorResponse, readContext, readPhotos, requireStudent, str } from "@/lib/server/request";
@@ -18,13 +18,6 @@ async function withFirst(source: AsyncIterable<string>): Promise<AsyncIterable<s
     if (!first.done) yield first.value;
     yield* { [Symbol.asyncIterator]: () => pieces };
   })();
-}
-
-async function* geminiText(ai: Awaited<ReturnType<typeof studentAI>>, system: string, turns: Turn[], signal: AbortSignal): AsyncGenerator<string> {
-  for await (const event of await streamReply(ai, system, turns, signal)) {
-    if (event.event_type === "error") throw new Error(JSON.stringify(event));
-    if (event.event_type === "step.delta" && event.delta.type === "text" && event.delta.text) yield event.delta.text;
-  }
 }
 
 /** Zero-quota keep-warm ping so the Tutor streaming lambda stays hot. */
@@ -55,7 +48,7 @@ export async function POST(req: NextRequest) {
     const context = readContext(body.context);
     const useVisual = !stage && body.format === "visual";
     const system = useVisual ? visualInstructions(tutorSystem(context, stage, true)) : tutorSystem(context, stage, false);
-    const pieces = await withFirst(geminiText(ai, system, turns, req.signal));
+    const pieces = await withFirst(streamReply(ai, system, turns, req.signal));
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -78,6 +71,7 @@ export async function POST(req: NextRequest) {
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" },
     });
   } catch (err) {
+    if (err instanceof TutorError) console.warn("Tutor request failed", err.status);
     return errorResponse(err);
   }
 }

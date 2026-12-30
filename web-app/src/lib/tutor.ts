@@ -57,7 +57,7 @@ export function contextFor(topicId?: string): TutorContext {
       feelings: p.feelings,
       examDate: p.examDate,
       struggles: p.struggles,
-      notes: p.notes.map((n) => n.text),
+      notes: Array.isArray(p.notes) ? p.notes.map((n) => n?.text).filter(Boolean) : [],
     },
   };
   const topic = topicId ? vault.get("topic", topicId) : undefined;
@@ -109,19 +109,24 @@ export async function streamTutor(
     },
     opts.signal,
   );
-  const reader = res.body!.getReader();
+  if (!res.body) throw new TutorProblem("No reply arrived. Your question is still here.");
+  const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let text = "";
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return text;
+      if (done) {
+        text += decoder.decode();
+        if (!text.trim()) throw new TutorProblem("No reply arrived. Your question is still here.");
+        return text;
+      }
       text += decoder.decode(value, { stream: true });
       onText(text);
     }
   } catch (err) {
-    if (opts.signal.aborted) throw err;
-    throw new TutorProblem("The connection dropped partway through. Try again.");
+    if (opts.signal.aborted || err instanceof TutorProblem) throw err;
+    throw new TutorProblem("The connection dropped before the reply finished.");
   }
 }
 

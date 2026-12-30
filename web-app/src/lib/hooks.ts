@@ -71,25 +71,29 @@ export function useTutor(kind: "lesson" | "chat", id: string, opts: { topicId?: 
     () => (slot.busy && slot.messageId ? rawMessages.filter((m) => m.id !== slot.messageId) : rawMessages),
     [rawMessages, slot.busy, slot.messageId],
   );
-  const photos = useRef<PhotoFile[]>([]);
+  const attachment = useRef<{ messageId: string; photo: PhotoFile } | null>(null);
   const { topicId, stage } = opts;
 
   const append = useCallback(
     (message: Omit<ChatMessage, "id">) => {
       const now = vault.get(kind, id) ?? { title: "", messages: [], createdAt: Date.now() };
+      const messageId = newId();
       vault.put(kind, id, {
         ...now,
         title: now.title || (message.role === "student" ? message.text.slice(0, 80) : ""),
-        messages: [...now.messages, { ...message, id: newId() }],
+        messages: [...now.messages, { ...message, id: messageId }],
       });
+      return messageId;
     },
     [kind, id],
   );
 
   const run = useCallback(async () => {
-    const queuedPhotos = photos.current;
-    photos.current = [];
+    const saved = attachment.current;
+    const question = vault.get(kind, id)?.messages.findLast((m) => m.role === "student");
+    const queuedPhotos = saved && saved.messageId === question?.id ? [saved.photo] : [];
     await tutorRuntime.start({ kind, id, topicId, stage, photos: queuedPhotos, format: "text" });
+    if (saved === attachment.current && !tutorRuntime.get(kind, id).problem) attachment.current = null;
   }, [kind, id, topicId, stage]);
 
   const stop = useCallback(() => {
@@ -99,8 +103,8 @@ export function useTutor(kind: "lesson" | "chat", id: string, opts: { topicId?: 
   const send = useCallback(
     (text: string, photo?: { photo: PhotoFile; preview: string }) => {
       if (tutorRuntime.get(kind, id).busy) return;
-      photos.current = photo ? [photo.photo] : [];
-      append({ role: "student", text: text || "Help me with this problem.", photo: photo?.preview, stage });
+      const messageId = append({ role: "student", text: text || "Help me with this problem.", photo: photo?.preview, stage });
+      attachment.current = photo ? { messageId, photo: photo.photo } : null;
       void run();
     },
     [append, id, kind, run, stage],

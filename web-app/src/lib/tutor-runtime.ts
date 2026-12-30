@@ -78,7 +78,12 @@ class TutorRuntime {
     if (this.runs.has(key)) return;
 
     const controller = new AbortController();
-    const messageId = newId();
+    const messages = vault.get(opts.kind, opts.id)?.messages ?? [];
+    const previous = this.get(opts.kind, opts.id);
+    const last = messages.at(-1);
+    // Retry replaces a failed partial reply. A fresh student turn always gets a new reply.
+    const messageId = previous.problem && last?.role === "tutor" && last.id === previous.messageId
+      ? last.id : newId();
     const run: ActiveRun = {
       controller,
       slot: { busy: true, live: "", problem: "", messageId },
@@ -90,7 +95,7 @@ class TutorRuntime {
     this.runs.set(key, run);
     this.setSlot(key, run.slot);
 
-    const history = (vault.get(opts.kind, opts.id)?.messages ?? []).filter((m) => m.id !== messageId);
+    const history = messages.filter((m) => m.id !== messageId);
 
     try {
       const fullText = await streamTutor(
@@ -114,12 +119,14 @@ class TutorRuntime {
           }
         },
       );
+      if (this.runs.get(key) !== run) return;
       if (fullText.trim()) {
         this.upsertTutorMessage(opts.kind, opts.id, messageId, fullText, opts.stage);
       }
       this.runs.delete(key);
       this.setSlot(key, { busy: false, live: "", problem: "", messageId: null });
     } catch (err) {
+      if (this.runs.get(key) !== run) return;
       const partial = run.slot.live.trim();
       if (partial) {
         this.upsertTutorMessage(opts.kind, opts.id, messageId, partial, opts.stage);
@@ -128,7 +135,7 @@ class TutorRuntime {
       if (controller.signal.aborted) {
         this.setSlot(key, { busy: false, live: "", problem: "", messageId: null });
       } else {
-        this.setSlot(key, { busy: false, live: "", problem: problemText(err), messageId: null });
+        this.setSlot(key, { busy: false, live: "", problem: problemText(err), messageId });
       }
     }
   }

@@ -27,8 +27,8 @@ export async function requireStudent(req: NextRequest): Promise<VerifiedSession>
 
 export function errorResponse(err: unknown): NextResponse {
   if (err instanceof TutorError) return NextResponse.json({ error: err.message }, { status: err.status });
-  console.error("Unexpected tutor error:", err);
-  return NextResponse.json({ error: "Something went wrong. Try again." }, { status: 500 });
+  console.error("Unexpected tutor error:", err instanceof Error ? err.name : "unknown");
+  return NextResponse.json({ error: "The tutor couldn’t complete your request. Please try again in a moment." }, { status: 500 });
 }
 
 export const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");

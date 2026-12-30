@@ -1,0 +1,64 @@
+import { rateLimitInfo } from "./gemini-policy.ts";
+
+export class TutorError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) { super(message); this.status = status; }
+}
+
+/** Never include raw provider messages, request data or keys in an error returned to the student. */
+export function tutorFailure(error: unknown) {
+  if (error instanceof TutorError) return error;
+  const e = error as {status?: unknown; code?: unknown; message?: unknown; name?: string} | null;
+  const limited = rateLimitInfo(e);
+  if (limited) return new TutorError(limited.message, 429);
+  const status = Number(e?.status ?? e?.code);
+  const detail = [e?.status, e?.code, e?.message].join(" ");
+  if ([401,403].includes(status) || /PERMISSION_DENIED|UNAUTHENTICATED|API_KEY_INVALID|API key not valid/i.test(detail))
+    return new TutorError("Gemini denied access. Check the connected project’s API key and permissions.", 403);
+  if (status === 404 || /NOT_FOUND/i.test(detail))
+    return new TutorError("The tutor model is unavailable for this project. Contact EduClass support.", 503);
+  if (status === 400 || /INVALID_ARGUMENT|FAILED_PRECONDITION/i.test(detail))
+    return new TutorError("Gemini couldn’t process this request. Try a shorter question or a different photo.", 400);
+  if (status === 504 || /DEADLINE_EXCEEDED|timed out/i.test(detail) || e?.name === "TimeoutError")
+    return new TutorError("Gemini took too long to respond. Your question is still here.", 504);
+  if (status >= 500 || /UNAVAILABLE|INTERNAL|fetch failed|ECONNRESET|terminated/i.test(detail))
+    return new TutorError("Gemini is temporarily unavailable. Please try again in a moment.", 502);
+  return new TutorError("The tutor couldn’t finish this reply. Your question is still here.", 503);
+}
+
+type Event = {event_type:string; error?:unknown; delta?:{type?:string;text?:string}};
+
+/** Only retry transient transport failures before visible output. Never replay a partial answer. */
+export async function* tutorStream(
+  open: () => Promise<AsyncIterable<Event>>,
+  complete: () => Promise<string | undefined>,
+  signal: AbortSignal,
+) {
+  let started = false;
+  try {
+    signal.throwIfAborted();
+    for await (const event of await open()) {
+      signal.throwIfAborted();
+      if (event.event_type === "error") throw event.error;
+      if (event.event_type === "step.delta" && event.delta?.type === "text" && event.delta.text) {
+        if (!started && !event.delta.text.trim()) continue;
+        started = true;
+        yield event.delta.text;
+      }
+    }
+    if (started) return;
+  } catch (err) {
+    if (signal.aborted) throw tutorFailure(signal.reason);
+    const failure = tutorFailure(err);
+    if (started || failure.status !== 502) throw failure;
+  }
+  try {
+    signal.throwIfAborted();
+    const text = await complete();
+    signal.throwIfAborted();
+    if (!text?.trim()) throw new TutorError("Gemini returned no answer. Try rephrasing your question.", 502);
+    yield text;
+  } catch (err) {
+    throw tutorFailure(signal.aborted ? signal.reason : err);
+  }
+}
