@@ -1,5 +1,6 @@
 "use client";
 import { AntiCopyGuard } from "@/components/anti-copy";
+import { BackgroundSessionBar } from "@/components/background-bar";
 import { Toolkit } from "@/components/tools";
 import { TrialCard } from "@/components/trial-card";
 import { UsernameGate } from "@/components/username-gate";
@@ -85,6 +86,7 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
         </p>
       )}
       <Toolkit>{children}</Toolkit>
+      <BackgroundSessionBar />
     </>
   );
 }

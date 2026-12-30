@@ -1,16 +1,17 @@
 "use client";
 
 import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Check, Trophy, X } from "@/components/icons";
+import { backgroundJobs } from "@/lib/background-jobs";
 import { resources } from "@/lib/curriculum";
 import { claims, distinct, ENOUGH, pairs, shuffle, type Claim, type Pair } from "@/lib/games";
 import { useProfile } from "@/lib/session";
 import { settle, tap } from "@/lib/sound";
 import { curriculumIds, mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
-import { addTopic, getQuestions, makeCards, problemText } from "@/lib/tutor";
+import { addTopic } from "@/lib/tutor";
 import type { Question } from "@/lib/types";
-import { newId, useOne, vault } from "@/lib/vault";
+import { useOne, vault } from "@/lib/vault";
 import { StudyText } from "./study-text";
 import { Button, Field, LinkButton, Meter, Problem, SelectField, Thinking } from "./ui";
 
@@ -47,55 +48,52 @@ function QuickGameSet({
   const profile = useProfile();
   const subjects = useMemo(() => offeredSubjects(profile), [profile]);
   const defaultSubject = mySubjects(profile)[0] || subjects[0]?.id || "core_maths";
+  const gameId = gameName.toLowerCase().includes("match")
+    ? "match"
+    : gameName.toLowerCase().includes("clock")
+      ? "clock"
+      : "swipe";
+  const jobId = `game-set:${gameId}`;
+  const bgJob = useSyncExternalStore(
+    backgroundJobs.subscribe,
+    () => backgroundJobs.get<boolean>(jobId),
+    () => undefined,
+  );
   const [subjectId, setSubjectId] = useState(defaultSubject);
   const [topicInput, setTopicInput] = useState("");
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
   const activeSubject = subjects.some((s) => s.id === subjectId) ? subjectId : defaultSubject;
   const suggestions = useMemo(() => gameTopicsFor(activeSubject), [activeSubject]);
+  const busy = bgJob?.status === "running";
+
+  useEffect(() => {
+    if (bgJob?.status === "ready") {
+      backgroundJobs.clear(jobId);
+      const enough = mode === "questions" ? known().length >= ENOUGH.questions : pairs(vault.all("card"), ENOUGH.pairs).length >= ENOUGH.pairs;
+      if (enough) onReady();
+      else setProblem(`Could not generate enough ${mode === "cards" ? "cards" : "questions"} right now. Try again.`);
+    } else if (bgJob?.status === "error" && bgJob.error) {
+      setProblem(bgJob.error);
+      backgroundJobs.clear(jobId);
+    }
+  }, [bgJob, jobId, mode, onReady]);
 
   async function generate() {
     if (busy) return;
-    setBusy(true);
     setProblem("");
     const title = topicInput.trim() || suggestions[0] || `${subjectById(activeSubject).name} core review`;
-    try {
-      const existing = vault
-        .all("topic")
-        .find((t) => t.subjectId === activeSubject && t.title.trim().toLowerCase() === title.toLowerCase());
-      const topicId =
-        existing?.id ??
-        addTopic({
-          title,
-          summary: `Quick ${gameName} set on ${title}`,
-          subjectId: activeSubject,
-        });
-
-      if (mode === "questions") {
-        const generated = await getQuestions(topicId, 8);
-        const now = Date.now();
-        for (const q of generated) {
-          vault.put("attempt", newId(), { ...q, topicId, chosen: -1, at: now, fixed: true });
-        }
-        if (known().length < ENOUGH.questions) {
-          throw new Error("Could not generate enough questions right now. Please try again.");
-        }
-      } else {
-        await makeCards(topicId);
-        if (pairs(vault.all("card"), ENOUGH.pairs).length < ENOUGH.pairs) {
-          await makeCards(topicId);
-        }
-        if (pairs(vault.all("card"), ENOUGH.pairs).length < ENOUGH.pairs) {
-          throw new Error("Could not generate enough unique matching cards right now. Please try again.");
-        }
-      }
-      onReady();
-    } catch (err) {
-      setProblem(problemText(err));
-    } finally {
-      setBusy(false);
-    }
+    const existing = vault
+      .all("topic")
+      .find((t) => t.subjectId === activeSubject && t.title.trim().toLowerCase() === title.toLowerCase());
+    const topicId =
+      existing?.id ??
+      addTopic({
+        title,
+        summary: `Quick ${gameName} set on ${title}`,
+        subjectId: activeSubject,
+      });
+    await backgroundJobs.startGameSetJob({ gameId, topicId, title, kind: mode });
   }
 
   return (
@@ -151,8 +149,11 @@ function QuickGameSet({
         {problem && <Problem text={problem} onRetry={() => void generate()} />}
 
         {busy ? (
-          <div className="pt-1">
-            <Thinking label={`Building your ${gameName.toLowerCase()} set`} />
+          <div className="grid gap-1 pt-1">
+            <Thinking label={bgJob?.label || `Building your ${gameName.toLowerCase()} set`} />
+            <p className="text-xs text-ink-2">
+              Session saver is on — feel free to check other pages while AI builds your set.
+            </p>
           </div>
         ) : (
           <div className="flex flex-wrap gap-2 pt-2">

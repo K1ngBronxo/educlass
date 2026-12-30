@@ -1,21 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CodeBox } from "@/components/code-box";
 import { FocusScreen } from "@/components/focus-screen";
 import { SubjectIcon } from "@/components/icons";
 import { Button, Field, LinkButton, Problem, SelectField, Thinking } from "@/components/ui";
+import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { resources } from "@/lib/curriculum";
-import { distinct, shuffle } from "@/lib/games";
 import { useProfile, useSession } from "@/lib/session";
 import { curriculumIds, mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
 import { call } from "@/lib/together";
-import { addTopic, getQuestions, problemText } from "@/lib/tutor";
-import type { Question } from "@/lib/types";
-import { useAll, vault } from "@/lib/vault";
+import { addTopic } from "@/lib/tutor";
+import { useAll } from "@/lib/vault";
 
 const COUNT = 6;
+const FORM_DRAFT_KEY = "live-quiz-form";
 
 function quizTopicsFor(subjectId: string): string[] {
   const ids = new Set(curriculumIds([subjectId]));
@@ -45,46 +45,60 @@ export default function LiveQuizPage() {
     .filter((t) => t.mastery !== null || t.stage !== null)
     .sort((a, b) => (b.lastStudied ?? 0) - (a.lastStudied ?? 0));
 
+  const bgJob = useSyncExternalStore(
+    backgroundJobs.subscribe,
+    () => backgroundJobs.get<{ code: string; title: string; group?: string | null }>("live-quiz"),
+    () => undefined,
+  );
+
   const subjects = useMemo(() => offeredSubjects(profile), [profile]);
   const defaultSubject = mySubjects(profile)[0] || subjects[0]?.id || "core_maths";
   const [subjectId, setSubjectId] = useState(defaultSubject);
   const [topicInput, setTopicInput] = useState("");
-  const [busy, setBusy] = useState("");
+  const [formLoaded, setFormLoaded] = useState(false);
+  const [readyLobby, setReadyLobby] = useState<{ code: string; title: string } | null>(null);
   const [problem, setProblem] = useState("");
 
+  useEffect(() => {
+    const saved = loadPageDraft<{ subjectId?: string; topicInput?: string }>(FORM_DRAFT_KEY);
+    if (saved?.subjectId) setSubjectId(saved.subjectId);
+    if (typeof saved?.topicInput === "string") setTopicInput(saved.topicInput);
+    const savedLobby = loadPageDraft<{ code: string; title: string }>("live-quiz-ready");
+    if (savedLobby?.code) setReadyLobby(savedLobby);
+    setFormLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!formLoaded) return;
+    savePageDraft(FORM_DRAFT_KEY, { subjectId, topicInput });
+  }, [formLoaded, subjectId, topicInput]);
+
+  useEffect(() => {
+    if (bgJob?.status === "ready" && bgJob.result) {
+      const { code, title, group } = bgJob.result;
+      backgroundJobs.clear("live-quiz");
+      setReadyLobby({ code, title });
+      if (group && confirm("Share this quiz code with the room’s group chat?")) {
+        void call("say", { group, text: "Live quiz · " + title + " · Enter " + code + " under Together to join." }).catch(() => {
+          alert("Could not share automatically. Share the quiz code with your group.");
+        });
+      }
+      router.push(`/app/quiz/${code}`);
+    } else if (bgJob?.status === "error" && bgJob.error) {
+      setProblem(bgJob.error);
+      backgroundJobs.clear("live-quiz");
+    }
+  }, [bgJob, router]);
+
+  const busy = bgJob?.status === "running" ? bgJob.label : "";
   const activeSubject = subjects.some((s) => s.id === subjectId) ? subjectId : defaultSubject;
   const suggestions = useMemo(() => quizTopicsFor(activeSubject), [activeSubject]);
 
   async function start(topicId: string, title: string) {
-    setBusy(title);
+    if (busy) return;
     setProblem("");
-    try {
-      let questions: Question[];
-      try {
-        questions = await getQuestions(topicId, COUNT);
-      } catch (err) {
-        // The tutor is away. Questions from earlier checks still make a quiz.
-        questions = shuffle(distinct(vault.all("attempt").filter((a) => a.topicId === topicId))).slice(0, COUNT);
-        if (questions.length < 3) throw err;
-      }
-      const { code } = await call<{ code: string }>("makeQuiz", {
-        name,
-        title,
-        questions: questions.map(({ prompt, options, answer, explanation }) => ({ prompt, options, answer, explanation })),
-      });
-      const group = new URLSearchParams(location.search).get("group");
-      if (group && confirm("Share this quiz code with the room’s group chat?")) {
-        try {
-          await call("say", { group, text: "Live quiz · " + title + " · Enter " + code + " under Together to join." });
-        } catch {
-          alert("Could not share automatically. Share the quiz code with your group.");
-        }
-      }
-      router.push(`/app/quiz/${code}`);
-    } catch (err) {
-      setProblem(problemText(err));
-      setBusy("");
-    }
+    const group = new URLSearchParams(location.search).get("group");
+    await backgroundJobs.startLiveQuizJob({ topicId, title, name, count: COUNT, group });
   }
 
   async function startAnyTopic(e: React.FormEvent) {
@@ -119,13 +133,25 @@ export default function LiveQuizPage() {
     <FocusScreen title="Live quiz">
       <h2 className="text-[34px] md:text-[44px]">Play it together</h2>
       <p className="mt-2 mb-8 text-[18px] text-ink-2">Everyone answers on their own phone. The faster you are right, the more you score.</p>
+      {readyLobby && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-yes bg-yes-wash p-4">
+          <div>
+            <p className="font-semibold">Live quiz ready · Code {readyLobby.code}</p>
+            <p className="text-sm text-ink-2">{readyLobby.title}</p>
+          </div>
+          <LinkButton href={`/app/quiz/${readyLobby.code}`}>Open lobby</LinkButton>
+        </div>
+      )}
       <CodeBox quizOnly />
 
       <section className="mt-12 pb-16">
         <h3 className="text-[22px]">Start one yourself</h3>
         {busy ? (
-          <div className="mt-6">
-            <Thinking label={`Writing questions on ${busy}`} />
+          <div className="mt-6 grid gap-2">
+            <Thinking label={busy} />
+            <p className="text-sm text-ink-2">
+              Session saver is on — you can visit other tabs while AI builds your live quiz and return when it is ready.
+            </p>
           </div>
         ) : (
           <>

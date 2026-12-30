@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { resources } from "@/lib/curriculum";
 import { useProfile } from "@/lib/session";
 import { grade } from "@/lib/studio";
@@ -22,6 +23,19 @@ import { Button, Field, LinkButton, Problem, SelectField, TextArea, Thinking } f
 import { Subject } from "./shared";
 
 const ACTIVE_STORAGE_KEY = "educlass:active-wassce-exam";
+const FORM_DRAFT_KEY = "wassce-exam-form";
+
+interface ExamFormDraft {
+  subject: string;
+  exam: "wassce" | "bece";
+  selectedStrand: string;
+  customTopic: string;
+  mode: ExamMode;
+  difficulty: ExamDifficulty;
+  count: number;
+  timeSetting: "auto" | "custom";
+  customMinutes: number;
+}
 
 interface SavedDraft {
   sessionId: string;
@@ -106,6 +120,11 @@ function TypedFeedback({ text }: { text: string }) {
 export default function Exam() {
   const profile = useProfile();
   const savedTopics = useAll("topic");
+  const bgJob = useSyncExternalStore(
+    backgroundJobs.subscribe,
+    () => backgroundJobs.get<ActiveExamSession>("wassce-exam"),
+    () => undefined,
+  );
 
   // Setup state
   const [subject, setSubject] = useState(profile.subjects[0] || "core_maths");
@@ -117,6 +136,7 @@ export default function Exam() {
   const [count, setCount] = useState(10);
   const [timeSetting, setTimeSetting] = useState<"auto" | "custom">("auto");
   const [customMinutes, setCustomMinutes] = useState(25);
+  const [formLoaded, setFormLoaded] = useState(false);
 
   // Runtime state
   const [active, setActive] = useState<ActiveExamSession | null>(null);
@@ -164,9 +184,23 @@ export default function Exam() {
     }
   }, []);
 
-  // Restore active exam session after page reload + load server history
+  // Restore saved setup draft + active exam session after navigation/reload + load server history
   useEffect(() => {
     void loadHistory();
+    const savedForm = loadPageDraft<Partial<ExamFormDraft>>(FORM_DRAFT_KEY);
+    if (savedForm) {
+      if (savedForm.subject) setSubject(savedForm.subject);
+      if (savedForm.exam === "wassce" || savedForm.exam === "bece") setExam(savedForm.exam);
+      if (typeof savedForm.selectedStrand === "string") setSelectedStrand(savedForm.selectedStrand);
+      if (typeof savedForm.customTopic === "string") setCustomTopic(savedForm.customTopic);
+      if (savedForm.mode) setMode(savedForm.mode);
+      if (savedForm.difficulty) setDifficulty(savedForm.difficulty);
+      if (typeof savedForm.count === "number") setCount(savedForm.count);
+      if (savedForm.timeSetting === "auto" || savedForm.timeSetting === "custom") setTimeSetting(savedForm.timeSetting);
+      if (typeof savedForm.customMinutes === "number") setCustomMinutes(savedForm.customMinutes);
+    }
+    setFormLoaded(true);
+
     const draft = loadDraft();
     if (!draft) return;
     setBusy("Restoring your active exam…");
@@ -192,6 +226,39 @@ export default function Exam() {
       })
       .finally(() => setBusy(""));
   }, [loadHistory]);
+
+  // Persist exam setup form draft across navigation
+  useEffect(() => {
+    if (!formLoaded) return;
+    savePageDraft<ExamFormDraft>(FORM_DRAFT_KEY, {
+      subject,
+      exam,
+      selectedStrand,
+      customTopic,
+      mode,
+      difficulty,
+      count,
+      timeSetting,
+      customMinutes,
+    });
+  }, [formLoaded, subject, exam, selectedStrand, customTopic, mode, difficulty, count, timeSetting, customMinutes]);
+
+  // Consume background paper generation the instant it finishes (even if user left and returned!)
+  useEffect(() => {
+    if (bgJob?.status === "ready" && bgJob.result) {
+      setResult(null);
+      setMcqAnswers({});
+      setWrittenAnswers({});
+      setIndex(0);
+      setConfirmSubmit(false);
+      setNow(Date.now());
+      setActive(bgJob.result);
+      backgroundJobs.clear("wassce-exam");
+    } else if (bgJob?.status === "error" && bgJob.error) {
+      setIssue(bgJob.error);
+      backgroundJobs.clear("wassce-exam");
+    }
+  }, [bgJob]);
 
   // Persist draft answers on every change so page refresh preserves work
   useEffect(() => {
@@ -295,8 +362,10 @@ export default function Exam() {
     },
   });
 
+  const effectiveBusy = busy || (bgJob?.status === "running" ? bgJob.label : "");
+
   async function startPaper(opts?: { focusPrompts?: string[]; overrideTopic?: string; overrideSubject?: string; overrideKind?: ExamKind }) {
-    if (busy) return;
+    if (effectiveBusy) return;
     setIssue("");
     const targetKind = opts?.overrideKind ?? exam;
     const targetSubject = opts?.overrideSubject ?? subject;
@@ -305,9 +374,15 @@ export default function Exam() {
     const label = opts?.focusPrompts?.length
       ? "Generating targeted retake paper…"
       : `Generating ${targetKind.toUpperCase()} ${subjectById(targetSubject).name} paper…`;
-    setBusy(label);
-    try {
-      const created = await examApi<ActiveExamSession>({
+    const readyLabel = `${targetKind.toUpperCase()} ${subjectById(targetSubject).name} paper is ready`;
+
+    await backgroundJobs.startExamJob({
+      id: "wassce-exam",
+      label,
+      readyLabel,
+      href: "/app/studio/exam",
+      activeStorageKey: ACTIVE_STORAGE_KEY,
+      payload: {
         action: "start",
         kind: targetKind,
         subject: targetSubject,
@@ -317,19 +392,8 @@ export default function Exam() {
         questionCount: opts?.focusPrompts?.length ? Math.max(3, Math.min(15, opts.focusPrompts.length)) : questionCount,
         ...(timeSetting === "custom" && !opts?.focusPrompts?.length ? { durationMinutes: customMinutes } : {}),
         ...(opts?.focusPrompts?.length ? { focusPrompts: opts.focusPrompts } : {}),
-      });
-      setResult(null);
-      setMcqAnswers({});
-      setWrittenAnswers({});
-      setIndex(0);
-      setConfirmSubmit(false);
-      setNow(Date.now());
-      setActive(created);
-    } catch (e) {
-      setIssue(problemText(e));
-    } finally {
-      setBusy("");
-    }
+      },
+    });
   }
 
   function saveExplanationsAsNote(res: GradedExamResult) {
@@ -875,11 +939,18 @@ export default function Exam() {
           flag the paper.
         </div>
 
-        <Button size="lg" disabled={Boolean(busy)} onClick={() => void startPaper()}>
-          {busy || `Start timed ${exam.toUpperCase()} paper`}
+        <Button size="lg" disabled={Boolean(effectiveBusy)} onClick={() => void startPaper()}>
+          {effectiveBusy || `Start timed ${exam.toUpperCase()} paper`}
         </Button>
 
-        {busy && <Thinking label={busy} />}
+        {effectiveBusy && (
+          <div className="grid gap-1">
+            <Thinking label={effectiveBusy} />
+            <p className="text-xs text-ink-2">
+              Session saver is on — you can switch to Tutor or other pages while AI prepares this paper and we will alert you when it is ready.
+            </p>
+          </div>
+        )}
         {issue && <Problem text={issue} onRetry={() => void startPaper()} />}
       </div>
 

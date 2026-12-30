@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { resources } from "@/lib/curriculum";
 import { useProfile } from "@/lib/session";
 import { curriculumIds, subjectById } from "@/lib/subjects";
@@ -21,6 +22,18 @@ import { Subject } from "./shared";
 
 const SEED_KEY = "educlass:custom-quiz-seed";
 const ACTIVE_KEY = "educlass:active-custom-quiz";
+const FORM_DRAFT_KEY = "custom-quiz-form";
+
+interface CustomQuizFormDraft {
+  subject: string;
+  topic: string;
+  selectedMaterialId: string;
+  customNotes: string;
+  mode: ExamMode;
+  questionCount: number;
+  difficulty: ExamDifficulty;
+  durationMinutes: number;
+}
 
 interface QuizSeed {
   subjectId?: string;
@@ -114,6 +127,11 @@ function TypedFeedback({ text }: { text: string }) {
 export default function CustomQuiz() {
   const profile = useProfile();
   const materials = useAll("material");
+  const bgJob = useSyncExternalStore(
+    backgroundJobs.subscribe,
+    () => backgroundJobs.get<ActiveExamSession>("custom-quiz"),
+    () => undefined,
+  );
 
   // Builder state
   const [subject, setSubject] = useState(profile.subjects[0] || "core_maths");
@@ -125,6 +143,7 @@ export default function CustomQuiz() {
   const [questionCount, setQuestionCount] = useState(8);
   const [difficulty, setDifficulty] = useState<ExamDifficulty>("standard");
   const [durationMinutes, setDurationMinutes] = useState(12);
+  const [formLoaded, setFormLoaded] = useState(false);
 
   // Runtime state
   const [active, setActive] = useState<ActiveExamSession | null>(null);
@@ -175,9 +194,22 @@ export default function CustomQuiz() {
     }
   }, []);
 
-  // Load seed from Tutor / Curriculum Reader AND restore active custom quiz if refreshed
+  // Load saved form draft, any seed from Tutor/Curriculum Reader, AND restore active custom quiz if refreshed
   useEffect(() => {
     void loadHistory();
+
+    const savedForm = loadPageDraft<Partial<CustomQuizFormDraft>>(FORM_DRAFT_KEY);
+    if (savedForm) {
+      if (savedForm.subject) setSubject(savedForm.subject);
+      if (typeof savedForm.topic === "string") setTopic(savedForm.topic);
+      if (typeof savedForm.selectedMaterialId === "string") setSelectedMaterialId(savedForm.selectedMaterialId);
+      if (typeof savedForm.customNotes === "string") setCustomNotes(savedForm.customNotes);
+      if (savedForm.mode) setMode(savedForm.mode);
+      if (typeof savedForm.questionCount === "number") setQuestionCount(savedForm.questionCount);
+      if (savedForm.difficulty) setDifficulty(savedForm.difficulty);
+      if (typeof savedForm.durationMinutes === "number") setDurationMinutes(savedForm.durationMinutes);
+    }
+    setFormLoaded(true);
 
     try {
       const rawSeed = sessionStorage.getItem(SEED_KEY);
@@ -233,6 +265,38 @@ export default function CustomQuiz() {
       .catch(() => saveDraft(null))
       .finally(() => setBusy(""));
   }, [loadHistory]);
+
+  // Persist builder form draft across tab switches
+  useEffect(() => {
+    if (!formLoaded) return;
+    savePageDraft<CustomQuizFormDraft>(FORM_DRAFT_KEY, {
+      subject,
+      topic,
+      selectedMaterialId,
+      customNotes,
+      mode,
+      questionCount,
+      difficulty,
+      durationMinutes,
+    });
+  }, [formLoaded, subject, topic, selectedMaterialId, customNotes, mode, questionCount, difficulty, durationMinutes]);
+
+  // Consume background quiz generation the instant it finishes (even if user left and returned!)
+  useEffect(() => {
+    if (bgJob?.status === "ready" && bgJob.result) {
+      setResult(null);
+      setMcqAnswers({});
+      setWrittenAnswers({});
+      setIndex(0);
+      setConfirmSubmit(false);
+      setNow(Date.now());
+      setActive(bgJob.result);
+      backgroundJobs.clear("custom-quiz");
+    } else if (bgJob?.status === "error" && bgJob.error) {
+      setIssue(bgJob.error);
+      backgroundJobs.clear("custom-quiz");
+    }
+  }, [bgJob]);
 
   useEffect(() => {
     if (!active) return;
@@ -334,8 +398,10 @@ export default function CustomQuiz() {
     },
   });
 
+  const effectiveBusy = busy || (bgJob?.status === "running" ? bgJob.label : "");
+
   async function startQuiz(opts?: { focusPrompts?: string[]; overrideTopic?: string; overrideSubject?: string }) {
-    if (busy) return;
+    if (effectiveBusy) return;
     setIssue("");
 
     const effectiveSubject = opts?.overrideSubject ?? (selectedMaterial ? selectedMaterial.subjectId : subject);
@@ -347,13 +413,18 @@ export default function CustomQuiz() {
       : Math.max(3, Math.min(20, questionCount));
     const mins = Math.max(2, Math.min(60, durationMinutes));
 
-    setBusy(
-      opts?.focusPrompts?.length
-        ? "Building targeted retake quiz…"
-        : `Building your timed ${subjectById(effectiveSubject).name} quiz…`,
-    );
-    try {
-      const created = await quizApi<ActiveExamSession>({
+    const label = opts?.focusPrompts?.length
+      ? "Building targeted retake quiz…"
+      : `Building your timed ${subjectById(effectiveSubject).name} quiz…`;
+    const readyLabel = `${subjectById(effectiveSubject).name} custom quiz is ready`;
+
+    await backgroundJobs.startExamJob({
+      id: "custom-quiz",
+      label,
+      readyLabel,
+      href: "/app/studio/custom-quiz",
+      activeStorageKey: ACTIVE_KEY,
+      payload: {
         action: "start",
         kind: "custom",
         subject: effectiveSubject,
@@ -364,19 +435,8 @@ export default function CustomQuiz() {
         questionCount: count,
         durationMinutes: mins,
         ...(opts?.focusPrompts?.length ? { focusPrompts: opts.focusPrompts } : {}),
-      });
-      setResult(null);
-      setMcqAnswers({});
-      setWrittenAnswers({});
-      setIndex(0);
-      setConfirmSubmit(false);
-      setNow(Date.now());
-      setActive(created);
-    } catch (e) {
-      setIssue(problemText(e));
-    } finally {
-      setBusy("");
-    }
+      },
+    });
   }
 
   function saveExplanationsAsNote(res: GradedExamResult) {
@@ -937,11 +997,18 @@ export default function CustomQuiz() {
           window 3 times auto-submits and flags the attempt.
         </div>
 
-        <Button size="lg" disabled={Boolean(busy)} onClick={() => void startQuiz()}>
-          {busy || "Generate & start timed quiz"}
+        <Button size="lg" disabled={Boolean(effectiveBusy)} onClick={() => void startQuiz()}>
+          {effectiveBusy || "Generate & start timed quiz"}
         </Button>
 
-        {busy && <Thinking label={busy} />}
+        {effectiveBusy && (
+          <div className="grid gap-1">
+            <Thinking label={effectiveBusy} />
+            <p className="text-xs text-ink-2">
+              Session saver is on — you can switch to Tutor or other pages while AI builds this quiz and we will alert you when it is ready.
+            </p>
+          </div>
+        )}
         {issue && <Problem text={issue} onRetry={() => void startQuiz()} />}
       </div>
 

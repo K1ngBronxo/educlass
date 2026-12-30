@@ -2,17 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Cards, Group, PenLine, Puzzle, Repair, SubjectIcon, Swipe, Timer, Trophy } from "@/components/icons";
 import { ArenaLink, ProgressCards } from "@/components/learning-profile";
 import { Button, Field, LinkButton, Meter, Problem, SelectField, Thinking } from "@/components/ui";
+import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { resources } from "@/lib/curriculum";
 import { distinct, ENOUGH } from "@/lib/games";
 import { useStudyPath } from "@/lib/hooks";
 import { useProfile } from "@/lib/session";
 import { curriculumIds, mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
-import { addTopic, makeCards, problemText } from "@/lib/tutor";
+import { addTopic } from "@/lib/tutor";
 import { useAll, vault } from "@/lib/vault";
+
+const PRACTICE_FORM_KEY = "practice-instant-form";
 
 function curriculumTopicsFor(subjectId: string): string[] {
   const ids = new Set(curriculumIds([subjectId]));
@@ -47,13 +50,42 @@ export default function PracticePage() {
     .filter((t) => t.mastery !== null)
     .sort((a, b) => (a.mastery ?? 0) - (b.mastery ?? 0));
 
+  const cardJob = useSyncExternalStore(
+    backgroundJobs.subscribe,
+    () => backgroundJobs.get<{ topicId: string; title: string }>("flashcards"),
+    () => undefined,
+  );
+
   const subjects = useMemo(() => offeredSubjects(profile), [profile]);
   const defaultSubject = mySubjects(profile)[0] || subjects[0]?.id || "core_maths";
   const [subjectId, setSubjectId] = useState(defaultSubject);
   const [topicInput, setTopicInput] = useState("");
-  const [busyAction, setBusyAction] = useState("");
+  const [formLoaded, setFormLoaded] = useState(false);
   const [actionProblem, setActionProblem] = useState("");
 
+  useEffect(() => {
+    const saved = loadPageDraft<{ subjectId?: string; topicInput?: string }>(PRACTICE_FORM_KEY);
+    if (saved?.subjectId) setSubjectId(saved.subjectId);
+    if (typeof saved?.topicInput === "string") setTopicInput(saved.topicInput);
+    setFormLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!formLoaded) return;
+    savePageDraft(PRACTICE_FORM_KEY, { subjectId, topicInput });
+  }, [formLoaded, subjectId, topicInput]);
+
+  useEffect(() => {
+    if (cardJob?.status === "ready") {
+      backgroundJobs.clear("flashcards");
+      router.push("/app/practice/cards");
+    } else if (cardJob?.status === "error" && cardJob.error) {
+      setActionProblem(cardJob.error);
+      backgroundJobs.clear("flashcards");
+    }
+  }, [cardJob, router]);
+
+  const busyAction = cardJob?.status === "running" ? cardJob.label : "";
   const activeSubject = subjects.some((s) => s.id === subjectId) ? subjectId : defaultSubject;
   const suggestions = useMemo(() => curriculumTopicsFor(activeSubject), [activeSubject]);
 
@@ -88,16 +120,8 @@ export default function PracticePage() {
     if (busyAction) return;
     setActionProblem("");
     const title = resolveTopicTitle();
-    setBusyAction(`Making flashcards for ${title}`);
-    try {
-      const id = findOrCreateTopic(title);
-      await makeCards(id);
-      router.push("/app/practice/cards");
-    } catch (err) {
-      setActionProblem(problemText(err));
-    } finally {
-      setBusyAction("");
-    }
+    const id = findOrCreateTopic(title);
+    await backgroundJobs.startFlashcardsJob(id, title);
   }
 
   function launchTimedQuiz() {

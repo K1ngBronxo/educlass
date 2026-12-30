@@ -4,11 +4,12 @@ import { ToolsButton } from "@/components/tools";
 import { motion } from "framer-motion";
 import { Group, Library, MessageCircle, Practice, Route } from "@/components/icons";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Mark, Wordmark } from "@/components/ui";
 import { MyFace } from "@/components/avatar";
+import { getSavedTabPath, tabRootForPath, type TabRoot } from "@/lib/background-jobs";
 
-const TABS = [
+const TABS: { href: TabRoot; label: string; icon: typeof Route }[] = [
   { href: "/app", label: "Today", icon: Route },
   { href: "/app/tutor", label: "Tutor", icon: MessageCircle },
   { href: "/app/library", label: "Library", icon: Library },
@@ -18,8 +19,23 @@ const TABS = [
 
 export default function TabsLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isOn = (href: string) => (href === "/app" ? pathname === href : pathname.startsWith(href));
+  const router = useRouter();
+  const activeTab = tabRootForPath(pathname);
+  const isOn = (href: TabRoot) => activeTab === href;
   const youOn = pathname.startsWith("/app/you");
+
+  function openTab(e: React.MouseEvent<HTMLAnchorElement>, href: TabRoot) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    // Tapping an inactive tab restores the last sub-page you were on in that section (e.g. Custom Quiz, WASSCE Simulator, or a book).
+    // Tapping the already-active tab while on a sub-page cleanly returns to its root menu.
+    if (!isOn(href)) {
+      const saved = getSavedTabPath(href);
+      if (saved !== href) {
+        e.preventDefault();
+        router.push(saved);
+      }
+    }
+  }
 
   const avatar = (
     <Link
@@ -47,6 +63,7 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
               <Link
                 key={t.href}
                 href={t.href}
+                onClick={(e) => openTab(e, t.href)}
                 aria-current={isOn(t.href) ? "page" : undefined}
                 className={`relative px-3 py-2.5 lg:px-4 text-[16px] font-medium ${isOn(t.href) ? "text-bg" : "text-ink-2 hover:text-ink"}`}
               >
@@ -81,6 +98,7 @@ export default function TabsLayout({ children }: { children: React.ReactNode }) 
               <Link
                 key={href}
                 href={href}
+                onClick={(e) => openTab(e, href)}
                 aria-current={on ? "page" : undefined}
                 className={`press flex h-16 flex-col items-center justify-center gap-1 text-[13px] font-medium ${on ? "text-ink" : "text-ink-3"}`}
               >

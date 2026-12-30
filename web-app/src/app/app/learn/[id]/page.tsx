@@ -3,16 +3,17 @@ import { ToolsButton } from "@/components/tools";
 
 import { ArrowRight, X } from "@/components/icons";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Composer, Messages } from "@/components/chat";
 import { WatchLink } from "@/components/library-extra";
 import { Quiz } from "@/components/quiz";
 import { StudyText } from "@/components/study-text";
 import { Button, IconButton, LinkButton, Problem, Thinking } from "@/components/ui";
+import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { useStudyClock, useTutor } from "@/lib/hooks";
 import { afterCheck } from "@/lib/path";
 import { saveProfile } from "@/lib/session";
-import { getQuestions, lessonTranscript, makeCards, problemText, READY, reflectOn } from "@/lib/tutor";
+import { lessonTranscript, makeCards, problemText, READY, reflectOn } from "@/lib/tutor";
 import type { Question, Stage } from "@/lib/types";
 import { newId, useAll, useOne, vault } from "@/lib/vault";
 
@@ -168,23 +169,43 @@ function CheckStage({
   quick: boolean;
   onDone: (questions: Question[], answers: number[]) => void;
 }) {
-  const [questions, setQuestions] = useState<Question[] | null>(null);
+  const topic = useOne("topic", topicId);
+  const draftKey = `lesson-check:${topicId}:${quick ? "q" : "f"}`;
+  const [questions, setQuestions] = useState<Question[] | null>(() => {
+    const saved = loadPageDraft<{ questions?: Question[] }>(draftKey);
+    return saved?.questions?.length ? saved.questions : null;
+  });
   const [problem, setProblem] = useState("");
   const [turn, setTurn] = useState(0);
 
+  const bgJob = useSyncExternalStore(
+    backgroundJobs.subscribe,
+    () => backgroundJobs.get<Question[]>(draftKey),
+    () => undefined,
+  );
+
   useEffect(() => {
-    const control = new AbortController();
+    if (questions) return;
+    if (bgJob?.status === "ready" && bgJob.result?.length) {
+      setQuestions(bgJob.result);
+      backgroundJobs.clear(draftKey);
+      return;
+    }
+    if (bgJob?.status === "error" && bgJob.error) {
+      setProblem(bgJob.error);
+      backgroundJobs.clear(draftKey);
+      return;
+    }
+    if (bgJob?.status === "running") return;
     setProblem("");
     const lesson = quick ? "" : lessonTranscript(vault.get("lesson", topicId)?.messages ?? []);
-    getQuestions(topicId, quick ? 4 : 5, lesson, control.signal)
-      .then((q) => {
-        if (!control.signal.aborted) setQuestions(q);
-      })
-      .catch((err) => {
-        if (!control.signal.aborted) setProblem(problemText(err));
-      });
-    return () => control.abort();
-  }, [topicId, quick, turn]);
+    void backgroundJobs.startLessonCheckJob({
+      topicId,
+      topicTitle: topic?.title || "your topic",
+      quick,
+      lesson,
+    });
+  }, [questions, bgJob, draftKey, topicId, topic?.title, quick, turn]);
 
   const answered = useCallback(
     (q: Question, chosen: number) => {
@@ -193,11 +214,25 @@ function CheckStage({
     [topicId],
   );
 
-  if (problem) return <Problem text={problem} onRetry={() => setTurn((t) => t + 1)} className="mt-6" />;
+  if (problem)
+    return (
+      <Problem
+        text={problem}
+        onRetry={() => {
+          setProblem("");
+          backgroundJobs.clear(draftKey);
+          setTurn((t) => t + 1);
+        }}
+        className="mt-6"
+      />
+    );
   if (!questions) {
     return (
-      <div className="pt-10">
+      <div className="grid gap-2 pt-10">
         <Thinking label={quick ? "Writing a few questions" : "Writing questions from this lesson"} />
+        <p className="text-sm text-ink-2">
+          Session saver is on — if you visit another tab while questions are being written, they will stay saved when you come back.
+        </p>
       </div>
     );
   }
@@ -206,9 +241,11 @@ function CheckStage({
       questions={questions}
       onAnswer={answered}
       onDone={(answers) => {
-        const topic = vault.get("topic", topicId);
+        savePageDraft(draftKey, null);
+        backgroundJobs.clear(draftKey);
+        const current = vault.get("topic", topicId);
         const right = answers.filter((a, i) => a === questions[i].answer).length;
-        if (topic) vault.put("topic", topicId, afterCheck(topic, right, questions.length));
+        if (current) vault.put("topic", topicId, afterCheck(current, right, questions.length));
         onDone(questions, answers);
       }}
     />
