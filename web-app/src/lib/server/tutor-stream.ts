@@ -1,5 +1,7 @@
 import { rateLimitInfo } from "./gemini-policy.ts";
 
+const OVERLOADED = "Google reported high demand for Gemini Flash. Your question is saved. Try again in a few minutes.";
+
 export class TutorError extends Error {
   readonly status: number;
   constructor(message: string, status: number) { super(message); this.status = status; }
@@ -19,6 +21,7 @@ export function tutorFailure(error: unknown) {
     return new TutorError("The tutor model is unavailable for this project. Contact EduClass support.", 503);
   if (status === 400 || /INVALID_ARGUMENT|FAILED_PRECONDITION/i.test(detail))
     return new TutorError("Gemini couldn’t process this request. Try a shorter question or a different photo.", 400);
+  if (status === 503 && /high demand|overload|capacity/i.test(detail)) return new TutorError(OVERLOADED, 502);
   if (status === 504 || /DEADLINE_EXCEEDED|timed out/i.test(detail) || e?.name === "TimeoutError")
     return new TutorError("Gemini took too long to respond. Your question is still here.", 504);
   if (status >= 500 || /UNAVAILABLE|INTERNAL|fetch failed|ECONNRESET|terminated/i.test(detail))
@@ -40,6 +43,7 @@ export async function* tutorStream(
   const attempt = AbortSignal.any([signal, timeout.signal]);
   const timer = setTimeout(() => timeout.abort(new DOMException("No text yet", "TimeoutError")), firstTextMs);
   let started = false;
+  let overloaded = false;
   try {
     signal.throwIfAborted();
     for await (const event of await open(attempt)) {
@@ -57,7 +61,8 @@ export async function* tutorStream(
   } catch (err) {
     if (signal.aborted) throw tutorFailure(signal.reason);
     const failure = tutorFailure(err);
-    if (started || (!timeout.signal.aborted && failure.status !== 502 && failure.status !== 504)) throw failure;
+    if (started || failure.status < 500 || (!timeout.signal.aborted && failure.status !== 502 && failure.status !== 504)) throw failure;
+    overloaded = failure.message === OVERLOADED;
   } finally {
     clearTimeout(timer);
   }
@@ -68,6 +73,8 @@ export async function* tutorStream(
     if (!text?.trim()) throw new TutorError("Gemini returned no answer. Try rephrasing your question.", 502);
     yield text;
   } catch (err) {
-    throw tutorFailure(signal.aborted ? signal.reason : err);
+    const failure = tutorFailure(signal.aborted ? signal.reason : err);
+    if (overloaded && failure.status >= 500) throw new TutorError(OVERLOADED,502);
+    throw failure;
   }
 }

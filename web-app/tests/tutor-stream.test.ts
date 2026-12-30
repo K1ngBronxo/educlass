@@ -49,3 +49,11 @@ test("a stalled stream is cancelled before the nonstreaming recovery", async () 
   }), async () => { assert.ok(stopped); return "Recovered"; }, signal, 10);
   assert.deepEqual(await Array.fromAsync(reply), ["Recovered"]);
 });
+
+test("high demand followed by timeout retains Google's capacity explanation", async () => {
+  const busy = async ():Promise<never> => { throw {status:503,message:"high demand"}; };
+  const slow = async ():Promise<never> => { throw {status:504}; };
+  await assert.rejects(tutorStream(busy,slow,signal).next(), /high demand/);
+  const denied = async ():Promise<never> => { throw {status:403}; };
+  await assert.rejects(tutorStream(busy,denied,signal).next(), {status:403});
+});
