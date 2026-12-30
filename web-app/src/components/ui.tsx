@@ -136,6 +136,36 @@ export function Thinking({ label }: { label: string }) {
 }
 
 export function Problem({ text, onRetry, className = "" }: { text: string; onRetry?: () => void; className?: string }) {
+  const rateLimited = /resets tomorrow|rate limit|daily.*limit|quota/i.test(text);
+  if (rateLimited) {
+    const daily = /reached today's/i.test(text);
+    return (
+      <div
+        role="alert"
+        className={`grid gap-3 rounded-2xl border border-line bg-gold-wash px-4 py-3.5 text-ink ${className}`}
+      >
+        <div>
+          <p className="font-display text-[17px] font-semibold">
+            {daily ? "Daily AI limit reached — resets tomorrow" : "AI tutor rate limit reached"}
+          </p>
+          <p className="mt-1 text-[15px] text-ink-2">{text}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[15px] font-semibold">
+          <Link href="/app/practice" className="underline underline-offset-4">
+            Practice offline
+          </Link>
+          <Link href="/app/library" className="underline underline-offset-4">
+            Open your library
+          </Link>
+          {onRetry && (
+            <button type="button" onClick={onRetry} className="press ml-auto min-h-10 underline underline-offset-4">
+              Try again
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div role="alert" className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-wash px-4 py-3 ${className}`}>
       <p className="min-w-0 flex-1 basis-52 text-[15px]">{text}</p>

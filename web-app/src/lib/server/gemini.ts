@@ -4,8 +4,9 @@ import type { Interactions } from "@google/genai";
 
 import { isBridgeOn, isTrialExempt, trialStatus, unseal } from "./trial";
 import { dbReady, trial } from "./db";
+import { GEMINI_MODEL, rateLimitInfo, thinkingLevelFor, type Effort } from "./gemini-policy";
 
-export const model = () => (process.env.GEMINI_MODEL || "gemini-helium").trim();
+export const model = () => GEMINI_MODEL;
 const key = () => (process.env.GEMINI_API_KEY || "").trim();
 
 export const aiReady = () => isBridgeOn() || key().length > 0;
@@ -65,11 +66,10 @@ function explain(err: unknown): TutorError {
   const status = Number((err as { status?: unknown })?.status);
   // The message can hold a student's words, so only the kind of failure is logged.
   console.error("Gemini request failed:", (err as Error)?.name, status || "");
-  if (status === 429) return new TutorError("The tutor is very busy. Try again in a minute.", 429);
+  const limited = rateLimitInfo(err);
+  if (limited) return new TutorError(limited.message, 429);
   return new TutorError("The tutor could not answer just now. Try again.", 502);
 }
-
-type Effort = "low" | "medium" | "high";
 
 /** Streams the reply as plain text chunks. Student data is not stored by the provider. */
 export async function streamReply(ai: GoogleGenAI, system: string, turns: Turn[], signal: AbortSignal) {
@@ -79,7 +79,7 @@ export async function streamReply(ai: GoogleGenAI, system: string, turns: Turn[]
         model: model(),
         system_instruction: system,
         input: toSteps(turns),
-        generation_config: { thinking_level: "low" satisfies Effort },
+        generation_config: { thinking_level: thinkingLevelFor(turns) },
         store: false,
         stream: true,
       },
@@ -105,7 +105,7 @@ export async function askJson(ai: GoogleGenAI, opts: {
       system_instruction: opts.system,
       input: toSteps([{ role: "student", text: opts.prompt, photos: opts.photos }]),
       response_format: { type: "text", mime_type: "application/json", schema: opts.schema } as Interactions.TextResponseFormat,
-      generation_config: { thinking_level: opts.effort ?? "low" },
+      generation_config: { thinking_level: opts.effort ?? "minimal" },
       store: false,
     });
     const text = (res.output_text ?? "").trim();

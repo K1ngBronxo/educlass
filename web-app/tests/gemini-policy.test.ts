@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { GEMINI_MODEL, isQuickTurn, rateLimitInfo, thinkingLevelFor } from "../src/lib/server/gemini-policy.ts";
+
+test("Gemini model is locked to gemini-helium", () => {
+  assert.equal(GEMINI_MODEL, "gemini-helium");
+});
+
+test("quick turns skip thinking (minimal) while complex problems use low thinking", () => {
+  assert.equal(thinkingLevelFor([{ role: "student", text: "hi" }]), "minimal");
+  assert.equal(thinkingLevelFor([{ role: "student", text: "thanks!" }]), "minimal");
+  assert.equal(thinkingLevelFor([{ role: "student", text: "what is osmosis?" }]), "minimal");
+  assert.equal(thinkingLevelFor([{ role: "student", text: "(The student has just opened this stage and is waiting for you to begin.)" }]), "minimal");
+
+  assert.equal(thinkingLevelFor([{ role: "student", text: "Solve 2x + 5 = 15" }]), "low");
+  assert.equal(thinkingLevelFor([{ role: "student", text: "Can you prove Pythagoras theorem step by step?" }]), "low");
+  assert.equal(thinkingLevelFor([{ role: "student", text: "Check this", photos: [{ data: "x", mimeType: "image/jpeg" }] }]), "low");
+  assert.equal(isQuickTurn([{ role: "student", text: "a".repeat(160) }]), false);
+});
+
+test("rate limit errors explain next-day reset and offline study options", () => {
+  const daily = rateLimitInfo({ status: 429, message: "RESOURCE_EXHAUSTED: GenerateRequestsPerDayPerProjectPerModel" });
+  assert.ok(daily);
+  assert.equal(daily.status, 429);
+  assert.equal(daily.daily, true);
+  assert.match(daily.message, /resets tomorrow/i);
+
+  const perMin = rateLimitInfo({ status: 429, message: "Too Many Requests" });
+  assert.ok(perMin);
+  assert.equal(perMin.status, 429);
+  assert.equal(perMin.daily, false);
+  assert.match(perMin.message, /wait a minute/i);
+  assert.match(perMin.message, /reset tomorrow/i);
+
+  assert.equal(rateLimitInfo({ status: 500, message: "Internal error" }), null);
+});

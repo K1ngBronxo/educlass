@@ -40,6 +40,7 @@ const tasks: Record<string, (body: Body, ai: Awaited<ReturnType<typeof studentAI
       prompt: `${READ_PROMPT}\nThe first page is number ${first}. There are ${photos.length} pages.`,
       photos,
       schema: object({ text: S }),
+      effort: "low",
     })) as { text?: unknown };
     return { text: str(raw?.text, 60_000) };
   },
@@ -89,7 +90,7 @@ const tasks: Record<string, (body: Body, ai: Awaited<ReturnType<typeof studentAI
           }),
         ),
       }),
-      effort: "medium",
+      effort: "low",
     });
     const questions = cleanQuestions(raw).slice(0, count);
     if (questions.length < 2) throw new TutorError("Those questions did not come out right. Try again.", 502);
