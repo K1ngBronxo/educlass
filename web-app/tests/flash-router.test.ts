@@ -85,3 +85,26 @@ test("only a confirmed model-specific quota allows trying a different eligible m
   await assert.rejects(request([scoped, { quotaId: "PerProject" }]).next(), { status: 429 });
   await assert.rejects(request([]).next(), { status: 429 });
 });
+
+test("SDK streaming array errors retain the named model quota scope", async () => {
+  const quotaDimensions = { model: "models/" + names[0] };
+  const message = JSON.stringify([{ error: { details: [{ violations: [{ quotaDimensions }] }] } }]);
+  const routes = [
+    {
+      name: names[0],
+      firstTextMs: 100,
+      open: async () => {
+        throw { status: 429, message };
+      },
+    },
+    {
+      name: names[1],
+      firstTextMs: 100,
+      open: async () =>
+        (async function* () {
+          yield { text: "ready" };
+        })(),
+    },
+  ];
+  assert.deepEqual(await Array.fromAsync(routeStream(routes, new AbortController().signal, () => {})), ["ready"]);
+});

@@ -64,12 +64,28 @@ function modelLimited(err: unknown, name: string) {
   const e = err as { status?: number; message?: string };
   if (e?.status !== 429 || typeof e.message !== "string") return false;
   try {
-    const details = JSON.parse(e.message)?.error?.details;
-    if (!Array.isArray(details)) return false;
-    const violations = details.flatMap((detail) => detail?.violations ?? []);
+    // Streaming REST may wrap the same error in an array or a text body.
+    const body = JSON.parse(e.message);
+    const errors = Array.isArray(body) ? body : [body];
     return (
-      violations.length > 0 &&
-      violations.every((v) => v?.quotaDimensions?.model === name && /PerModel/i.test(v?.quotaId ?? ""))
+      errors.length > 0 &&
+      errors.every((item) => {
+        let error = item?.error;
+        if (!error?.details && typeof error?.message === "string") {
+          const nested = JSON.parse(error.message);
+          error = (Array.isArray(nested) && nested.length === 1 ? nested[0] : nested)?.error;
+        }
+        const details = error?.details;
+        if (!Array.isArray(details)) return false;
+        const violations = details.flatMap((detail) => detail?.violations ?? []);
+        return (
+          violations.length > 0 &&
+          violations.every((v) => {
+            const target = v?.quotaDimensions?.model;
+            return target === name || target === "models/" + name || (!target && /PerModel/i.test(v?.quotaId ?? ""));
+          })
+        );
+      })
     );
   } catch {
     return false;
