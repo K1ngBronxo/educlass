@@ -5,9 +5,10 @@ import { ArrowLeft, FileText, Trash2 } from "@/components/icons";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
+import { AIProgressBar } from "@/components/ai-progress";
 import { FilePreview } from "@/components/file-preview";
 import { StudyText } from "@/components/study-text";
-import { Button, IconButton, LinkButton, Meter, Problem, Sheet, Thinking } from "@/components/ui";
+import { Button, IconButton, LinkButton, Meter, Problem, Sheet } from "@/components/ui";
 import { call } from "@/lib/together";
 import { subjectById } from "@/lib/subjects";
 import { findTopics, problemText } from "@/lib/tutor";
@@ -114,7 +115,7 @@ export default function MaterialPage() {
             ))}
           </ol>
         ) : busy ? (
-          <Thinking label="Finding the topics" />
+          <AIProgressBar label="Finding topics in your notes" kind="notes" />
         ) : (
           <div>
             <p className="mb-4 max-w-[52ch] text-[18px]">Your notes are saved. Next, split them into topics so your tutor can teach from them.</p>

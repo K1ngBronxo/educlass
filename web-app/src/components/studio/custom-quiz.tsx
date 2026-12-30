@@ -16,8 +16,9 @@ import {
   type ExamMode,
   type GradedExamResult,
 } from "../exam-guard";
+import { AIProgressBar } from "../ai-progress";
 import { GradualStudyText, StudyText } from "../study-text";
-import { Button, Choice, Field, LinkButton, Problem, SelectField, TextArea, Thinking } from "../ui";
+import { Button, Choice, Field, LinkButton, Problem, SelectField, TextArea } from "../ui";
 import { Subject } from "./shared";
 
 const SEED_KEY = "educlass:custom-quiz-seed";
@@ -566,11 +567,7 @@ export default function CustomQuiz() {
           </div>
         </div>
 
-        {busy && (
-          <div className="rounded-2xl bg-wash p-4">
-            <Thinking label={busy} />
-          </div>
-        )}
+        {busy && <AIProgressBar label={busy} kind="grading" />}
         {issue && <Problem text={issue} onRetry={() => void submitQuiz(false)} />}
 
         {q && (
@@ -1002,12 +999,12 @@ export default function CustomQuiz() {
         </Button>
 
         {effectiveBusy && (
-          <div className="grid gap-1">
-            <Thinking label={effectiveBusy} />
-            <p className="text-xs text-ink-2">
-              Session saver is on — you can switch to Tutor or other pages while AI builds this quiz and we will alert you when it is ready.
-            </p>
-          </div>
+          <AIProgressBar
+            label={effectiveBusy}
+            kind="quiz"
+            startedAt={bgJob?.startedAt}
+            hint="Session saver is on — you can switch to Tutor or other pages while AI builds this quiz and we will alert you when it is ready."
+          />
         )}
         {issue && <Problem text={issue} onRetry={() => void startQuiz()} />}
       </div>

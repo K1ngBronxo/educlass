@@ -10,7 +10,8 @@ import { mySubjects, offeredSubjects, subjectById } from "@/lib/subjects";
 import { addTopic, findTopics, problemText } from "@/lib/tutor";
 import type { Material } from "@/lib/types";
 import { newId, useAll, vault } from "@/lib/vault";
-import { Button, Field, Problem, SelectField, TextArea, Thinking } from "./ui";
+import { AIProgressBar } from "./ai-progress";
+import { Button, Field, Problem, SelectField, TextArea } from "./ui";
 
 function addStarter(pack: StarterPack, subjectId: string) {
   const id = `starter-${pack.id}`;
@@ -104,8 +105,8 @@ export function AddNotes({ subjects, onAdded }: { subjects: string[]; onAdded: (
 
   if (busy) {
     return (
-      <div className="grid min-h-48 place-items-center rounded-3xl bg-wash p-6 text-center">
-        <Thinking label={busy} />
+      <div className="py-4">
+        <AIProgressBar label={busy} kind="notes" />
       </div>
     );
   }

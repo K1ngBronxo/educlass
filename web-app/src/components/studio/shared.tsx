@@ -5,8 +5,9 @@ import { offeredSubjects } from "@/lib/subjects";
 import { useProfile } from "@/lib/session";
 import { newId, vault } from "@/lib/vault";
 import { studioRuntime } from "@/lib/tutor-runtime";
+import { AIProgressBar } from "../ai-progress";
 import { GradualStudyText, StudyText } from "../study-text";
-import { SelectField, Button, Problem, Thinking } from "../ui";
+import { SelectField, Button, Problem } from "../ui";
 export function Subject({ value, pick }: { value: string; pick: (s: string) => void }) {
   return (
     <SelectField label="Subject" value={value} onChange={(e) => pick(e.target.value)}>
@@ -37,7 +38,9 @@ export function useAI(storageKey?: string) {
     output: (
       <>
         {slot.issue && <Problem text={slot.issue} />}
-        {slot.busy && !slot.answer && <Thinking label="Writing response" />}
+        {slot.busy && !slot.answer && (
+          <AIProgressBar label="Preparing your study output" kind="studio" />
+        )}
         {slot.answer &&
           (slot.busy || slot.fresh ? (
             <GradualStudyText text={slot.answer} streaming={slot.busy} startEmpty={slot.fresh} />

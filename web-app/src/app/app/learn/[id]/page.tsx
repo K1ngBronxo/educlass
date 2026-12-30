@@ -4,11 +4,12 @@ import { ToolsButton } from "@/components/tools";
 import { ArrowRight, X } from "@/components/icons";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AIProgressBar } from "@/components/ai-progress";
 import { Composer, Messages } from "@/components/chat";
 import { WatchLink } from "@/components/library-extra";
 import { Quiz } from "@/components/quiz";
 import { StudyText } from "@/components/study-text";
-import { Button, IconButton, LinkButton, Problem, Thinking } from "@/components/ui";
+import { Button, IconButton, LinkButton, Problem } from "@/components/ui";
 import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { useStudyClock, useTutor } from "@/lib/hooks";
 import { afterCheck } from "@/lib/path";
@@ -228,11 +229,13 @@ function CheckStage({
     );
   if (!questions) {
     return (
-      <div className="grid gap-2 pt-10">
-        <Thinking label={quick ? "Writing a few questions" : "Writing questions from this lesson"} />
-        <p className="text-sm text-ink-2">
-          Session saver is on — if you visit another tab while questions are being written, they will stay saved when you come back.
-        </p>
+      <div className="pt-10">
+        <AIProgressBar
+          label={quick ? "Writing practice questions" : "Writing questions from this lesson"}
+          kind="questions"
+          startedAt={bgJob?.startedAt}
+          hint="Session saver is on — if you visit another tab while questions are being written, they will stay saved when you come back."
+        />
       </div>
     );
   }
@@ -340,6 +343,13 @@ function Result({
           </Button>
         )}
       </div>
+      {cards === "busy" && (
+        <AIProgressBar
+          className="mt-4"
+          label="Making flashcards for this topic"
+          kind="flashcards"
+        />
+      )}
       {cards === "done" && <p className="mt-3 text-ink-2">Your cards are ready in Practice.</p>}
       {cards === "failed" && <p className="mt-3 text-ink-2">The cards did not come through. Try again in a moment.</p>}
 

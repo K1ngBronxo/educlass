@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { AIProgressBar } from "@/components/ai-progress";
 import { CodeBox } from "@/components/code-box";
 import { FocusScreen } from "@/components/focus-screen";
 import { SubjectIcon } from "@/components/icons";
-import { Button, Field, LinkButton, Problem, SelectField, Thinking } from "@/components/ui";
+import { Button, Field, LinkButton, Problem, SelectField } from "@/components/ui";
 import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { resources } from "@/lib/curriculum";
 import { useProfile, useSession } from "@/lib/session";
@@ -147,12 +148,13 @@ export default function LiveQuizPage() {
       <section className="mt-12 pb-16">
         <h3 className="text-[22px]">Start one yourself</h3>
         {busy ? (
-          <div className="mt-6 grid gap-2">
-            <Thinking label={busy} />
-            <p className="text-sm text-ink-2">
-              Session saver is on — you can visit other tabs while AI builds your live quiz and return when it is ready.
-            </p>
-          </div>
+          <AIProgressBar
+            className="mt-6"
+            label={busy}
+            kind="live-quiz"
+            startedAt={bgJob?.startedAt}
+            hint="Session saver is on — you can visit other tabs while AI builds your live quiz and return when it is ready."
+          />
         ) : (
           <>
             <form onSubmit={(e) => void startAnyTopic(e)} className="mt-4 grid gap-3 rounded-[28px] border border-line bg-wash p-5">

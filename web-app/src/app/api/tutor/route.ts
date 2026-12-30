@@ -27,6 +27,11 @@ async function* geminiText(ai: Awaited<ReturnType<typeof studentAI>>, system: st
   }
 }
 
+/** Zero-quota keep-warm ping so the Tutor streaming lambda stays hot. */
+export async function GET() {
+  return Response.json({ ok: true, warm: true }, { headers: { "Cache-Control": "no-store" } });
+}
+
 /** Streams the tutor's next message directly on Gemini Helium: OpenUI Lang in an open conversation, plain text in a lesson. */
 export async function POST(req: NextRequest) {
   try {

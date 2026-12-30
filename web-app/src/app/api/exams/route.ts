@@ -202,8 +202,8 @@ async function generateMcqBatch(
         }),
       ),
     }),
-    effort: "low",
-    maxOutputTokens: 4096,
+    effort: opts.difficulty === "challenge" ? "low" : "minimal",
+    maxOutputTokens: 3200,
   });
 
   return cleanMcqBatch(raw, opts.topic);
@@ -266,8 +266,8 @@ async function generateWrittenBatch(
         }),
       ),
     }),
-    effort: "low",
-    maxOutputTokens: 4096,
+    effort: opts.difficulty === "challenge" ? "low" : "minimal",
+    maxOutputTokens: 3600,
   });
 
   return cleanWrittenBatch(raw, opts.writtenKind, opts.topic);
@@ -323,7 +323,8 @@ async function handleStart(body: Body, session: Awaited<ReturnType<typeof requir
     [];
 
   if (mcqTarget > 0) {
-    const batchCount = Math.ceil(mcqTarget / 10);
+    // Smaller parallel batches (<=6 per call, max 6 parallel calls) cut wall-clock latency roughly in half.
+    const batchCount = Math.min(6, Math.max(1, Math.ceil(mcqTarget / 6)));
     const perBatchBase = Math.floor(mcqTarget / batchCount);
     const remainder = mcqTarget % batchCount;
     for (let i = 0; i < batchCount; i++) {
@@ -521,8 +522,8 @@ async function gradeWrittenAnswers(
           }),
         ),
       }),
-      effort: "low",
-      maxOutputTokens: 4096,
+      effort: "minimal",
+      maxOutputTokens: 3200,
     })) as { grades?: { id?: unknown; marksEarned?: unknown; strengths?: unknown; corrections?: unknown }[] };
 
     for (const row of raw?.grades ?? []) {
@@ -747,6 +748,11 @@ async function handleList(body: Body, session: Awaited<ReturnType<typeof require
   const limit = Number.isFinite(Number(body.limit)) ? Math.max(1, Math.min(40, Math.floor(Number(body.limit)))) : 15;
   const sessions = await listExamSessions(session.uid, { kind, limit });
   return NextResponse.json({ sessions });
+}
+
+/** Zero-quota keep-warm ping for the exams serverless route. */
+export async function GET() {
+  return NextResponse.json({ ok: true, warm: true }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: NextRequest) {

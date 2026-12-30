@@ -8,8 +8,9 @@ import { ArrowRight, Flame, Group, Repair, School, SquarePen, SubjectIcon } from
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { AIProgressBar } from "@/components/ai-progress";
 import { Headlines } from "@/components/headlines";
-import { Button, LinkButton, Problem, Thinking } from "@/components/ui";
+import { Button, LinkButton, Problem } from "@/components/ui";
 import { useStudyPath } from "@/lib/hooks";
 import { DAY, dayKey, daysToExam, Step } from "@/lib/path";
 import { computeReadiness, type ReadinessSummary } from "@/lib/readiness";
@@ -417,7 +418,7 @@ function NothingYet({ name, hasTopics }: { name: string; hasTopics: boolean }) {
       </p>
       {busy ? (
         <div className="mt-8">
-          <Thinking label="Choosing where to start" />
+          <AIProgressBar label="Choosing where to start" kind="notes" />
         </div>
       ) : (
         <div className="mt-7 flex flex-wrap gap-2">

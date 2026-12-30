@@ -18,8 +18,9 @@ import {
   type ExamMode,
   type GradedExamResult,
 } from "../exam-guard";
+import { AIProgressBar } from "../ai-progress";
 import { GradualStudyText, StudyText } from "../study-text";
-import { Button, Field, LinkButton, Problem, SelectField, TextArea, Thinking } from "../ui";
+import { Button, Field, LinkButton, Problem, SelectField, TextArea } from "../ui";
 import { Subject } from "./shared";
 
 const ACTIVE_STORAGE_KEY = "educlass:active-wassce-exam";
@@ -544,11 +545,7 @@ export default function Exam() {
           </div>
         </div>
 
-        {busy && (
-          <div className="rounded-2xl bg-wash p-4">
-            <Thinking label={busy} />
-          </div>
-        )}
+        {busy && <AIProgressBar label={busy} kind="grading" />}
         {issue && <Problem text={issue} onRetry={() => void submitExam(false)} />}
 
         {q && (
@@ -944,12 +941,12 @@ export default function Exam() {
         </Button>
 
         {effectiveBusy && (
-          <div className="grid gap-1">
-            <Thinking label={effectiveBusy} />
-            <p className="text-xs text-ink-2">
-              Session saver is on — you can switch to Tutor or other pages while AI prepares this paper and we will alert you when it is ready.
-            </p>
-          </div>
+          <AIProgressBar
+            label={effectiveBusy}
+            kind="exam"
+            startedAt={bgJob?.startedAt}
+            hint="Session saver is on — you can switch to Tutor or other pages while AI prepares this paper and we will alert you when it is ready."
+          />
         )}
         {issue && <Problem text={issue} onRetry={() => void startPaper()} />}
       </div>

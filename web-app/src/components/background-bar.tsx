@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
+import { CompactProgressBar, taskKindForJobId } from "@/components/ai-progress";
 import { ArrowRight, Check, X } from "@/components/icons";
 import { backgroundJobs, saveTabPath } from "@/lib/background-jobs";
 
@@ -48,10 +49,11 @@ export function BackgroundSessionBar() {
       {visible.slice(0, 2).map((job) => {
         const isReady = job.status === "ready";
         const isError = job.status === "error";
+        const isRunning = job.status === "running";
         return (
           <div
             key={job.id}
-            className={`pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-full border px-4 py-2.5 text-[14px] shadow-lift ${
+            className={`pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-3xl border px-4 py-2.5 text-[14px] shadow-lift ${
               isReady
                 ? "border-yes bg-yes-wash text-ink"
                 : isError
@@ -59,27 +61,32 @@ export function BackgroundSessionBar() {
                   : "border-line bg-ink text-bg"
             }`}
           >
-            {job.status === "running" ? (
+            {isRunning ? (
               <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-gold" aria-hidden="true" />
             ) : isReady ? (
               <Check className="size-4 shrink-0 text-yes" />
             ) : (
               <span className="size-2.5 shrink-0 rounded-full bg-no" aria-hidden="true" />
             )}
-            <span className="min-w-0 flex-1 truncate font-medium">
-              {job.status === "running"
-                ? job.label
-                : isReady
-                  ? job.readyLabel
-                  : job.error || "Background task failed"}
-            </span>
+            <div className="min-w-0 flex-1">
+              <span className="block truncate font-medium">
+                {isRunning
+                  ? job.label
+                  : isReady
+                    ? job.readyLabel
+                    : job.error || "Background task failed"}
+              </span>
+              {isRunning && (
+                <CompactProgressBar startedAt={job.startedAt} kind={taskKindForJobId(job.id)} />
+              )}
+            </div>
             <Link
               href={job.href}
               onClick={() => {
                 if (isReady || isError) backgroundJobs.dismiss(job.id);
               }}
               className={`press inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[13px] font-semibold ${
-                job.status === "running" ? "bg-bg text-ink" : "bg-ink text-bg"
+                isRunning ? "bg-bg text-ink" : "bg-ink text-bg"
               }`}
             >
               {isReady ? "Open" : "Return"}

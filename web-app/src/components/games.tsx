@@ -12,8 +12,9 @@ import { curriculumIds, mySubjects, offeredSubjects, subjectById } from "@/lib/s
 import { addTopic } from "@/lib/tutor";
 import type { Question } from "@/lib/types";
 import { useOne, vault } from "@/lib/vault";
+import { AIProgressBar } from "./ai-progress";
 import { StudyText } from "./study-text";
-import { Button, Field, LinkButton, Meter, Problem, SelectField, Thinking } from "./ui";
+import { Button, Field, LinkButton, Meter, Problem, SelectField } from "./ui";
 
 // Every game can pull from questions/cards in vault, or generate a fresh AI set on the fly.
 const known = () => distinct(vault.all("attempt"));
@@ -149,12 +150,13 @@ function QuickGameSet({
         {problem && <Problem text={problem} onRetry={() => void generate()} />}
 
         {busy ? (
-          <div className="grid gap-1 pt-1">
-            <Thinking label={bgJob?.label || `Building your ${gameName.toLowerCase()} set`} />
-            <p className="text-xs text-ink-2">
-              Session saver is on — feel free to check other pages while AI builds your set.
-            </p>
-          </div>
+          <AIProgressBar
+            className="mt-1"
+            label={bgJob?.label || `Building your ${gameName.toLowerCase()} set`}
+            kind="game"
+            startedAt={bgJob?.startedAt}
+            hint="Session saver is on — feel free to check other pages while AI builds your set."
+          />
         ) : (
           <div className="flex flex-wrap gap-2 pt-2">
             <Button size="lg" onClick={() => void generate()}>

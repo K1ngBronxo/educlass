@@ -15,8 +15,9 @@ import { PlanSheet, planLines } from "@/components/onboarding/plan-sheet";
 import { SchoolSearch } from "@/components/onboarding/school-search";
 import { SunSwitch } from "@/components/theme-switch";
 import { SunArc } from "@/components/onboarding/sun-arc";
+import { AIProgressBar } from "@/components/ai-progress";
 import { SubjectPicker } from "@/components/subject-picker";
-import { Button, Choice, IconButton, Mark, Meter, Problem, Sheet, TextArea, Thinking, Wordmark } from "@/components/ui";
+import { Button, Choice, IconButton, Mark, Meter, Problem, Sheet, TextArea, Wordmark } from "@/components/ui";
 import { TrialCard } from "@/components/trial-card";
 import { GRADES, gradeById, MINUTES, NEEDS, ROLES, STYLES, stressLevel, stressWord, studyTime, suggestMinutes, TIMES, WORRIES } from "@/lib/about";
 import { DAY, dayKey, daysToExam } from "@/lib/path";
@@ -1004,7 +1005,11 @@ function Building({ name, style, ready, onDone }: { name: string; style: Profile
             </Button>
           </>
         ) : (
-          <Thinking label="Choosing where to start" />
+          <AIProgressBar
+            label="Choosing where to start"
+            kind="notes"
+            className="w-[min(90vw,24rem)] text-left"
+          />
         )}
       </div>
     </div>

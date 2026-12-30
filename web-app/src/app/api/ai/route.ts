@@ -90,7 +90,7 @@ const tasks: Record<string, (body: Body, ai: Awaited<ReturnType<typeof studentAI
           }),
         ),
       }),
-      effort: "low",
+      effort: "minimal",
     });
     const questions = cleanQuestions(raw).slice(0, count);
     if (questions.length < 2) throw new TutorError("Those questions did not come out right. Try again.", 502);
@@ -120,6 +120,11 @@ const tasks: Record<string, (body: Body, ai: Awaited<ReturnType<typeof studentAI
     return cleanReflection(raw);
   },
 };
+
+/** Zero-quota keep-warm ping for serverless runtime warmth. */
+export async function GET() {
+  return NextResponse.json({ ok: true, warm: true }, { headers: { "Cache-Control": "no-store" } });
+}
 
 export async function POST(req: NextRequest) {
   try {

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { AIProgressBar } from "@/components/ai-progress";
 import { ArrowRight, Cards, Group, PenLine, Puzzle, Repair, SubjectIcon, Swipe, Timer, Trophy } from "@/components/icons";
 import { ArenaLink, ProgressCards } from "@/components/learning-profile";
-import { Button, Field, LinkButton, Meter, Problem, SelectField, Thinking } from "@/components/ui";
+import { Button, Field, LinkButton, Meter, Problem, SelectField } from "@/components/ui";
 import { backgroundJobs, loadPageDraft, savePageDraft } from "@/lib/background-jobs";
 import { resources } from "@/lib/curriculum";
 import { distinct, ENOUGH } from "@/lib/games";
@@ -236,9 +237,13 @@ export default function PracticePage() {
         {actionProblem && <Problem text={actionProblem} className="mt-4" />}
 
         {busyAction ? (
-          <div className="mt-4">
-            <Thinking label={busyAction} />
-          </div>
+          <AIProgressBar
+            className="mt-4"
+            label={busyAction}
+            kind="flashcards"
+            startedAt={cardJob?.startedAt}
+            hint="Session saver is on — your flashcards will stay saved even if you switch tabs."
+          />
         ) : (
           <div className="mt-5 flex flex-wrap gap-2">
             <Button onClick={launchQuestions}>Generate Questions</Button>

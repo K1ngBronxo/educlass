@@ -1,4 +1,5 @@
 "use client";
+import { AIWarmupPinger } from "@/components/ai-warmup";
 import { AntiCopyGuard } from "@/components/anti-copy";
 import { BackgroundSessionBar } from "@/components/background-bar";
 import { Toolkit } from "@/components/tools";
@@ -87,6 +88,7 @@ export default function AppGate({ children }: { children: React.ReactNode }) {
       )}
       <Toolkit>{children}</Toolkit>
       <BackgroundSessionBar />
+      <AIWarmupPinger />
     </>
   );
 }
