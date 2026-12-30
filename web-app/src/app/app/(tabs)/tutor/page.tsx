@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Composer, Messages } from "@/components/chat";
 import { TrialCard } from "@/components/trial-card";
+import { Grok } from "@/components/grok";
 import { Button, IconButton, Problem, Sheet } from "@/components/ui";
 import { useStudyClock, useTutor } from "@/lib/hooks";
 import { useProfile, useSession } from "@/lib/session";
@@ -93,7 +94,7 @@ export default function TutorPage() {
   const chats = useAll("chat");
   const topics = useAll("topic");
   const profile = useProfile();
-  const { bridge, trialExempt, trialStatus } = useSession();
+  const { session, bridge, trialExempt, trialStatus } = useSession();
   const sorted = useMemo(() => [...chats].sort((a, b) => b.createdAt - a.createdAt), [chats]);
   const [id, setId] = useState<string>(() => readActiveChatId(sorted.map((c) => c.id)));
   const [showPast, setShowPast] = useState(false);
@@ -238,6 +239,7 @@ export default function TutorPage() {
       <div className="mb-6 flex items-center justify-between gap-3">
         <h1 className="text-[34px] md:text-[44px]">Tutor</h1>
         <div className="flex items-center gap-1">
+          {session?.provider === "google" && (profile.age == null || profile.age >= 18) && <Grok key={session.uid} />}
           {sorted.length > 0 && (
             <IconButton label="Past conversations" onClick={() => { setConfirmClearAll(false); scrollHistory(0); setShowPast(true); }}>
               <History className="size-5" />

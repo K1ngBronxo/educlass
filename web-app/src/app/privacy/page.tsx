@@ -104,6 +104,18 @@ export default function PrivacyPage() {
           </section>
 
           <section className="grid gap-3">
+            <h2 className="text-[22px]">Optional Grok access for adults</h2>
+            <p className="text-ink-2">
+              With your consent, EduClass exchanges an OpenRouter authorization code for a paid API key.
+              The server encrypts it in a browser cookie restricted to this connection for up to seven days.
+              Only questions you send in the Grok panel go through OpenRouter to xAI. EduClass requests
+              zero data retention and excludes your profile, photos and other conversations.
+              Disconnect or sign out to remove the local connection. To revoke the provider key, visit{" "}
+              <a className="underline" href="https://openrouter.ai/settings/keys">OpenRouter key settings</a>.
+            </p>
+          </section>
+
+          <section className="grid gap-3">
             <h2 className="text-[22px]">5. Data retention &amp; deletion</h2>
             <p className="text-ink-2">
               You can end your AI trial at any time under <strong className="text-ink">You</strong> to erase your

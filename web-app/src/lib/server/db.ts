@@ -35,7 +35,7 @@ export function pushRecords(uid: string, changes: WireRecord[]): Promise<null> {
   return db().mutation(api.push, { secret, uid, changes });
 }
 
-export async function pullRecords(uid: string, since: number) {
+export async function pullRecords(uid: string, since: number, onlyKey?: string) {
   const records: (WireRecord & { syncedAt: number })[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < 100; page++) {
@@ -45,7 +45,10 @@ export async function pullRecords(uid: string, since: number) {
       since,
       cursor,
     });
-    records.push(...res.records);
+    if (onlyKey) {
+      const match = res.records.find(record => record.key === onlyKey);
+      if (match) return [match];
+    } else records.push(...res.records);
     if (res.done) break;
     cursor = res.cursor;
   }
